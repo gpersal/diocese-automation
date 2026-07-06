@@ -7,7 +7,7 @@ import feedparser
 import logging
 from logging.handlers import TimedRotatingFileHandler
 from datetime import datetime
-from urllib.parse import parse_qs, urlparse, urljoin, urlsplit, urlunsplit
+from urllib.parse import parse_qs, quote, quote_plus, urlparse, urljoin, urlsplit, urlunsplit
 import sys
 import unicodedata
 from selenium import webdriver
@@ -47,6 +47,7 @@ LOG_DIR = os.getenv("DIOCESIS_LOG_DIR", "/Users/gabops/Downloads/Diocesis/logs")
 LOG_LEVEL = os.getenv("DIOCESIS_LOG_LEVEL", "INFO").upper()
 NAVIGATION_RETRY_EXCEPTIONS = (TimeoutException, WebDriverException, ReadTimeoutError, MaxRetryError, TimeoutError)
 VALID_PAGE_LOAD_STRATEGIES = {"normal", "eager", "none"}
+SENSITIVE_QUERY_KEYS = {"email", "password", "userEmail", "userPassword"}
 
 def get_latest_video_url():
     """Devuelve la URL del vídeo más reciente del feed.
@@ -168,6 +169,45 @@ def require_env():
     if missing:
         raise RuntimeError(f"Faltan variables de entorno: {', '.join(missing)}")
 
+def redact_sensitive_text(text):
+    if text is None:
+        return text
+    redacted = str(text)
+    for secret in (USERNAME, PASSWORD):
+        if not secret:
+            continue
+        variants = {
+            secret,
+            quote(secret, safe=""),
+            quote_plus(secret),
+        }
+        for variant in variants:
+            if variant:
+                redacted = redacted.replace(variant, "***")
+    for key in SENSITIVE_QUERY_KEYS:
+        redacted = re.sub(
+            rf"([?&](?:amp;)?{re.escape(key)}=)[^&\s]+",
+            rf"\1***",
+            redacted,
+            flags=re.IGNORECASE,
+        )
+    return redacted
+
+def safe_log_url(url):
+    try:
+        parts = urlsplit(url)
+        return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
+    except Exception:
+        return redact_sensitive_text(url)
+
+def url_has_sensitive_query(url):
+    try:
+        query = parse_qs(urlsplit(url).query)
+    except Exception:
+        return False
+    query_keys = {key.lower() for key in query}
+    return any(key.lower() in query_keys for key in SENSITIVE_QUERY_KEYS)
+
 def setup_logger():
     os.makedirs(LOG_DIR, exist_ok=True)
     logger = logging.getLogger("diocesis")
@@ -207,11 +247,7 @@ class RedactFilter(logging.Filter):
         self.secrets = [secret for secret in secrets if secret]
 
     def filter(self, record):
-        if not self.secrets:
-            return True
-        message = record.getMessage()
-        for secret in self.secrets:
-            message = message.replace(secret, "***")
+        message = redact_sensitive_text(record.getMessage())
         record.msg = message
         record.args = ()
         return True
@@ -222,6 +258,7 @@ def log_phase(logger, message):
 def _redact_debug_html(html):
     if not html:
         return html
+    html = redact_sensitive_text(html)
     # Avoid leaking session/JWT tokens or similar secrets in uploaded artifacts.
     html = re.sub(r'"token"\s*:\s*"[^"]+"', '"token":"***"', html)
     html = re.sub(r'eyJ[a-zA-Z0-9_\-]+\.[a-zA-Z0-9_\-]+\.[a-zA-Z0-9_\-]+', '***', html)
@@ -304,26 +341,65 @@ def safe_click(driver, element):
     except WebDriverException:
         driver.execute_script("arguments[0].click();", element)
 
+def wait_for_document_ready(driver, timeout=30):
+    WebDriverWait(driver, timeout).until(
+        lambda d: d.execute_script("return document.readyState") == "complete"
+    )
+
 def do_login(driver, wait, logger):
-    safe_get(driver, LOGIN_URL, logger, "login")
-    wait.until(EC.visibility_of_element_located((By.ID, "email"))).send_keys(USERNAME)
-    driver.find_element(By.ID, "password").send_keys(PASSWORD)
-    driver.find_element(By.CSS_SELECTOR, "button[type='submit']").click()
     login_wait = WebDriverWait(driver, LOGIN_TIMEOUT)
-    try:
-        login_wait.until(
-            EC.any_of(
-                EC.url_contains("/dashboard"),
-                EC.presence_of_element_located((By.CSS_SELECTOR, "a[href*='/espiritualidad']")),
+    max_attempts = 2
+    last_error = None
+    for attempt in range(1, max_attempts + 1):
+        safe_get(driver, LOGIN_URL, logger, f"login_{attempt}")
+        try:
+            wait_for_document_ready(driver, min(LOGIN_TIMEOUT, 30))
+        except TimeoutException:
+            logger.warning("login_document_ready_timeout intento=%s", attempt)
+
+        email = wait.until(EC.visibility_of_element_located((By.ID, "email")))
+        password = driver.find_element(By.ID, "password")
+        email.clear()
+        email.send_keys(USERNAME)
+        password.clear()
+        password.send_keys(PASSWORD)
+        safe_click(driver, driver.find_element(By.CSS_SELECTOR, "button[type='submit']"))
+
+        def login_result(d):
+            current = d.current_url
+            if url_has_sensitive_query(current):
+                return "credential_query"
+            if "/dashboard" in current:
+                return "ok"
+            if d.find_elements(By.CSS_SELECTOR, "a[href*='/espiritualidad']"):
+                return "ok"
+            return False
+
+        try:
+            result = login_wait.until(login_result)
+            if result == "ok":
+                return
+            logger.warning(
+                "login_form_envio_get_detectado intento=%s url=%s",
+                attempt,
+                safe_log_url(driver.current_url),
             )
-        )
-    except TimeoutException as exc:
-        current_url = driver.current_url
-        page_lower = (driver.page_source or "").lower()
-        if "captcha" in page_lower or "recaptcha" in page_lower:
-            logger.warning("posible_captcha_detectado url=%s", current_url)
-        dump_debug_artifacts(driver, logger, "login_timeout")
-        raise RuntimeError(f"No se pudo iniciar sesion en el panel. url={current_url}") from exc
+        except TimeoutException as exc:
+            last_error = exc
+            current_url = driver.current_url
+            page_lower = (driver.page_source or "").lower()
+            if "captcha" in page_lower or "recaptcha" in page_lower:
+                logger.warning("posible_captcha_detectado url=%s", safe_log_url(current_url))
+            if attempt >= max_attempts:
+                dump_debug_artifacts(driver, logger, "login_timeout")
+                raise RuntimeError(
+                    f"No se pudo iniciar sesion en el panel. url={safe_log_url(current_url)}"
+                ) from exc
+
+    dump_debug_artifacts(driver, logger, "login_get_fallback")
+    raise RuntimeError(
+        f"No se pudo iniciar sesion en el panel. url={safe_log_url(driver.current_url)}"
+    ) from last_error
 
 def find_day_button(driver, wait, day):
     buttons = wait.until(
@@ -361,11 +437,7 @@ def infer_evangelio_url(driver):
     return candidates[0] if candidates else None
 
 def _strip_url(url):
-    try:
-        parts = urlsplit(url)
-        return urlunsplit((parts.scheme, parts.netloc, parts.path, "", ""))
-    except Exception:
-        return url
+    return safe_log_url(url)
 
 def _is_not_found_page(driver):
     # Avoid false-positives from Next.js serialized payloads in <script>.
@@ -828,14 +900,63 @@ def normalize_existing_video(driver, editor, video_id, embed_url):
     """
     return driver.execute_script(script, editor, video_id, embed_url)
 
+def _looks_like_gospel_candidate(text):
+    normalized = normalize_plain_text(text)
+    if not normalized:
+        return False
+    excluded = (
+        "editar",
+        "eliminar",
+        "agregar",
+        "buscar",
+        "evangelios actuales",
+        "evangelios disponibles",
+    )
+    return not any(word in normalized for word in excluded)
+
+def normalize_plain_text(text):
+    normalized = unicodedata.normalize("NFKD", text or "")
+    normalized = "".join(ch for ch in normalized if not unicodedata.combining(ch))
+    return normalized.casefold().strip()
+
+def _find_current_gospel_button_now(driver):
+    headers = driver.find_elements(By.XPATH, "//*[normalize-space()='Evangelios actuales']")
+    for header in headers:
+        if not header.is_displayed():
+            continue
+        scopes = []
+        current = header
+        for _ in range(5):
+            try:
+                current = current.find_element(By.XPATH, "..")
+            except NoSuchElementException:
+                break
+            scopes.append(current)
+
+        for scope in scopes:
+            try:
+                if "evangelios disponibles" in normalize_plain_text(scope.text):
+                    continue
+                controls = scope.find_elements(By.CSS_SELECTOR, "button, [role='button'], a")
+            except WebDriverException:
+                continue
+            for control in controls:
+                try:
+                    text = control.text.strip()
+                    if (
+                        control.is_displayed()
+                        and control.is_enabled()
+                        and _looks_like_gospel_candidate(text)
+                    ):
+                        return control
+                except WebDriverException:
+                    continue
+    return None
+
 def find_current_gospel_button(driver, wait):
-    header = wait.until(EC.presence_of_element_located((By.XPATH, "//*[normalize-space()='Evangelios actuales']")))
-    container = header.find_element(By.XPATH, "ancestor::*[self::div or self::section][1]")
-    buttons = container.find_elements(By.CSS_SELECTOR, "button")
-    for button in buttons:
-        if button.is_displayed() and button.is_enabled() and button.text.strip():
-            return button
-    raise RuntimeError("No se encontro un evangelio actual para seleccionar.")
+    wait.until(EC.presence_of_element_located((By.XPATH, "//*[normalize-space()='Evangelios actuales']")))
+    local_wait = WebDriverWait(driver, EVANGELIO_TIMEOUT)
+    return local_wait.until(lambda d: _find_current_gospel_button_now(d) or False)
 
 def find_edit_reflection_button(wait):
     label = wait.until(EC.presence_of_element_located((By.XPATH, "//*[normalize-space()='Editar reflexión']")))
