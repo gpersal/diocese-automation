@@ -253,7 +253,7 @@ jobs:
     needs: alarma
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (inputs.correo == 'prueba' || (inputs.correo == 'avisos' && (needs.alarma.outputs.avisos != '' || needs.alarma.outputs.verificacion != 'verified' || needs.alarma.result == 'failure'))) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     environment: alarma-correo
     steps:
       - uses: actions/checkout@v4
@@ -273,6 +273,7 @@ jobs:
           restore-keys: alarma-envios-v1-
 
       - name: Send via Gmail
+        id: envio
         env:
           ALARMA_GMAIL_CLIENT_ID: ${{ vars.ALARMA_GMAIL_CLIENT_ID }}
           ALARMA_GMAIL_CLIENT_SECRET: ${{ secrets.ALARMA_GMAIL_CLIENT_SECRET }}
@@ -315,8 +316,14 @@ jobs:
           fi
 
       - name: Save delivery receipts
-        if: ${{ inputs.correo != 'prueba' && hashFiles('output/alarma/enviados.json') != '' }}
+        if: ${{ !cancelled() && inputs.correo != 'prueba' && hashFiles('output/alarma/enviados.json') != '' }}
         uses: actions/cache/save@v4
         with:
           path: output/alarma/enviados.json
           key: alarma-envios-v1-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Report mail delivery failure
+        if: ${{ failure() && steps.envio.outcome == 'failure' }}
+        run: |
+          echo '## Fallo del correo editorial' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Gmail no confirmó el envío. Consulta el paso “Send via Gmail” antes de repetirlo.' >> "$GITHUB_STEP_SUMMARY"

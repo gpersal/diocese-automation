@@ -286,6 +286,22 @@ class EditorialAlarmTest(unittest.TestCase):
             self.assertNotIn("private-log", body)
 
     @patch("alarma_dios_hoy.gmail_settings", return_value=("client", "secret", "refresh", "sender", "recipient"))
+    @patch("alarma_dios_hoy.send_email", side_effect=GmailError("Respuesta incierta", unconfirmed=True))
+    def test_ambiguous_delivery_is_not_resent_on_rerun(self, send, settings):
+        report = build_report(AS_OF, ORDO, ACI, panel())
+        technical = {"stages": {}}
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "sent.json"
+            with self.assertRaisesRegex(GmailError, "Respuesta incierta"):
+                email_pending(report, state, technical)
+            receipts = json.loads(state.read_text())
+            self.assertGreater(len(receipts), 1)
+            self.assertTrue(all(key.startswith("unconfirmed:") for key in receipts))
+            with self.assertRaisesRegex(GmailError, "Comprueba el buzon"):
+                email_pending(report, state, technical)
+            send.assert_called_once()
+
+    @patch("alarma_dios_hoy.gmail_settings", return_value=("client", "secret", "refresh", "sender", "recipient"))
     @patch("gmail_alarma.send_email")
     def test_explicit_delivery_test_uses_generic_body(self, send, settings):
         self.assertEqual(email_test(), "prueba_enviada")

@@ -223,15 +223,23 @@ def email_pending(report, state_path, technical=None):
     sent = json.loads(state_path.read_text(encoding="utf-8")) if state_path.is_file() else {}
     sent = {key: date for key, date in sent.items() if date >= report["as_of"]}
     pending = {}
+    unconfirmed = False
     for row in editorial_notices(report):
         stage = "vencimiento" if row["days_before"] <= 2 else "inicial"
         key = json.dumps([stage, *[row[k] for k in ("date", "kind", "key", "status")]])
         digest = hashlib.sha256(key.encode()).hexdigest()
-        if digest not in sent:
+        if f"unconfirmed:{digest}" in sent:
+            unconfirmed = True
+        elif digest not in sent:
             pending[digest] = row
     diagnostic_key = "technical:" + report["as_of"]
-    send_diagnostic = technical is not None and diagnostic_key not in sent
+    diagnostic_unconfirmed = technical is not None and f"unconfirmed:{diagnostic_key}" in sent
+    unconfirmed |= diagnostic_unconfirmed
+    send_diagnostic = technical is not None and diagnostic_key not in sent and not diagnostic_unconfirmed
+    review_mail = "Hay un envio previo no confirmado. Comprueba el buzon antes de reenviar."
     if not pending and not send_diagnostic:
+        if unconfirmed:
+            raise GmailError(review_mail)
         return "sin_avisos_nuevos"
 
     lines = []
@@ -242,12 +250,21 @@ def email_pending(report, state_path, technical=None):
     if send_diagnostic:
         lines.insert(0, "\n".join(technical_lines(technical)))
     subject = "Revision incompleta" if send_diagnostic else "Revision editorial"
-    send_email(settings, f"Dios Hoy | {subject} del {report['as_of']}", "\n\n".join(lines))
-    sent.update({key: row["date"] for key, row in pending.items()})
+    attempted = {key: row["date"] for key, row in pending.items()}
     if send_diagnostic:
-        sent[diagnostic_key] = report["as_of"]
+        attempted[diagnostic_key] = report["as_of"]
     state_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        send_email(settings, f"Dios Hoy | {subject} del {report['as_of']}", "\n\n".join(lines))
+    except GmailError as error:
+        if error.unconfirmed:
+            sent.update({f"unconfirmed:{key}": date for key, date in attempted.items()})
+            state_path.write_text(json.dumps(sent), encoding="utf-8")
+        raise
+    sent.update(attempted)
     state_path.write_text(json.dumps(sent), encoding="utf-8")
+    if unconfirmed:
+        raise GmailError(review_mail)
     return "enviado"
 
 
