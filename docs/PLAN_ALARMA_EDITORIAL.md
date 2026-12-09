@@ -8,6 +8,8 @@ La construcción automática de «Dios Hoy» es la etapa siguiente. Reutilizará
 
 ## Evidencia del piloto
 
+Las autorizaciones pendientes y los pasos de la siguiente prueba están en el [procedimiento de aceptación](runbook/PILOTO_ALARMA_EDITORIAL.md).
+
 | Comprobación | Resultado | Implicación |
 | --- | --- | --- |
 | Ordo desde el equipo local | Citas verificadas para el 10, 11 y 12 de diciembre de 2026. | Las citas respaldaron esa corrida. Su uso se limita a esas fechas. |
