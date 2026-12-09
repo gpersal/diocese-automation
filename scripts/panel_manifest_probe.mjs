@@ -417,3 +417,13 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       process.exitCode = 1;
     });
 }
+export async function waitForManualLogin(page, { timeout = 180_000 } = {}) {
+  await page.goto(LOGIN_URL, { waitUntil: "domcontentloaded", timeout: 90_000 });
+  console.error("Inicia sesion en la ventana de Chromium. El diagnostico continuara al abrir el panel.");
+  try {
+    await page.waitForURL((url) => url.origin === PANEL_ORIGIN &&
+      /^\/(?:dashboard|espiritualidad)(?:\/|$)/.test(url.pathname), { timeout, waitUntil: "domcontentloaded" });
+  } catch {
+    throw new Error("No se confirmo el inicio de sesion manual. Vuelve a iniciar el diagnostico.");
+  }
+}
