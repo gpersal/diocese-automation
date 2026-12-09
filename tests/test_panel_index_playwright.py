@@ -165,6 +165,40 @@ class PanelIndexPlaywrightFixtureTest(unittest.TestCase):
         self.assertEqual(payload["overlap"]["coverage"]["reason"], "repeated_catalogue_records")
         self.assertFalse(payload["overlap"]["coverage"]["complete"])
 
+    def test_catalogue_waits_for_stable_page_after_partial_render(self) -> None:
+        script = '''
+          import { chromium } from "playwright";
+          import { extractListFromPage } from "./scripts/panel_index_playwright.mjs";
+          const url = "https://panel.example.test/espiritualidad/santos";
+          const browser = await chromium.launch();
+          try {
+            const page = await browser.newPage();
+            await page.route("https://panel.example.test/**", route => {
+              const two = new URL(route.request().url()).searchParams.has("page");
+              const row = id => `<article><h3>Santo ${id}</h3><a href="${url}/${id}/editar">Editar</a></article>`;
+              const body = two
+                ? `<main aria-busy="true">${row(1)}${row(2)}<a href="?">1</a><a href="?page=2">2</a></main>
+                  <script>setTimeout(() => {
+                    const row = document.querySelector('article');
+                    row.remove();
+                    document.querySelector('main').removeAttribute('aria-busy');
+                  }, 800)</script>`
+                : `<main>${row(1)}<a href="?">1</a><a href="?page=2">2</a></main>`;
+              return route.fulfill({ contentType: "text/html", body });
+            });
+            const full = await extractListFromPage(page, url, "santos", 10);
+            console.log(JSON.stringify(full));
+          } finally {
+            await browser.close();
+          }
+        '''
+        result = subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT,
+                                text=True, capture_output=True, timeout=45)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = json.loads(result.stdout)
+        self.assertEqual([item["admin_id"] for item in payload["items"]], [1, 2])
+        self.assertTrue(payload["coverage"]["complete"])
+
     def test_catalogue_recovers_after_a_transient_response(self) -> None:
         script = '''
           import { chromium } from "playwright";
