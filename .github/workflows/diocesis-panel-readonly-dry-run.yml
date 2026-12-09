@@ -32,11 +32,33 @@ concurrency:
 jobs:
   alarma:
     if: ${{ inputs.probe_real_panel }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    env:
+      ALARMA_CHROME_CHANNEL: chrome
     timeout-minutes: 45
     outputs:
       avisos: ${{ steps.summary.outputs.avisos }}
+      verificacion: ${{ steps.summary.outputs.verification_status }}
+      etapas: ${{ steps.summary.outputs.etapas }}
+      fecha: ${{ steps.fecha.outputs.fecha }}
     steps:
+      - name: Set Bogota date
+        id: fecha
+        env:
+          DAYS: ${{ inputs.dias }}
+        run: |
+          as_of=$(TZ=America/Bogota date +%F)
+          echo "fecha=$as_of" >> "$GITHUB_OUTPUT"
+          days="${DAYS:-3}"
+          if [[ ! "$days" =~ ^[1-7]$ ]]; then
+            echo '::error::El alcance debe ser un entero entre 1 y 7.'
+            exit 1
+          fi
+          umask 077
+          mkdir -p output/alarma
+          echo "ALARMA_DATE=$as_of" >> "$GITHUB_ENV"
+          echo "ALARMA_DAYS=$days" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -50,24 +72,21 @@ jobs:
           node-version: '22'
           cache: npm
 
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-
-      - name: Set Bogota date
-        env:
-          DAYS: ${{ inputs.dias }}
+      - name: Prepare browser
+        id: browser
+        timeout-minutes: 5
+        continue-on-error: true
         run: |
-          days="${DAYS:-3}"
-          if [[ ! "$days" =~ ^[1-7]$ ]]; then
-            echo '::error::El alcance debe ser un entero entre 1 y 7.'
-            exit 1
-          fi
-          mkdir -p output/alarma
-          echo "ALARMA_DATE=$(TZ=America/Bogota date +%F)" >> "$GITHUB_ENV"
-          echo "ALARMA_DAYS=$days" >> "$GITHUB_ENV"
+          npm ci
+          node --input-type=module - <<'JS'
+          import { chromium } from "playwright";
+          const browser = await chromium.launch({ channel: "chrome", timeout: 20_000 });
+          await browser.close();
+          JS
 
       - name: Read Ordo
         id: ordo
+        if: ${{ steps.browser.outcome == 'success' }}
         continue-on-error: true
         run: |
           start=$(date -d "$ALARMA_DATE + 1 day" +%F)
@@ -78,7 +97,7 @@ jobs:
 
       - name: Prepare dated Ordo evidence
         id: ordo_snapshot
-        if: ${{ !cancelled() && steps.ordo.outcome == 'failure' }}
+        if: ${{ !cancelled() && steps.ordo.outcome != 'success' }}
         env:
           ORDO_SNAPSHOT_JSON: ${{ inputs.ordo_snapshot_json }}
         run: |
@@ -87,23 +106,41 @@ jobs:
           else
             exit 0
           fi
-          if python3 -c 'import json, sys; s=json.load(open(sys.argv[1], encoding="utf-8")); sys.exit(not (isinstance(s, dict) and s.get("verified_on") == sys.argv[2] and s.get("source") == "https://web-ordo-colombiano.cec.org.co/inicio" and isinstance(s.get("items"), list)))' output/alarma/ordo-snapshot.json "$ALARMA_DATE" 2>/dev/null; then
+          if python3 scripts/prepare_ordo_snapshot.py output/alarma/ordo-snapshot.json \
+              --validate-for "$ALARMA_DATE" --days "$ALARMA_DAYS" 2>/dev/null; then
             echo 'validated=true' >> "$GITHUB_OUTPUT"
           else
             rm output/alarma/ordo-snapshot.json
-            echo '::warning::El respaldo del Ordo no corresponde a la fecha o tiene formato incorrecto.'
+            echo '::warning::El respaldo del Ordo no es válido para todas las fechas solicitadas.'
           fi
 
       - name: Read CEC for the dated fallback
         id: cec
-        if: ${{ !cancelled() && steps.ordo.outcome == 'failure' }}
+        if: ${{ !cancelled() && steps.ordo.outcome != 'success' }}
         continue-on-error: true
         run: |
           start=$(date -d "$ALARMA_DATE + 1 day" +%F)
-          if ! bash scripts/alarma_retry.sh CEC 65s python3 scripts/cec_evangelio_scraper.py --start-date "$start" --days-ahead "$((ALARMA_DAYS - 1))" --out output/alarma/cec.json; then
+          if ! bash scripts/alarma_retry.sh CEC 65s python3 scripts/cec_evangelio_scraper.py --citation-only --start-date "$start" --days-ahead "$((ALARMA_DAYS - 1))" --out output/alarma/cec.json; then
             echo '::warning::No se pudo consultar la CEC para el respaldo fechado.'
             exit 1
           fi
+          python3 - <<'PY'
+          from pathlib import Path
+          from datetime import date, timedelta
+          import json, os
+          import sys
+          sys.path.insert(0, "scripts")
+          from panel_catalog_match import reference_key
+
+          base = date.fromisoformat(os.environ["ALARMA_DATE"])
+          total = int(os.environ["ALARMA_DAYS"])
+          window = {(base + timedelta(days=i)).isoformat() for i in range(1, total + 1)}
+          payload = json.loads(Path("output/alarma/cec.json").read_text())
+          dates = {row["date"] for row in payload["items"]
+                   if row.get("date") in window and reference_key(row.get("citation_raw"))}
+          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary:
+              print(f"- CEC: citas candidatas para {len(dates)} de {total} fechas; sujetas a cotejo.", file=summary)
+          PY
 
       - name: Read ACI Prensa
         id: aci
@@ -117,6 +154,7 @@ jobs:
 
       - name: Read the panel
         id: panel
+        if: ${{ steps.browser.outcome == 'success' }}
         continue-on-error: true
         env:
           DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
@@ -144,10 +182,9 @@ jobs:
 
       - name: Search for unverified citations and saints
         id: panel_search
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && steps.browser.outcome == 'success' }}
         continue-on-error: true
         env:
-          ALARMA_SEARCH_DIAGNOSTICS: output/alarma/search-diagnostics.md
           DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
           DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
         run: |
@@ -158,7 +195,6 @@ jobs:
           umask 077
           bash scripts/alarma_retry.sh Panel 105s node scripts/panel_targeted_search.mjs \
             output/alarma/preliminary.json output/alarma/panel-search.json
-          if [[ -f output/alarma/search-diagnostics.md ]]; then cat output/alarma/search-diagnostics.md; fi
 
       - name: Build report
         id: report
@@ -179,6 +215,7 @@ jobs:
         id: summary
         if: ${{ !cancelled() }}
         env:
+          BROWSER_OUTCOME: ${{ steps.browser.outcome }}
           ORDO_OUTCOME: ${{ steps.ordo.outcome }}
           CEC_OUTCOME: ${{ steps.cec.outcome }}
           ACI_OUTCOME: ${{ steps.aci.outcome }}
@@ -186,8 +223,18 @@ jobs:
           SEARCH_OUTCOME: ${{ steps.panel_search.outcome }}
           REPORT_OUTCOME: ${{ steps.report.outcome }}
         run: |
-          printf '\n## Resultado de etapas\n\n- Ordo: %s\n- CEC: %s\n- ACI Prensa: %s\n- Panel: %s\n- Búsqueda dirigida: %s\n- Construcción del informe: %s\n\n' \
-            "$ORDO_OUTCOME" "$CEC_OUTCOME" "$ACI_OUTCOME" "$PANEL_OUTCOME" "$SEARCH_OUTCOME" "$REPORT_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          printf '\n## Resultado de etapas\n\n- Navegador: %s\n- Ordo: %s\n- CEC: %s\n- ACI Prensa: %s\n- Panel: %s\n- Búsqueda dirigida: %s\n- Construcción del informe: %s\n\n' \
+            "$BROWSER_OUTCOME" "$ORDO_OUTCOME" "$CEC_OUTCOME" "$ACI_OUTCOME" "$PANEL_OUTCOME" "$SEARCH_OUTCOME" "$REPORT_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PY'
+          import json
+          import os
+
+          names = ("Navegador", "Ordo", "CEC", "ACI Prensa", "Panel", "Busqueda dirigida", "Informe")
+          keys = ("BROWSER", "ORDO", "CEC", "ACI", "PANEL", "SEARCH", "REPORT")
+          stages = {name: os.environ.get(f"{key}_OUTCOME") or "unknown" for name, key in zip(names, keys)}
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              print("etapas=" + json.dumps(stages), file=out)
+          PY
           if [[ "$REPORT_OUTCOME" != success ]]; then
             echo 'No se generó el informe; consulta la primera etapa fallida u omitida.' >> "$GITHUB_STEP_SUMMARY"
             exit 1
@@ -196,25 +243,6 @@ jobs:
             echo 'El informe no pudo validarse; no se habilita el envío de avisos.' >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
-          python3 - <<'PY'
-          import json
-          import sys
-          from pathlib import Path
-          sys.path.insert(0, "scripts")
-          from panel_catalog_match import saint_key
-
-          report = json.loads(Path("output/alarma/reporte.json").read_text())
-          result = Path("output/alarma/panel-search.json")
-          santos = json.loads(result.read_text())["santos"] if result.is_file() else []
-          key = "nuestra senora de guadalupe"
-          known = {key, f"fiesta de {key}", f"fiesta de la {key}"}
-          items = [r for r in report["items"] if r["key"] in known]
-          print("GUADALUPE_CLASSIFIER", json.dumps({
-              "input_exact": sum(saint_key(row.get("name")) in known for row in santos),
-              "expected_rows": len(items),
-              "presence": any(row["status"] in ("presente_sin_unicidad", "encontrado") for row in items),
-          }))
-          PY
 
       - name: Require verified source and catalog coverage
         if: ${{ !cancelled() && steps.summary.outputs.verification_status != 'verified' }}

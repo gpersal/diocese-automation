@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { chromium } from "playwright";
-import { writeFile } from "node:fs/promises";
+import { rename, writeFile } from "node:fs/promises";
 
 const INICIO_URL = "https://web-ordo-colombiano.cec.org.co/inicio";
 const TIMEZONE = "America/Bogota";
@@ -213,7 +213,7 @@ async function extractLecturas(page) {
   return { header, sections };
 }
 
-async function fetchReadingDays({ startDate, daysAhead, headed }) {
+async function fetchReadingDays({ startDate, daysAhead, headed }, onProgress = async () => {}) {
   const maxPast = 3;
   const maxFuture = Number(process.env.ORDO_MAX_DELTA_DAYS || FORWARD_WINDOW);
   const start = parseIso(startDate);
@@ -228,7 +228,8 @@ async function fetchReadingDays({ startDate, daysAhead, headed }) {
     );
   }
 
-  const browser = await chromium.launch({ headless: !headed });
+  const browser = await chromium.launch({ headless: !headed,
+    channel: process.env.ALARMA_CHROME_CHANNEL === "chrome" ? "chrome" : undefined });
   const context = await browser.newContext({
     locale: "es-CO",
     timezoneId: TIMEZONE,
@@ -250,6 +251,7 @@ async function fetchReadingDays({ startDate, daysAhead, headed }) {
         throw new Error(`El Ordo no confirmó el encabezado o el Evangelio de ${currentIso}.`);
       }
       items.push({ date: currentIso, header, sections });
+      await onProgress(items);
     }
     return items;
   } finally {
@@ -259,16 +261,18 @@ async function fetchReadingDays({ startDate, daysAhead, headed }) {
 
 async function main() {
   const args = parseArgs(process.argv.slice(2));
-  const items = await fetchReadingDays(args);
-  const payload = {
+  const encode = (items) => `${JSON.stringify({
     source: "ordo-ui-playwright",
     start_date: args.startDate,
     days_ahead: args.daysAhead,
     items,
+  }, null, 2)}\n`;
+  const save = async (items) => {
+    await writeFile(`${args.out}.tmp`, encode(items), "utf8");
+    await rename(`${args.out}.tmp`, args.out);
   };
-  const encoded = `${JSON.stringify(payload, null, 2)}\n`;
-  if (args.out) await writeFile(args.out, encoded, "utf8");
-  else process.stdout.write(encoded);
+  const items = await fetchReadingDays(args, args.out ? save : undefined);
+  if (!args.out) process.stdout.write(encode(items));
 }
 
 main().catch((error) => {

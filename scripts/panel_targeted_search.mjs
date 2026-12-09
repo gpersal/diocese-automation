@@ -34,18 +34,7 @@ export function retainObservations(results, rows, identity) {
   }
 }
 
-function guadalupeSignals(rows) {
-  const fold = value => String(value || "").normalize("NFD").replace(/\p{Diacritic}/gu, "")
-    .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim().replace(/^fiesta de (?:la )?/, "");
-  return {
-    rows: rows.length,
-    with_name: rows.filter(row => Boolean(row.name)).length,
-    guadalupe_token: rows.filter(row => /\bguadalupe\b/.test(fold(row.name))).length,
-    exact: rows.filter(row => fold(row.name) === "nuestra senora de guadalupe").length,
-  };
-}
-
-async function search(page, kind, input, button, query) {
+export async function search(page, kind, input, button, query) {
   const before = page.url();
   const initial = JSON.stringify((await readListPage(page, kind)).rows);
   await input.fill(query, { timeout: 5000 });
@@ -100,7 +89,6 @@ async function collect(page, kind, items, onProgress, diagnostic) {
       }
       diagnostic.queries_completed++;
       if (rows.length) diagnostic.queries_with_cards++;
-      if (kind === "santos" && query === "Guadalupe") diagnostic.filtered = guadalupeSignals(rows);
       retainObservations(results, rows, identity);
     } catch {
       diagnostic.queries_failed++;
@@ -108,7 +96,6 @@ async function collect(page, kind, items, onProgress, diagnostic) {
     }
     await onProgress([...results.values()]);
   }
-  if (kind === "santos") diagnostic.retained = guadalupeSignals([...results.values()]);
   diagnostic.outcome = diagnostic.queries_failed ? "partial" : "observed";
   return [...results.values()];
 }
@@ -126,7 +113,9 @@ async function main() {
     await writeFile(output + ".tmp", JSON.stringify(result), { mode: 0o600 });
     await rename(output + ".tmp", output);
   };
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({
+    channel: process.env.ALARMA_CHROME_CHANNEL === "chrome" ? "chrome" : undefined,
+  });
   let stage = "login";
   try {
     const context = await browser.newContext({
@@ -155,10 +144,6 @@ async function main() {
     if (process.env.GITHUB_STEP_SUMMARY || process.env.ALARMA_SEARCH_DIAGNOSTICS) {
       const lines = Object.entries(diagnostics).map(([kind, d]) =>
         `- ${kind}: ${d.outcome}; consultas terminadas ${d.queries_completed}, con fichas ${d.queries_with_cards}, con error ${d.queries_failed}.`);
-      lines.push("GUADALUPE_TRACE " + JSON.stringify({
-        filtered: diagnostics.santos?.filtered ?? null, retained: diagnostics.santos?.retained ?? null,
-        persisted: guadalupeSignals(JSON.parse(await readFile(output, "utf8")).santos),
-      }));
       const summary = "\n### Consultas al catálogo\n\n" + lines.join("\n") + "\n";
       if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
       if (process.env.ALARMA_SEARCH_DIAGNOSTICS) await writeFile(process.env.ALARMA_SEARCH_DIAGNOSTICS, summary, { mode: 0o600 });
