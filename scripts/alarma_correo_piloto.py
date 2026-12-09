@@ -2,6 +2,7 @@
 
 import argparse
 from datetime import date, timedelta
+import os
 
 from alarma_aviso import render_notice
 from gmail_alarma import GmailError, gmail_settings, send_email
@@ -29,6 +30,11 @@ def main(argv=None):
     if not args.confirmar_envio:
         print(subject, body, sep="\n\n")
         return
+    if os.environ.get("GITHUB_ACTIONS") == "true" and (
+        os.environ.get("GITHUB_REF") != "refs/heads/main"
+        or os.environ.get("GITHUB_RUN_ATTEMPT") != "1"
+    ):
+        parser.exit(1, "El piloto solo puede enviar en el primer intento desde main.\n")
     try:
         settings = gmail_settings()
         if settings is None:
