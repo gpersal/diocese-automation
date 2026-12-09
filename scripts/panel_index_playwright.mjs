@@ -397,9 +397,12 @@ async function fromPanel(args) {
     viewport: { width: 1400, height: 900 },
   });
   const page = await context.newPage();
+  let stage = "login";
   try {
     await login(page);
+    stage = "evangelios";
     const evangelios = await extractListFromPage(page, EVANGELIOS_URL, "evangelios", args.maxItems);
+    stage = "santos";
     const santos = await extractListFromPage(page, SANTOS_URL, "santos", args.maxItems);
     return buildPayload({
       evangelios: evangelios.items,
@@ -408,8 +411,12 @@ async function fromPanel(args) {
       coverage: { evangelios: evangelios.coverage, santos: santos.coverage },
     });
   } catch (error) {
-    if (args.debug) await dumpDebug(page, args.debugDir, "error");
-    throw error;
+    if (args.debug) {
+      await dumpDebug(page, args.debugDir, "error");
+      throw error;
+    }
+    const reason = error?.name === "TimeoutError" ? "tiempo agotado" : "error de lectura";
+    throw new Error(`Panel: ${stage} (${reason}).`);
   } finally {
     await browser.close();
   }

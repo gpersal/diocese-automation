@@ -54,7 +54,7 @@ jobs:
         continue-on-error: true
         run: |
           start=$(date -d "$ALARMA_DATE + 2 days" +%F)
-          if ! npm run --silent ordo:lecturas:playwright -- --start-date "$start" --days-ahead 3 --out output/alarma/ordo.json >/dev/null 2>&1; then
+          if ! npm run --silent ordo:lecturas:playwright -- --start-date "$start" --days-ahead 3 --out output/alarma/ordo.json; then
             echo '::warning::No se pudo verificar el Ordo.'
             exit 1
           fi
@@ -76,7 +76,7 @@ jobs:
           DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
           DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
         run: |
-          if ! node scripts/panel_index_playwright.mjs --no-debug --max-items 10000 --out output/alarma/panel.json >/dev/null 2>&1; then
+          if ! node scripts/panel_index_playwright.mjs --no-debug --max-items 10000 --out output/alarma/panel.json >/dev/null; then
             echo '::warning::No se pudo verificar el panel. Comprueba los secrets y el acceso de lectura.'
             exit 1
           fi
@@ -137,18 +137,20 @@ jobs:
           from pathlib import Path
 
           report = json.loads(Path('output/alarma/reporte.json').read_text(encoding='utf-8'))
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
-              print('# Alarma editorial', file=summary)
-              print(f"- Correo · {os.environ['MAIL_STATE'] or 'sin resultado'}", file=summary)
-              for label, name in (('Ordo', 'ORDO_OUTCOME'), ('ACI Prensa', 'ACI_OUTCOME'), ('Panel', 'PANEL_OUTCOME')):
-                  print(f"- {label} · {os.environ[name]}", file=summary)
-              for kind, inventory in report['inventory'].items():
-                  complete = 'verificada' if inventory['complete'] else 'parcial'
-                  print(f"- {kind} · {inventory['observed']} observados · cobertura {complete} · "
-                        f"{len(inventory['possible_duplicates'])} posibles grupos repetidos", file=summary)
-              for date in sorted({item['date'] for item in report['items']}):
-                  counts = Counter(row['status'] for row in report['items'] if row['date'] == date)
-                  print(f"- {date} · " + ', '.join(f'{status}={count}' for status, count in sorted(counts.items())), file=summary)
+          lines = ['# Alarma editorial', '', f"- Correo · {os.environ['MAIL_STATE'] or 'sin resultado'}"]
+          for label, name in (('Ordo', 'ORDO_OUTCOME'), ('ACI Prensa', 'ACI_OUTCOME'), ('Panel', 'PANEL_OUTCOME')):
+              lines.append(f"- {label} · {os.environ[name]}")
+          for kind, inventory in report['inventory'].items():
+              complete = 'verificada' if inventory['complete'] else 'parcial'
+              lines.append(f"- {kind} · {inventory['observed']} observados · cobertura {complete} · "
+                           f"{len(inventory['possible_duplicates'])} posibles grupos repetidos")
+          for date in sorted({item['date'] for item in report['items']}):
+              counts = Counter(row['status'] for row in report['items'] if row['date'] == date)
+              lines.append(f"- {date} · " + ', '.join(f'{status}={count}' for status, count in sorted(counts.items())))
+          summary = '\n'.join(lines)
+          print(summary)
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as output:
+              print(summary, file=output)
           problems = {'faltante', 'ambiguo', 'sin_verificar'}
           if os.environ['REPORT_OUTCOME'] != 'success' or any(row['status'] in problems for row in report['items']):
               print('::error::Hay pendientes editoriales, datos sin verificar o un fallo de entrega. Revisa el resumen.')
