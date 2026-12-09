@@ -42,6 +42,34 @@ SANTOS_HTML = """
 
 
 class PanelIndexPlaywrightFixtureTest(unittest.TestCase):
+    def test_detail_only_accepts_explicit_evangelist_declaration(self) -> None:
+        script = '''
+          import { chromium } from "playwright";
+          import { readDeclaredBooks } from "./scripts/panel_index_playwright.mjs";
+          const origin = "https://panel.example.test";
+          const browser = await chromium.launch();
+          try {
+            const page = await browser.newPage();
+            const visited = [];
+            await page.route(origin + "/**", route => {
+              const path = new URL(route.request().url()).pathname;
+              visited.push(path);
+              const label = path.endsWith("/1") ? "Del santo Evangelio según San Juan" : "Una reflexión de Juan";
+              return route.fulfill({contentType:"text/html", body:`<h1>EVANGELIO</h1><p>${label}</p>`});
+            });
+            const rows = [1,2,3].map(id => ({admin_id:id, reference:"", detail_path:`/espiritualidad/evangelios/${id}`}));
+            rows[2].detail_path += "/editar";
+            await readDeclaredBooks(page, {evangelios:rows}, origin);
+            console.log(JSON.stringify({visited, books: rows.map(row => row.declared_book || "")}));
+          } finally { await browser.close(); }
+        '''
+        result = subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT,
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {"visited": [
+            "/espiritualidad/evangelios/1", "/espiritualidad/evangelios/2",
+        ], "books": ["juan", "", ""]})
+
     def test_preserves_uuid_and_numeric_ids_in_the_readonly_browser(self) -> None:
         script = '''
           import { chromium } from "playwright";

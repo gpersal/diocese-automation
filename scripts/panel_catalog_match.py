@@ -154,6 +154,24 @@ def coverage_reason(panel, kind, index):
     return "cobertura_verificada"
 
 
+def attested_gospel_books(panel, reason):
+    if reason != "identidades_no_validas" or panel.get("source") != "panel-readonly-playwright":
+        return set()
+    seen = set()
+    excluded = set()
+    for row in panel["evangelios"]:
+        admin_id = row.get("admin_id")
+        if type(admin_id) not in {str, int} or not str(admin_id).strip() or str(admin_id) in seen:
+            return set()
+        seen.add(str(admin_id))
+        if not panel_reference_key(row.get("reference")):
+            book = row.get("declared_book")
+            if row.get("reference") or book not in BOOKS:
+                return set()
+            excluded.add(BOOKS[book])
+    return set(BOOKS.values()) - excluded if excluded else set()
+
+
 def classify(index, key, complete):
     if not key:
         return "sin_verificar", "fuente_no_verificada", []

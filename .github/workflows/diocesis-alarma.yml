@@ -192,7 +192,7 @@ jobs:
           DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
           DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
         run: |
-          if ! python3 -c 'import json,sys; sys.exit(not any(row["identity"] and (row["status"]=="sin_verificar" or (row["kind"]=="santos" and row["status"]=="faltante")) for row in json.load(open(sys.argv[1]))["items"]))' output/alarma/preliminary.json; then
+          if ! python3 -c 'import json,sys; sys.exit(not any(row["identity"] and row["status"] in {"sin_verificar", "faltante"} for row in json.load(open(sys.argv[1]))["items"]))' output/alarma/preliminary.json; then
             echo 'No hay identidades pendientes para buscar.' >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi

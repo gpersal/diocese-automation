@@ -34,6 +34,30 @@ def panel(evangelios=None, santos=None, complete=True):
 
 
 class EditorialAlarmTest(unittest.TestCase):
+    def test_coverage_is_scoped_to_books_when_missing_row_has_explicit_declaration(self):
+        source = {"items": [
+            {"date": TARGETS[0], "sections": {"Evangelio": "Lc 1, 39-47"}},
+            {"date": TARGETS[1], "sections": {"Evangelio": "Jn 7, 1-2"}},
+        ]}
+        row = {"admin_id": 12, "reference": "", "declared_book": "juan"}
+        index = {**panel([row]), "source": "panel-readonly-playwright"}
+        for change, expected in (
+            ({}, ("faltante", "sin_verificar")),
+            ({"declared_book": ""}, ("sin_verificar", "sin_verificar")),
+            ({"declared_book": "lucas"}, ("sin_verificar", "faltante")),
+            ({"reference": "?"}, ("sin_verificar", "sin_verificar")),
+        ):
+            with self.subTest(change=change):
+                index["evangelios"] = [{**row, **change}]
+                result = build_report(AS_OF, source, ACI, index, window=(1, 2))
+                self.assertEqual(tuple(item["status"] for item in result["items"] if item["kind"] == "evangelios"),
+                                 expected)
+                self.assertFalse(result["inventory"]["evangelios"]["complete"])
+        index["evangelios"] = [row]
+        index["coverage"]["evangelios"]["complete"] = False
+        result = build_report(AS_OF, source, ACI, index, window=(1,))
+        self.assertEqual(result["items"][0]["status"], "sin_verificar")
+
     def test_one_catalogue_error_keeps_the_other_verified_with_public_diagnostic(self):
         fixture = panel([{"reference": "Mt 21,23-27", "admin_id": 42}])
         fixture["coverage"]["santos"] = {"complete": False, "expected_total": None, "reason": "http_503"}
