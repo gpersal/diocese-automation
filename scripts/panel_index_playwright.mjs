@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { chromium } from "playwright";
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { appendFile, readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { installReadonlyGuard, loginPanelReadonly } from "./panel_manifest_probe.mjs";
@@ -279,6 +279,15 @@ export async function extractListFromPage(page, url, kind, maxItems) {
 
       const currentUrl = page.url();
       const oldIds = rows.map((row) => String(row.admin_id));
+      const methods = new Set();
+      const observer = (request) => {
+        if (new URL(request.url()).origin === target.origin) methods.add(request.method());
+      };
+      page.on("request", observer);
+      const before = await advance.evaluate(el => ({
+        tag: el.tagName, hasHref: Boolean(el.getAttribute("href")),
+        insideForm: Boolean(el.closest("form")), current: el.getAttribute("aria-current") === "page",
+      }));
       await advance.click({ timeout: 10_000 });
       if (readError) break;
       await page.waitForFunction(({ kind, oldIds, currentUrl }) => {
@@ -289,6 +298,16 @@ export async function extractListFromPage(page, url, kind, maxItems) {
           return id && !oldIds.includes(id);
         }) || (location.href !== currentUrl && document.readyState === "complete" && links.length === 0);
       }, { kind, oldIds, currentUrl }, { timeout: 10_000 }).catch(() => { paginationError = "pagination_did_not_advance"; });
+      page.off("request", observer);
+      const observed = await readListPage(page, kind);
+      if (process.env.CATALOGUE_DIAGNOSTIC_PATH && index === 0) {
+        await appendFile(process.env.CATALOGUE_DIAGNOSTIC_PATH, "PAGINATION_SIGNAL " + kind + " " + JSON.stringify({
+          before, methods: [...methods].filter(method => /^(GET|HEAD|POST|PUT|PATCH|DELETE)$/.test(method)),
+          url_changed: page.url() !== currentUrl,
+          new_rows: observed.rows.filter(row => !oldIds.includes(String(row.admin_id))).length,
+          row_count: observed.rows.length, timeout: Boolean(paginationError),
+        }) + "\n");
+      }
       if (paginationError) break;
     }
   } catch (error) {
