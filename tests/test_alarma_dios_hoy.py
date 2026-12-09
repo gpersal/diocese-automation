@@ -280,10 +280,54 @@ class EditorialAlarmTest(unittest.TestCase):
             self.assertEqual(send.call_count, 2)
             _, subject, body = send.call_args.args
             self.assertIn("Revision incompleta", subject)
-            self.assertIn("Ordo: failure", body)
-            self.assertIn("Panel: unknown", body)
+            self.assertIn("Ordo: fallo", body)
+            self.assertIn("Panel: sin resultado", body)
             self.assertIn(technical["run_url"], body)
             self.assertNotIn("private-log", body)
+
+    @patch("alarma_dios_hoy.gmail_settings", return_value=("client", "secret", "refresh", "sender", "recipient"))
+    @patch("alarma_dios_hoy.send_email")
+    def test_diagnostic_uses_public_fields_from_summary_for_each_requested_date(self, send, settings):
+        report = build_report(AS_OF, {}, ACI, panel(santos=[
+            {"name": "San Juan de la Cruz", "admin_id": "SECRET-PANEL-ID"},
+        ], complete=False))
+        report["inventory"]["santos"]["diagnostic"] = "no_new_records"
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
+            root = Path(tmp)
+            with patch.dict(os.environ, {"GITHUB_OUTPUT": str(root / "outputs"), "GITHUB_STEP_SUMMARY": ""}):
+                print_github_summary(report)
+            flags = dict(line.split("=", 1) for line in (root / "outputs").read_text().splitlines())
+            self.assertNotIn("avisos", flags)
+            details = json.loads(flags["detalle_tecnico"])
+            self.assertNotIn("SECRET-PANEL-ID", flags["detalle_tecnico"])
+            self.assertNotIn("San Juan de la Cruz", flags["detalle_tecnico"])
+            technical = {
+                "details": details, "days": 3,
+                "stages": {"Ordo": {"outcome": "failure", "attempts": 1, "reason": "http_403"},
+                           "Panel": {"outcome": "failure", "attempts": 1,
+                                     "reason": "inicio_sesion_no_confirmado:private_flag"}},
+            }
+            self.assertEqual(email_pending({"as_of": AS_OF, "items": []}, root / "sent.json", technical), "enviado")
+            _, _, body = send.call_args.args
+            self.assertIn("Ordo: fallo (1/3 intentos; http_403)", body)
+            self.assertIn(f"Ventana solicitada (Bogota): {TARGETS[0]} a {TARGETS[-1]}", body)
+            for day in TARGETS:
+                self.assertIn(f"{day} | evangelios: 1 por revisar", body)
+                self.assertIn(f"{day} | santos: 1 por revisar (catalogo sin cobertura acreditada)", body)
+            self.assertIn("Catalogo de santos: cobertura no acreditada (no_new_records)", body)
+            self.assertNotIn("private_flag", body)
+            self.assertNotIn("SECRET-PANEL-ID", body)
+
+    @patch("alarma_dios_hoy.gmail_settings", return_value=("client", "secret", "refresh", "sender", "recipient"))
+    @patch("alarma_dios_hoy.send_email")
+    def test_diagnostic_without_valid_report_keeps_requested_window(self, send, settings):
+        with tempfile.TemporaryDirectory() as tmp:
+            email_pending({"as_of": AS_OF, "items": []}, Path(tmp) / "sent.json",
+                          {"days": 1, "stages": {"Informe": "failure"}, "details": {"window": TARGETS}})
+            _, _, body = send.call_args.args
+            self.assertIn(f"Ventana solicitada (Bogota): {TARGETS[0]} a {TARGETS[0]}", body)
+            self.assertIn("No se pudo validar el detalle por fecha", body)
+            self.assertNotIn(TARGETS[1], body)
 
     @patch("alarma_dios_hoy.gmail_settings", return_value=("client", "secret", "refresh", "sender", "recipient"))
     @patch("alarma_dios_hoy.send_email", side_effect=GmailError("Respuesta incierta", unconfirmed=True))

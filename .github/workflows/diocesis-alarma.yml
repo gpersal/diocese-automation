@@ -37,7 +37,9 @@ jobs:
       avisos: ${{ steps.summary.outputs.avisos }}
       verificacion: ${{ steps.summary.outputs.verification_status }}
       etapas: ${{ steps.summary.outputs.etapas }}
+      detalle_tecnico: ${{ steps.summary.outputs.detalle_tecnico }}
       fecha: ${{ steps.fecha.outputs.fecha }}
+      dias: ${{ steps.fecha.outputs.dias }}
     steps:
       - name: Set Bogota date
         id: fecha
@@ -51,6 +53,7 @@ jobs:
             echo '::error::El alcance debe ser un entero entre 1 y 7.'
             exit 1
           fi
+          echo "dias=$days" >> "$GITHUB_OUTPUT"
           echo "ALARMA_DATE=$as_of" >> "$GITHUB_ENV"
           echo "ALARMA_DAYS=$days" >> "$GITHUB_ENV"
 
@@ -103,13 +106,15 @@ jobs:
           if [[ -n "$ORDO_SNAPSHOT_JSON" ]]; then
             printf '%s\n' "$ORDO_SNAPSHOT_JSON" > output/alarma/ordo-snapshot.json
           else
+            echo 'resultado=sin_respaldo' >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if python3 scripts/prepare_ordo_snapshot.py output/alarma/ordo-snapshot.json \
               --validate-for "$ALARMA_DATE" --days "$ALARMA_DAYS" 2>/dev/null; then
-            echo 'validated=true' >> "$GITHUB_OUTPUT"
+            echo 'resultado=validado' >> "$GITHUB_OUTPUT"
           else
             rm output/alarma/ordo-snapshot.json
+            echo 'resultado=respaldo_no_valido' >> "$GITHUB_OUTPUT"
             echo '::warning::El respaldo del Ordo no es válido para todas las fechas solicitadas.'
           fi
 
@@ -216,10 +221,22 @@ jobs:
         env:
           BROWSER_OUTCOME: ${{ steps.browser.outcome }}
           ORDO_OUTCOME: ${{ steps.ordo.outcome }}
+          ORDO_ATTEMPTS: ${{ steps.ordo.outputs.intentos }}
+          ORDO_REASON: ${{ steps.ordo.outputs.ultimo_motivo }}
+          SNAPSHOT_OUTCOME: ${{ steps.ordo_snapshot.outcome }}
+          SNAPSHOT_RESULT: ${{ steps.ordo_snapshot.outputs.resultado }}
           CEC_OUTCOME: ${{ steps.cec.outcome }}
+          CEC_ATTEMPTS: ${{ steps.cec.outputs.intentos }}
+          CEC_REASON: ${{ steps.cec.outputs.ultimo_motivo }}
           ACI_OUTCOME: ${{ steps.aci.outcome }}
+          ACI_ATTEMPTS: ${{ steps.aci.outputs.intentos }}
+          ACI_REASON: ${{ steps.aci.outputs.ultimo_motivo }}
           PANEL_OUTCOME: ${{ steps.panel.outcome }}
+          PANEL_ATTEMPTS: ${{ steps.panel.outputs.intentos }}
+          PANEL_REASON: ${{ steps.panel.outputs.ultimo_motivo }}
           SEARCH_OUTCOME: ${{ steps.panel_search.outcome }}
+          SEARCH_ATTEMPTS: ${{ steps.panel_search.outputs.intentos }}
+          SEARCH_REASON: ${{ steps.panel_search.outputs.ultimo_motivo }}
           REPORT_OUTCOME: ${{ steps.report.outcome }}
         run: |
           printf '\n## Resultado de etapas\n\n- Navegador: %s\n- Ordo: %s\n- CEC: %s\n- ACI Prensa: %s\n- Panel: %s\n- Búsqueda dirigida: %s\n- Construcción del informe: %s\n\n' \
@@ -228,9 +245,17 @@ jobs:
           import json
           import os
 
-          names = ("Navegador", "Ordo", "CEC", "ACI Prensa", "Panel", "Busqueda dirigida", "Informe")
-          keys = ("BROWSER", "ORDO", "CEC", "ACI", "PANEL", "SEARCH", "REPORT")
-          stages = {name: os.environ.get(f"{key}_OUTCOME") or "unknown" for name, key in zip(names, keys)}
+          names = ("Navegador", "Ordo", "Respaldo Ordo", "CEC", "ACI Prensa", "Panel", "Busqueda dirigida", "Informe")
+          keys = ("BROWSER", "ORDO", "SNAPSHOT", "CEC", "ACI", "PANEL", "SEARCH", "REPORT")
+          stages = {}
+          for name, key in zip(names, keys):
+              attempts = os.environ.get(f"{key}_ATTEMPTS")
+              stages[name] = {"outcome": os.environ.get(f"{key}_OUTCOME") or "unknown",
+                              "attempts": int(attempts) if attempts in ("1", "2", "3") else None,
+                              "reason": os.environ.get(f"{key}_REASON") or ""}
+          snapshot_result = os.environ["SNAPSHOT_RESULT"]
+          if snapshot_result in ("sin_respaldo", "respaldo_no_valido"):
+              stages["Respaldo Ordo"]["outcome"] = "skipped" if snapshot_result == "sin_respaldo" else "failure"
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               print("etapas=" + json.dumps(stages), file=out)
           PY
@@ -285,7 +310,9 @@ jobs:
           VERIFICACION: ${{ needs.alarma.outputs.verificacion }}
           REVISION: ${{ needs.alarma.result }}
           ETAPAS: ${{ needs.alarma.outputs.etapas }}
+          DETALLE_TECNICO: ${{ needs.alarma.outputs.detalle_tecnico }}
           FECHA_REVISION: ${{ needs.alarma.outputs.fecha }}
+          DIAS_REVISION: ${{ needs.alarma.outputs.dias }}
         run: |
           if [[ "$CORREO" == 'prueba' ]]; then
             python3 scripts/gmail_alarma.py prueba
@@ -306,7 +333,10 @@ jobs:
           from pathlib import Path
 
           run_url = f"${os.environ['GITHUB_SERVER_URL']}/${os.environ['GITHUB_REPOSITORY']}/actions/runs/${os.environ['GITHUB_RUN_ID']}"
-          payload = {"stages": json.loads(os.environ["ETAPAS"] or "{}"), "run_url": run_url}
+          days = os.environ["DIAS_REVISION"]
+          payload = {"stages": json.loads(os.environ["ETAPAS"] or "{}"), "run_url": run_url,
+                     "days": int(days) if days in ("1", "2", "3", "4", "5", "6", "7") else 3,
+                     "details": json.loads(os.environ["DETALLE_TECNICO"] or "{}")}
           Path("output/alarma/diagnostico.json").write_text(json.dumps(payload), encoding="utf-8")
           PY
               flags+=(--technical-input output/alarma/diagnostico.json)

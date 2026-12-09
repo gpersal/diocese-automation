@@ -20,17 +20,22 @@ class AlarmRetryTest(unittest.TestCase):
             (root / "sleep").write_text("#!/bin/sh\nexit 0\n")
             (root / "sleep").chmod(0o755)
             summary = root / "summary.md"
+            output = root / "outputs"
             result = subprocess.run(
                 ["bash", str(WRAPPER), "Ordo", limit, sys.executable, "-c", program],
                 cwd=root,
                 env={**os.environ, "PATH": f"{root}{os.pathsep}{os.environ['PATH']}",
-                     "GITHUB_STEP_SUMMARY": str(summary)},
+                     "GITHUB_STEP_SUMMARY": str(summary), "GITHUB_OUTPUT": str(output)},
                 capture_output=True,
                 text=True,
                 timeout=12,
             )
             evidence = summary.read_text()
-            self.assertNotIn("private", evidence + result.stdout + result.stderr)
+            outputs = output.read_text()
+            self.assertNotIn("private", evidence + result.stdout + result.stderr + outputs)
+            attempts = result.stdout.count("intento ")
+            self.assertIn(f"intentos={attempts}\n", outputs)
+            self.assertIn(f"ultimo_motivo={evidence.split(chr(96))[-2]}\n", outputs)
             return result, evidence
 
     def test_third_attempt_can_recover(self):
