@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { chromium } from "playwright";
-import { appendFile, readFile, writeFile, mkdir } from "node:fs/promises";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { installReadonlyGuard, loginPanelReadonly } from "./panel_manifest_probe.mjs";
@@ -208,6 +208,8 @@ function dedupeByAdminId(items) {
 export async function extractListFromPage(page, url, kind, maxItems) {
   const records = new Map();
   let expectedTotal = null;
+  let numberedPageCount = null;
+  let finishedNumberedPages = false;
   let paginationError = null;
   let readError = null;
   const target = new URL(url);
@@ -252,13 +254,32 @@ export async function extractListFromPage(page, url, kind, maxItems) {
       const next = page.locator('a[rel="next"]').or(
         page.getByRole("button", { name: nextLabel }),
       ).or(page.getByRole("link", { name: nextLabel })).filter({ visible: true });
-      if (await next.count() !== 1 || !(await next.isEnabled())) break;
-      const href = await next.getAttribute("href");
+      let advance = next;
+      if (await next.count() !== 1 || !(await next.isEnabled())) {
+        const numbered = page.getByRole("button", { name: /^\d+$/ }).or(
+          page.getByRole("link", { name: /^\d+$/ }),
+        ).filter({ visible: true });
+        const labels = (await numbered.allTextContents()).map((text) => Number(text.trim()));
+        if (labels.length < 2 || !labels.every((value, n) => value === n + 1)
+          || (numberedPageCount !== null && numberedPageCount !== labels.length)) break;
+        numberedPageCount = labels.length;
+        if (records.size - priorSize !== rows.length) {
+          paginationError = "repeated_catalogue_records";
+          break;
+        }
+        if (index + 1 === numberedPageCount) {
+          finishedNumberedPages = true;
+          break;
+        }
+        advance = numbered.nth(index + 1);
+        if (!(await advance.isEnabled())) break;
+      }
+      const href = await advance.getAttribute("href");
       if (href && !href.startsWith("#") && !isCatalogue(new URL(href, page.url()).href)) break;
 
       const currentUrl = page.url();
       const oldIds = rows.map((row) => String(row.admin_id));
-      await next.click({ timeout: 10_000 });
+      await advance.click({ timeout: 10_000 });
       if (readError) break;
       await page.waitForFunction(({ kind, oldIds, currentUrl }) => {
         const links = [...document.querySelectorAll(`a[href*="/espiritualidad/${kind}/"]`)];
@@ -276,13 +297,15 @@ export async function extractListFromPage(page, url, kind, maxItems) {
     page.off("response", observeNavigation);
   }
 
-  const complete = !readError && !paginationError && expectedTotal !== null && records.size === expectedTotal;
+  const complete = !readError && !paginationError &&
+    (expectedTotal !== null ? records.size === expectedTotal : finishedNumberedPages);
   return {
     items: [...records.values()],
     coverage: {
       complete,
-      expected_total: expectedTotal,
-      reason: complete ? "declared_total_matched" : readError || paginationError || "total_not_verified",
+      expected_total: expectedTotal ?? (complete ? records.size : null),
+      reason: complete ? (expectedTotal === null ? "numbered_pages_exhausted" : "declared_total_matched")
+        : readError || paginationError || "total_not_verified",
     },
     ...(readError ? { error: readError } : {}),
   };
@@ -290,7 +313,7 @@ export async function extractListFromPage(page, url, kind, maxItems) {
 }
 
 async function readListPage(page, kind) {
-  const result = await page.evaluate(({ kind }) => {
+  return page.evaluate(({ kind }) => {
     const normalize = (value) => String(value || "").replace(/\s+/g, " ").trim();
     const idFromHref = (href) => {
       const match = String(href || "").match(new RegExp(`/espiritualidad/${kind}/(\\d+)`));
@@ -352,43 +375,13 @@ async function readListPage(page, kind) {
         });
       }
     }
-
-    let hints;
-    if (kind === "santos" || kind === "evangelios") {
-      const main = document.querySelector("main") || document.body;
-      const visible = (el) => el.getClientRects().length > 0;
-      const text = normalize(main.innerText);
-      const controls = [...main.querySelectorAll("button,a,[role=button]")].filter(visible);
-      const names = controls.map(el => normalize(el.getAttribute("aria-label") || el.title || el.textContent));
-      hints = {
-        links_with_id: new Set(anchors.map(a => idFromHref(a.href)).filter(id => id !== null)).size,
-        extracted: rows.length,
-        tables: main.querySelectorAll("table").length,
-        search: [...main.querySelectorAll("input")].filter(visible).map(el => ({
-          search_type: el.type === "search",
-          search_label: /buscar|b[uú]squeda|search/i.test([el.placeholder, el.name, el.getAttribute("aria-label")].join(" ")),
-          in_form: Boolean(el.form),
-        })),
-        numbered_controls: names.filter(name => /^\d+$/.test(name)).length,
-        next: names.filter(name => /siguiente|next|^>$|^›$|^»$/i.test(name)).length,
-        more: names.filter(name => /cargar m[aá]s|ver m[aá]s|mostrar m[aá]s/i.test(name)).length,
-        unnamed_controls: names.filter(name => !name).length,
-        near_start: /mostrando|resultados|p[aá]gina \d/i.test(text),
-        scrolling_regions: [...main.querySelectorAll("div,section")].filter(el => visible(el) &&
-          el.scrollHeight > el.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(el).overflowY)).length,
-        page_scroll: document.scrollingElement.scrollHeight > innerHeight + 20,
-      };
-    }
     const ranges = [...(document.querySelector("main") || document.body).innerText.matchAll(
       /\b(?:mostrando\s+)?\d+\s*(?:a|[-–])\s*\d+\s+de\s+(\d+)(?=\s|$)|\btotal\s*(?:de\s+(?:registros|resultados|santos|evangelios))?\s*:\s*(\d+)(?=\s|$)|\b(\d+)\s+resultados?\s+en\s+total\b/gi,
     )];
     const totals = [...new Set(ranges.map((match) => Number(match[1] || match[2] || match[3])))];
-    return { rows, total: totals.length === 1 ? totals[0] : null, hints };
+    return { rows: [...new Map(rows.map((row) => [row.admin_id, row])).values()],
+      total: totals.length === 1 ? totals[0] : null };
   }, { kind });
-  if (process.env.CATALOGUE_DIAGNOSTIC_PATH) {
-    await appendFile(process.env.CATALOGUE_DIAGNOSTIC_PATH, "CATALOGUE_SHAPE " + kind + " " + JSON.stringify(result.hints) + "\n");
-  }
-  return result;
 }
 
 async function dumpDebug(page, debugDir, label) {
