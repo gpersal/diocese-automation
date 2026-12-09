@@ -1,0 +1,44 @@
+name: Dios Hoy - Pruebas de alarma sin credenciales
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/diocesis-alarma*.yml'
+      - 'scripts/alarma_*'
+      - 'scripts/gmail_alarma.py'
+      - 'scripts/fase1_santos.py'
+      - 'scripts/cec_evangelio_scraper.py'
+      - 'scripts/ordo_lecturas_playwright.mjs'
+      - 'scripts/panel_*.mjs'
+      - 'scripts/panel_catalog_match.py'
+      - 'scripts/prepare_*'
+      - 'docs/specs/contratos/alarma_dios_hoy.schema.json'
+      - 'docs/specs/contratos/panel_index.schema.json'
+      - 'tests/**'
+      - 'package-lock.json'
+
+permissions:
+  contents: read
+
+jobs:
+  fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium
+      - name: Verify editorial rules, retries and Playwright fixtures
+        run: |
+          python3 -m unittest discover -s tests -v
+          node --test tests/panel_targeted_terms.test.mjs
