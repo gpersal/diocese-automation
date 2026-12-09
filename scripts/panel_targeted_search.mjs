@@ -27,7 +27,8 @@ async function search(page, kind, input, button, query) {
   const initial = JSON.stringify((await readListPage(page, kind)).rows);
   await input.fill(query, { timeout: 5000 });
   await button.click({ timeout: 5000 });
-  const deadline = Date.now() + 6000;
+  const started = Date.now();
+  const deadline = started + 6500;
   let last = null;
   let lastChange = Date.now();
   while (Date.now() < deadline) {
@@ -40,31 +41,46 @@ async function search(page, kind, input, button, query) {
       }
       const url = new URL(page.url());
       if (url.origin !== origin || url.pathname !== "/espiritualidad/" + kind) return [];
-      if ((page.url() !== before || signature !== initial) && Date.now() - lastChange >= 500) return view.rows;
+      if ((page.url() !== before || signature !== initial || Date.now() - started >= 3000)
+        && Date.now() - lastChange >= 500) return view.rows;
     }
     await sleep(150);
   }
   return [];
 }
 
-async function collect(page, kind, items, onProgress) {
+async function collect(page, kind, items, onProgress, diagnostic) {
   const results = new Map();
   const url = origin + "/espiritualidad/" + kind;
   const response = await page.goto(url, { waitUntil: "load", timeout: 25_000 });
-  if (!response?.ok() || page.url() !== url) return [];
+  if (!response?.ok() || page.url() !== url) {
+    diagnostic.outcome = "catalogue_not_reached";
+    return [];
+  }
   const input = page.locator('input[placeholder*="buscar" i],input[type="search"],input[aria-label*="buscar" i]').filter({ visible: true });
   const button = page.getByRole("button", { name: /^(buscar|search)$/i }).filter({ visible: true });
-  if (await input.count() !== 1 || await button.count() !== 1) return [];
+  await input.waitFor({ state: "visible", timeout: 5000 });
+  if (await input.count() !== 1 || await button.count() !== 1) {
+    diagnostic.outcome = "search_controls_not_unique";
+    return [];
+  }
+  const identity = kind === "evangelios" ? "reference" : "name";
   const queries = new Set(items.flatMap(item => searchTerms(kind, item.identity)));
   for (const query of queries) {
     try {
-      for (const row of await search(page, kind, input, button, query)) results.set(row.admin_id, row);
+      const rows = await search(page, kind, input, button, query);
+      diagnostic.queries_completed++;
+      if (rows.length) diagnostic.queries_with_cards++;
+      for (const row of rows) {
+        if (row[identity]) results.set(row.admin_id, row);
+      }
     } catch {
-      console.error(`Panel: búsqueda de ${kind} incompleta.`);
-      break;
+      diagnostic.queries_failed++;
+      continue;
     }
     await onProgress([...results.values()]);
   }
+  diagnostic.outcome = diagnostic.queries_failed ? "partial" : "observed";
   return [...results.values()];
 }
 
@@ -76,6 +92,7 @@ async function main() {
   if (!input || !output) throw new Error("La búsqueda necesita un informe de entrada y una salida privada.");
   const report = JSON.parse(await readFile(input, "utf8"));
   const result = { evangelios: [], santos: [] };
+  const diagnostics = {};
   const save = async () => {
     await writeFile(output + ".tmp", JSON.stringify(result), { mode: 0o600 });
     await rename(output + ".tmp", output);
@@ -92,17 +109,25 @@ async function main() {
     await loginPanelReadonly(page);
     stage = "read";
     for (const kind of Object.keys(result)) {
+      const diagnostic = { outcome: "skipped", queries_completed: 0, queries_failed: 0, queries_with_cards: 0 };
+      diagnostics[kind] = diagnostic;
       try {
         const items = report.items.filter(item => item.kind === kind && item.identity &&
           item.status === "sin_verificar");
         if (items.length) result[kind] = await collect(page, kind, items, async (rows) => {
           result[kind] = rows;
           await save();
-        });
+        }, diagnostic);
       } catch {
-        console.error(`Panel: búsqueda de ${kind} incompleta.`);
+        diagnostic.outcome = "read_failed";
       }
       await save();
+    }
+    if (process.env.GITHUB_STEP_SUMMARY) {
+      const { appendFile } = await import("node:fs/promises");
+      const lines = Object.entries(diagnostics).map(([kind, d]) =>
+        `- ${kind}: ${d.outcome}; consultas terminadas ${d.queries_completed}, con fichas ${d.queries_with_cards}, con error ${d.queries_failed}.`);
+      await appendFile(process.env.GITHUB_STEP_SUMMARY, "\n### Consultas al catálogo\n\n" + lines.join("\n") + "\n");
     }
   } catch (error) {
     throw new Error(`Panel: ${stage} (${error?.name === "TimeoutError" ? "tiempo_agotado" : "error_de_lectura"}).`);
