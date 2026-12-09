@@ -1,0 +1,41 @@
+name: Dios Hoy - Prueba de correo
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirmar:
+        description: "Enviar un correo de prueba al buzón configurado"
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: diocesis-alarma-correo-prueba
+  cancel-in-progress: false
+
+jobs:
+  correo:
+    if: ${{ github.ref == 'refs/heads/main' && inputs.confirmar }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: alarma-correo
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/gmail_alarma.py
+          sparse-checkout-cone-mode: false
+
+      - name: Enviar un correo de prueba por Gmail
+        env:
+          ALARMA_GMAIL_CLIENT_ID: ${{ vars.ALARMA_GMAIL_CLIENT_ID }}
+          ALARMA_GMAIL_CLIENT_SECRET: ${{ secrets.ALARMA_GMAIL_CLIENT_SECRET }}
+          ALARMA_GMAIL_REFRESH_TOKEN: ${{ secrets.ALARMA_GMAIL_REFRESH_TOKEN }}
+          ALARMA_EMAIL_FROM: ${{ secrets.ALARMA_EMAIL_FROM }}
+          ALARMA_EMAIL_TO: ${{ secrets.ALARMA_EMAIL_TO }}
+        run: |
+          python3 scripts/gmail_alarma.py prueba
+          echo 'Gmail aceptó el correo de prueba. Confirma la recepción en el buzón.' >> "$GITHUB_STEP_SUMMARY"
