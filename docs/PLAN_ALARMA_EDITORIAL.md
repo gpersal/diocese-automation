@@ -37,6 +37,8 @@ Las pruebas posteriores confirmaron un paginador numerado y que la segunda pági
 
 La [prueba del buscador](https://github.com/gpersal/diocese-automation/actions/runs/48411535569) confirmó que se debe pulsar «Buscar» y recuperó una ficha conocida por módulo. Encontró las identidades exactas de Mt 11, 16-19 y Nuestra Señora de Guadalupe. En Loreto se observó una tarjeta relacionada, no una coincidencia exacta. El filtro negativo devolvió cero tarjetas sin señal explícita de cero. La búsqueda dirigida del workflow aporta `presente_sin_unicidad` si puede cotejar una ficha; no convierte un filtro vacío en ausencia ni activa correo para esa coincidencia. Los IDs se conservan únicamente en el informe privado del job.
 
+La [corrida integrada sin respaldo fijo](https://github.com/gpersal/diocese-automation/actions/runs/48412390609) recibió HTTP 403 del Ordo. La CEC respondió pero no suministró citas para la ventana. ACI aportó el santoral y el panel respondió con cobertura parcial. Actions publicó un resumen incompleto y luego marcó el job como fallido. Esta corrida demuestra el manejo del fallo, no la disponibilidad diaria de las fuentes ni la validación integral de las búsquedas. Hace falta una vía de lectura del Ordo autorizada para el runner o un respaldo oficial con cobertura anticipada.
+
 ## Orden de implementación
 
 | Trabajo | Responsable sugerido | Entregable y criterio de aceptación |
