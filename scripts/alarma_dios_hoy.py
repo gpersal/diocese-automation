@@ -117,7 +117,9 @@ def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=Non
             matches = search_indexes[kind].get(search_key, {})
             if kind == "santos":
                 alias = re.sub(r"^fiesta de (?:la )?", "", key)
-                matches = {**matches, **search_indexes[kind].get(alias, {})}
+                matches = {**matches, **search_indexes[kind].get(alias, {}),
+                           **search_indexes[kind].get(f"fiesta de {alias}", {}),
+                           **search_indexes[kind].get(f"fiesta de la {alias}", {})}
             ids = sorted(set(ids) | set(matches))
             if len(ids) > 1:
                 status, reason = "ambiguo", "varias_coincidencias"
