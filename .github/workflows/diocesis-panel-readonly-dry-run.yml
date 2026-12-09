@@ -196,6 +196,25 @@ jobs:
             echo 'El informe no pudo validarse; no se habilita el envío de avisos.' >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+          python3 - <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+          sys.path.insert(0, "scripts")
+          from panel_catalog_match import saint_key
+
+          report = json.loads(Path("output/alarma/reporte.json").read_text())
+          result = Path("output/alarma/panel-search.json")
+          santos = json.loads(result.read_text())["santos"] if result.is_file() else []
+          key = "nuestra senora de guadalupe"
+          known = {key, f"fiesta de {key}", f"fiesta de la {key}"}
+          items = [r for r in report["items"] if r["key"] in known]
+          print("GUADALUPE_CLASSIFIER", json.dumps({
+              "input_exact": sum(saint_key(row.get("name")) in known for row in santos),
+              "expected_rows": len(items),
+              "presence": any(row["status"] in ("presente_sin_unicidad", "encontrado") for row in items),
+          }))
+          PY
 
       - name: Require verified source and catalog coverage
         if: ${{ !cancelled() && steps.summary.outputs.verification_status != 'verified' }}
