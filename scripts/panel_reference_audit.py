@@ -3,6 +3,8 @@
 
 import argparse
 from collections import Counter
+import json
+import os
 from pathlib import Path
 import re
 
@@ -48,15 +50,43 @@ def audit(panel):
     return counts
 
 
+def write_private_review(panel, output):
+    if os.environ.get("GITHUB_ACTIONS", "").lower() == "true":
+        raise ValueError("El detalle privado no se puede generar en GitHub Actions.")
+    rows = []
+    for item in panel.get("evangelios", []):
+        reason = citation_bucket(item.get("reference"))
+        if reason != "cita_interpretable":
+            rows.append({key: item.get(key) for key in ("admin_id", "title", "reference", "according_to")}
+                        | {"reason": reason})
+    docs = {"source": panel.get("source"), "generated_at": panel.get("generated_at"), "evangelios": rows}
+    fd = os.open(output, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        json.dump(docs, handle, ensure_ascii=False, indent=2)
+        handle.write("\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("panel", type=Path)
+    parser.add_argument("--private-review", type=Path, help="Local-only JSON of unreadable catalogue citations.")
     args = parser.parse_args()
     if not args.panel.is_file():
+        if args.private_review:
+            parser.exit(1, "No existe el inventario de entrada.\n")
         print("No se generó el inventario privado de Evangelios.")
         return
+    panel = load_json(args.panel)
+    if args.private_review:
+        try:
+            write_private_review(panel, args.private_review)
+        except ValueError as error:
+            parser.exit(1, f"{error}\n")
+        except OSError:
+            parser.exit(1, "No se pudo crear un archivo privado nuevo en el destino.\n")
+        return
     print("\n## Diagnóstico de citas en el catálogo de Evangelios\n")
-    for key, count in sorted(audit(load_json(args.panel)).items()):
+    for key, count in sorted(audit(panel).items()):
         print(f"- {key}: {count}")
 
 

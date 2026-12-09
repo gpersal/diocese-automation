@@ -40,6 +40,19 @@ El [piloto con Chrome preinstalado y paginación estable](https://github.com/gpe
 
 **Diagnóstico posterior a la corrección de identificadores.** La [corrida de solo lectura](https://github.com/gpersal/diocese-automation/actions/runs/48428122067) observó 453 fichas de Evangelios con UUID completo y 400 fichas de Santos con cobertura acreditada. De las 453 citas, 438 se pudieron interpretar; 2 no se extrajeron, 5 tenían un rótulo no reconocido, 1 tenía segmentos o literales no admitidos y 7 quedaron con sintaxis no reconocida. La alarma muestra estos totales sin registrar citas sin validar, títulos, IDs o texto interno. Para verificar ausencias de Evangelios, contrastar las 15 fichas en una revisión privada de solo lectura y distinguir citas que se puedan normalizar sin pérdida de las que requieran corrección editorial. El Ordo sigue devolviendo HTTP 403 desde Actions; el piloto utilizó el respaldo fechado.
 
+**Revisión local de las citas no interpretadas.** En un equipo autorizado y desde la rama de la alarma, preparar las dependencias de Playwright y ejecutar:
+
+```bash
+umask 077
+private_dir=$(mktemp -d "${TMPDIR:-/tmp}/dios-hoy-citas.XXXXXX")
+node scripts/panel_index_playwright.mjs --manual-login --no-debug --max-items 10000 \
+  --out "$private_dir/panel.json"
+python3 scripts/panel_reference_audit.py "$private_dir/panel.json" \
+  --private-review "$private_dir/citas-por-revisar.json"
+```
+
+El operador inicia sesión en Chromium; no se le pide pegar la contraseña en el chat ni guardar la sesión. El detalle incluye solo identificador, título, cita, evangelista y motivo de las fichas que no se pudieron interpretar. El archivo se crea con permisos `0600`, no se sobrescribe y ese modo está bloqueado en Actions. En un repositorio público no se adjunta a issues, logs ni artefactos. Revisar los casos en privado y registrar en Git solo reglas generales, ejemplos ficticios y conteos.
+
 ### Contraste con el sitio público diocesano
 
 El 9 de diciembre se consultó la página pública con la fecha explícita. El [evangelio del día 10](https://diocesisdeneiva.org/pastoral/espiritualidad/evangelio-del-dia?date=2026-12-10) muestra `Mateo 11, 11-15 - Adviento` y el [santo del día 10](https://diocesisdeneiva.org/pastoral/espiritualidad/santo-del-dia?date=2026-12-10) muestra «La Santa Casa de Loreto». Las páginas de los días 11 y 12 respondieron HTTP 200, pero indicaron que no tenían una ficha asignada. Una ficha ya publicada corrobora una asignación pública; una página sin asignación no prueba que falte el registro en el catálogo. Tampoco certifica el Ordo ni el total del panel.
