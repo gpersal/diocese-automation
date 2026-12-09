@@ -447,7 +447,7 @@ async function fromPanel(args) {
       const { waitForManualLogin } = await import("./panel_manifest_probe.mjs");
       await waitForManualLogin(page);
     } else {
-      await loginPanelReadonly(page);
+      await loginPanelReadonly(page, (event) => loginEvents.add(event));
     }
     stage = "read";
     return await readCatalogues(page, { evangelios: EVANGELIOS_URL, santos: SANTOS_URL }, args.maxItems,
