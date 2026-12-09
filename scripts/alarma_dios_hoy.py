@@ -3,18 +3,19 @@
 
 import argparse
 from collections import Counter, defaultdict
-from datetime import timedelta
+from datetime import datetime, timedelta
 import hashlib
 from html import escape
 import json
 import os
 from pathlib import Path
 import re
+from zoneinfo import ZoneInfo
 from cec_evangelio_scraper import article_url as cec_article_url
 
 from fase1_santos import parse_iso_date, today_iso
 from gmail_alarma import GmailError, gmail_settings, send_email, send_test
-from panel_catalog_match import classify, coverage_reason, indexed, panel_reference_key, reference_key, saint_key
+from panel_catalog_match import classify, coverage_reason, indexed, panel_reference_key, reference_key, related_saint_keys, saint_key
 from validate_artifacts import load_json, validate_value
 
 
@@ -25,12 +26,35 @@ MODULES = {
 ORDO_OFFICIAL = "https://web-ordo-colombiano.cec.org.co/inicio"
 EDITORIAL_STATUSES = {"faltante", "ambiguo"}
 PUBLIC_NOTICE_FIELDS = ("date", "days_before", "kind", "identity", "key", "status", "module_url", "deadline")
-TECHNICAL_STAGES = ("Navegador", "Ordo", "CEC", "ACI Prensa", "Panel", "Busqueda dirigida", "Informe")
-STAGE_OUTCOMES = {"success", "failure", "cancelled", "skipped", "unknown"}
+TECHNICAL_STAGES = ("Navegador", "Ordo", "Respaldo Ordo", "CEC", "ACI Prensa", "Panel", "Busqueda dirigida", "Informe")
+STAGE_LABELS = {"success": "completado", "failure": "fallo", "cancelled": "cancelado",
+                "skipped": "omitido", "unknown": "sin resultado"}
+RETRY_REASON = re.compile(r"ok|tiempo_agotado|secrets_no_disponibles|http_[45][0-9]{2}|error_de_lectura|"
+                          r"inicio_sesion_no_confirmado(?::[a-z0-9_,]+)?")
+ROW_TECHNICAL_LABELS = {
+    "fuente_no_verificada": "fuente sin datos verificados para la fecha",
+    "cec_sin_referencia_oficial": "la cita de la CEC no tiene cotejo oficial",
+    "cec_cita_discrepante": "la cita de la CEC no coincide con la referencia oficial",
+    "cec_datos_no_validos": "la cita de la CEC no es valida",
+    "ordo_fecha_duplicada": "el Ordo devolvio mas de una lectura para la fecha",
+    "catalogo_incompleto": "catalogo sin cobertura acreditada",
+    "coincidencia_observada": "presencia observada; falta verificar unicidad",
+    "coincidencia_por_busqueda": "presencia confirmada por busqueda; falta verificar unicidad",
+    "ficha_relacionada": "posible variante de nombre; requiere revision editorial",
+    "inventario_discrepante": "la busqueda encontro una ficha que no aparece en el inventario",
+}
+CATALOG_TECHNICAL_LABELS = {
+    "lectura_sin_resultado": "sin resultado de lectura",
+    "cobertura_no_acreditada": "cobertura no acreditada",
+    "total_no_reconciliado": "el total no coincide con el inventario",
+    "lectura_con_errores": "lectura con errores",
+    "identidades_no_validas": "identidades no validas",
+}
 REPORT_SCHEMA = Path(__file__).resolve().parents[1] / "docs/specs/contratos/alarma_dios_hoy.schema.json"
 PUBLIC_PANEL_DIAGNOSTIC = re.compile(r"http_[45][0-9]{2}|request_timeout|unexpected_view|read_failed|"
                                     r"total_changed_during_read|no_new_records|pagination_did_not_advance|total_not_verified|"
-                                    r"numbered_page_bound_changed|numbered_page_missing|repeated_catalogue_records")
+                                    r"numbered_page_bound_changed|numbered_page_missing|repeated_catalogue_records|"
+                                    r"exportacion_desactualizada")
 
 
 def readings_by_date(payload):
@@ -77,6 +101,14 @@ def gospel_reference(live, backup, cec_rows, cec_source, as_of):
 
 def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=None, cec=None, targeted=None):
     date = parse_iso_date(as_of)
+    if panel.get("source") == "panel_export_authorized":
+        try:
+            captured = datetime.fromisoformat(panel["generated_at"])
+            current = captured.utcoffset() is not None and captured.astimezone(ZoneInfo("America/Bogota")).date() == date
+        except (KeyError, TypeError, ValueError):
+            current = False
+        if not current:
+            panel = {"coverage": {kind: {"reason": "exportacion_desactualizada"} for kind in MODULES}}
     ordo_by_date = readings_by_date(ordo)
     snapshot = ordo_snapshot or {}
     verified_backup = snapshot.get("source") == ORDO_OFFICIAL and snapshot.get("verified_on") == as_of
@@ -101,7 +133,7 @@ def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=Non
     def add(target, days, kind, identity, key, index, source, optional_missing=False,
             source_reason=None, evidence=None):
         status, reason, ids = classify(index, key, coverage[kind])
-        if key and not coverage[kind]:
+        if key and (not coverage[kind] or kind == "santos"):
             search_key = key
             matches = search_indexes[kind].get(search_key, {})
             if kind == "santos":
@@ -112,8 +144,13 @@ def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=Non
             ids = sorted(set(ids) | set(matches))
             if len(ids) > 1:
                 status, reason = "ambiguo", "varias_coincidencias"
-            elif matches:
+            elif matches and coverage[kind] and status == "faltante":
+                status, reason = "sin_verificar", "inventario_discrepante"
+            elif matches and not coverage[kind]:
                 status, reason = "presente_sin_unicidad", "coincidencia_por_busqueda"
+            elif kind == "santos" and status in {"faltante", "sin_verificar"} and not ids:
+                if related_saint_keys(key, index.keys() | search_indexes[kind].keys()):
+                    status, reason = "sin_verificar", "ficha_relacionada"
         if optional_missing:
             status, reason = "sin_santo_en_aci", "sin_candidato_en_aci"
         rows.append(dict(date=target, days_before=days, kind=kind, identity=identity,
@@ -190,16 +227,60 @@ def print_github_summary(report):
         with Path(github_output).open("a", encoding="utf-8") as output:
             for key in ("verification_status", "editorial_status"):
                 print(f"{key}={report['summary'][key]}", file=output)
+            if report["summary"]["verification_status"] == "incomplete":
+                print("detalle_tecnico=" + json.dumps(technical_details(report)), file=output)
             if notices := editorial_notices(report):
                 print("avisos=" + json.dumps({"as_of": report["as_of"], "items": notices}), file=output)
 
 
-def technical_lines(technical):
+def technical_details(report):
+    unresolved = Counter((row["date"], row["kind"], row["reason"]) for row in report["items"]
+                         if row["status"] in {"sin_verificar", "presente_sin_unicidad"})
+    return {
+        "window": sorted({row["date"] for row in report["items"]}),
+        "unresolved": [{"date": date, "kind": kind, "reason": reason, "count": count}
+                       for (date, kind, reason), count in sorted(unresolved.items())],
+        "catalogues": {kind: {key: inventory[key] for key in ("reason", "diagnostic") if key in inventory}
+                       for kind in MODULES if not (inventory := report["inventory"][kind])["complete"]},
+    }
+
+
+def technical_lines(technical, as_of):
     stages = technical.get("stages", {})
     lines = ["La revision quedo incompleta. Los registros sin verificar no se declaran faltantes."]
+    base = parse_iso_date(as_of)
+    days = technical.get("days")
+    window = [(base + timedelta(days=i)).isoformat()
+              for i in range(1, (days if type(days) is int and 1 <= days <= 7 else 3) + 1)]
+    lines.append(f"Ventana solicitada (Bogota): {window[0]} a {window[-1]}.")
     for stage in TECHNICAL_STAGES:
-        outcome = stages.get(stage)
-        lines.append(f"- {stage}: {outcome if outcome in STAGE_OUTCOMES else 'unknown'}")
+        result = stages.get(stage, {})
+        if not isinstance(result, dict):
+            result = {"outcome": result}
+        outcome = result.get("outcome")
+        label = STAGE_LABELS.get(outcome, "sin resultado") if isinstance(outcome, str) else "sin resultado"
+        reason = result.get("reason", "")
+        attempts = result.get("attempts")
+        detail = ""
+        if type(attempts) is int and 1 <= attempts <= 3 and isinstance(reason, str) and RETRY_REASON.fullmatch(reason):
+            # Login signals can carry environment-specific detail; do not put it in mail.
+            detail = f" ({attempts}/3 intentos; {reason.split(':', 1)[0]})"
+        lines.append(f"- {stage}: {label}{detail}")
+    details = technical.get("details") or {}
+    if details.get("window") == window:
+        for kind, data in details.get("catalogues", {}).items():
+            label = CATALOG_TECHNICAL_LABELS.get(data.get("reason")) if kind in MODULES else None
+            if label:
+                diagnostic = data.get("diagnostic", "")
+                extra = f" ({diagnostic})" if isinstance(diagnostic, str) and PUBLIC_PANEL_DIAGNOSTIC.fullmatch(diagnostic) else ""
+                lines.append(f"- Catalogo de {kind}: {label}{extra}.")
+        for row in details.get("unresolved", []):
+            date, kind, count = row.get("date"), row.get("kind"), row.get("count")
+            label = ROW_TECHNICAL_LABELS.get(row.get("reason"))
+            if date in window and kind in MODULES and type(count) is int and count > 0 and label:
+                lines.append(f"- {date} | {kind}: {count} por revisar ({label}).")
+    else:
+        lines.append("No se pudo validar el detalle por fecha; esta corrida no permite confirmar ausencias.")
     run_url = technical.get("run_url", "")
     if re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+/actions/runs/[0-9]+", run_url):
         lines.append(f"Resumen y motivos: {run_url}")
@@ -213,15 +294,23 @@ def email_pending(report, state_path, technical=None):
     sent = json.loads(state_path.read_text(encoding="utf-8")) if state_path.is_file() else {}
     sent = {key: date for key, date in sent.items() if date >= report["as_of"]}
     pending = {}
+    unconfirmed = False
     for row in editorial_notices(report):
         stage = "vencimiento" if row["days_before"] <= 2 else "inicial"
         key = json.dumps([stage, *[row[k] for k in ("date", "kind", "key", "status")]])
         digest = hashlib.sha256(key.encode()).hexdigest()
-        if digest not in sent:
+        if f"unconfirmed:{digest}" in sent:
+            unconfirmed = True
+        elif digest not in sent:
             pending[digest] = row
     diagnostic_key = "technical:" + report["as_of"]
-    send_diagnostic = technical is not None and diagnostic_key not in sent
+    diagnostic_unconfirmed = technical is not None and f"unconfirmed:{diagnostic_key}" in sent
+    unconfirmed |= diagnostic_unconfirmed
+    send_diagnostic = technical is not None and diagnostic_key not in sent and not diagnostic_unconfirmed
+    review_mail = "Hay un envio previo no confirmado. Comprueba el buzon antes de reenviar."
     if not pending and not send_diagnostic:
+        if unconfirmed:
+            raise GmailError(review_mail)
         return "sin_avisos_nuevos"
 
     lines = []
@@ -230,14 +319,23 @@ def email_pending(report, state_path, technical=None):
         lines.append(f"{row['date']} (D-{row['days_before']}) | {row['kind']} | {row['status']} | {label}\n"
                      f"Fecha de seguimiento: {row['deadline']} (Bogota) | {row['module_url']}")
     if send_diagnostic:
-        lines.insert(0, "\n".join(technical_lines(technical)))
+        lines.insert(0, "\n".join(technical_lines(technical, report["as_of"])))
     subject = "Revision incompleta" if send_diagnostic else "Revision editorial"
-    send_email(settings, f"Dios Hoy | {subject} del {report['as_of']}", "\n\n".join(lines))
-    sent.update({key: row["date"] for key, row in pending.items()})
+    attempted = {key: row["date"] for key, row in pending.items()}
     if send_diagnostic:
-        sent[diagnostic_key] = report["as_of"]
+        attempted[diagnostic_key] = report["as_of"]
     state_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        send_email(settings, f"Dios Hoy | {subject} del {report['as_of']}", "\n\n".join(lines))
+    except GmailError as error:
+        if error.unconfirmed:
+            sent.update({f"unconfirmed:{key}": date for key, date in attempted.items()})
+            state_path.write_text(json.dumps(sent), encoding="utf-8")
+        raise
+    sent.update(attempted)
     state_path.write_text(json.dumps(sent), encoding="utf-8")
+    if unconfirmed:
+        raise GmailError(review_mail)
     return "enviado"
 
 

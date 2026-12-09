@@ -36,7 +36,7 @@
           "key": {"type": "string"},
           "status": {"enum": ["encontrado", "faltante", "ambiguo", "sin_verificar", "sin_santo_en_aci", "presente_sin_unicidad"]},
           "source": {"enum": ["ordo", "ordo_snapshot", "cec_corroborada", "aci", "no_verificada"]},
-          "reason": {"enum": ["fuente_no_verificada", "cec_sin_referencia_oficial", "cec_cita_discrepante", "cec_datos_no_validos", "ordo_fecha_duplicada", "catalogo_incompleto", "coincidencia_observada", "coincidencia_unica", "varias_coincidencias", "ausencia_confirmada", "sin_candidato_en_aci", "coincidencia_por_busqueda"]},
+          "reason": {"enum": ["fuente_no_verificada", "cec_sin_referencia_oficial", "cec_cita_discrepante", "cec_datos_no_validos", "ordo_fecha_duplicada", "catalogo_incompleto", "coincidencia_observada", "coincidencia_unica", "varias_coincidencias", "ausencia_confirmada", "sin_candidato_en_aci", "coincidencia_por_busqueda", "ficha_relacionada", "inventario_discrepante"]},
           "reference_evidence": {
             "type": "object",
             "required": ["official_source", "verified_on"],
@@ -63,7 +63,7 @@
         "observed": {"type": "integer", "minimum": 0},
         "complete": {"type": "boolean"},
         "reason": {"enum": ["cobertura_verificada", "lectura_sin_resultado", "cobertura_no_acreditada", "total_no_reconciliado", "lectura_con_errores", "identidades_no_validas"]},
-        "diagnostic": {"type": "string", "pattern": "^(http_[45][0-9]{2}|request_timeout|unexpected_view|read_failed|total_changed_during_read|no_new_records|pagination_did_not_advance|total_not_verified|numbered_page_bound_changed|numbered_page_missing|repeated_catalogue_records)$"},
+        "diagnostic": {"type": "string", "pattern": "^(http_[45][0-9]{2}|request_timeout|unexpected_view|read_failed|total_changed_during_read|no_new_records|pagination_did_not_advance|total_not_verified|numbered_page_bound_changed|numbered_page_missing|repeated_catalogue_records|exportacion_desactualizada)$"},
         "possible_duplicates": {
           "type": "array",
           "items": {

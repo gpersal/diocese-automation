@@ -88,6 +88,21 @@ def indexed(items, field, normalize):
     return index
 
 
+def related_saint_keys(key, observed):
+    devotional = {"fiesta", "santo", "santa", "san", "beato", "beata", "virgen", "nuestra",
+                  "senora", "senor", "traslacion", "casa"}
+    stopwords = devotional | {"de", "del", "la", "las", "los", "el", "y"}
+
+    def tokens(value):
+        return set(value.split()) - stopwords
+
+    expected = tokens(key)
+    # We require all distinctive tokens, not an arbitrary substring.
+    if not expected or not any(len(token) >= 5 for token in expected):
+        return set()
+    return {other for other in observed if other != key and expected <= tokens(other)}
+
+
 def coverage_reason(panel, kind, index):
     if kind not in panel:
         return "lectura_sin_resultado"
