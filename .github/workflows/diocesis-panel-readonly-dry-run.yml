@@ -189,7 +189,13 @@ jobs:
         env:
           DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
           DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
+          PANEL_LAST_REASON: ${{ steps.panel.outputs.ultimo_motivo }}
         run: |
+          if bash scripts/alarma_access_failed.sh "$PANEL_LAST_REASON"; then
+            echo 'resultado=sin_acceso' >> "$GITHUB_OUTPUT"
+            echo 'Búsqueda dirigida omitida: no se confirmó el acceso al panel tras los intentos de lectura.' | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           if ! python3 -c 'import json,sys; sys.exit(not any(row["identity"] and row["status"] in {"sin_verificar", "faltante"} for row in json.load(open(sys.argv[1]))["items"]))' output/alarma/preliminary.json; then
             echo 'No hay identidades pendientes para buscar.' >> "$GITHUB_STEP_SUMMARY"
             exit 0
@@ -223,8 +229,10 @@ jobs:
           ACI_OUTCOME: ${{ steps.aci.outcome }}
           PANEL_OUTCOME: ${{ steps.panel.outcome }}
           SEARCH_OUTCOME: ${{ steps.panel_search.outcome }}
+          SEARCH_RESULT: ${{ steps.panel_search.outputs.resultado }}
           REPORT_OUTCOME: ${{ steps.report.outcome }}
         run: |
+          if [[ "$SEARCH_RESULT" == sin_acceso ]]; then export SEARCH_OUTCOME=skipped; fi
           printf '\n## Resultado de etapas\n\n- Navegador: %s\n- Ordo: %s\n- CEC: %s\n- ACI Prensa: %s\n- Panel: %s\n- Búsqueda dirigida: %s\n- Construcción del informe: %s\n\n' \
             "$BROWSER_OUTCOME" "$ORDO_OUTCOME" "$CEC_OUTCOME" "$ACI_OUTCOME" "$PANEL_OUTCOME" "$SEARCH_OUTCOME" "$REPORT_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
           python3 - <<'PY'

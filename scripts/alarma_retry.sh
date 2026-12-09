@@ -7,6 +7,13 @@ shift 2
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
 
+finish() {
+  if [[ -n ${GITHUB_OUTPUT:-} ]]; then
+    printf 'intentos=%s\nultimo_motivo=%s\n' "$attempt" "$reason" >> "$GITHUB_OUTPUT"
+  fi
+  exit "$code"
+}
+
 for attempt in 1 2 3; do
   timeout --kill-after=5s "$limit" "$@" >"$log" 2>&1
   code=$?
@@ -31,8 +38,8 @@ for attempt in 1 2 3; do
     printf -- '- %s, intento %s/3: `%s`\n' "$source_name" "$attempt" "$reason" >> "$GITHUB_STEP_SUMMARY"
   fi
   if (( code == 0 )) || [[ "$reason" =~ ^(secrets_no_disponibles|http_401|http_403)$ ]] || [[ "$signal" =~ (^|,)(http_401|http_403)(,|$) ]]; then
-    exit "$code"
+    finish
   fi
   if (( attempt < 3 )); then sleep "$((attempt * 5))"; fi
 done
-exit "$code"
+finish
