@@ -285,18 +285,30 @@ export async function extractListFromPage(page, url, kind, maxItems) {
         if (!(await advance.isEnabled())) break;
       }
       const href = await advance.getAttribute("href");
-      if (href && !href.startsWith("#") && !isCatalogue(new URL(href, page.url()).href)) break;
+      const nextUrl = href && !href.startsWith("#") ? new URL(href, page.url()) : null;
+      if (nextUrl && !isCatalogue(nextUrl.href)) break;
 
       const oldIds = new Set(rows.map((row) => row.admin_id));
       await advance.click({ timeout: 10_000 });
       if (readError) break;
       const deadline = Date.now() + 12_000;
       let advanced = false;
+      let signature = null;
+      let stableSince = 0;
       while (!readError && Date.now() < deadline) {
         const view = await readListPage(page, kind).catch(() => null);
-        if (view?.rows.some((row) => !oldIds.has(row.admin_id))) {
-          advanced = true;
-          break;
+        if (view && isCatalogue(page.url()) && (!nextUrl || page.url() === nextUrl.href)
+          && !view.busy && view.rows.some((row) => !oldIds.has(row.admin_id))) {
+          const current = JSON.stringify(view.rows);
+          if (current !== signature) {
+            signature = current;
+            stableSince = Date.now();
+          } else if (Date.now() - stableSince >= 600) {
+            advanced = true;
+            break;
+          }
+        } else {
+          signature = null;
         }
         await new Promise((resolve) => setTimeout(resolve, 150));
       }
@@ -404,7 +416,9 @@ export async function readListPage(page, kind) {
       /\b(?:mostrando\s+)?\d+\s*(?:a|[-–])\s*\d+\s+de\s+(\d+)(?=\s|$)|\btotal\s*(?:de\s+(?:registros|resultados|santos|evangelios))?\s*:\s*(\d+)(?=\s|$)|\b(\d+)\s+resultados?\s+en\s+total\b/gi,
     )];
     const totals = [...new Set(ranges.map((match) => Number(match[1] || match[2] || match[3])))];
-    return { rows: [...new Map(rows.map((row) => [row.admin_id, row])).values()],
+    const busy = [...document.querySelectorAll('main[aria-busy="true"],main [aria-busy="true"],main [role="progressbar"]')]
+      .some(node => node.getClientRects().length > 0);
+    return { rows: [...new Map(rows.map((row) => [row.admin_id, row])).values()], busy,
       total: totals.length === 1 ? totals[0] : null };
   }, { kind });
 }
