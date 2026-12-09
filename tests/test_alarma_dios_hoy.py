@@ -11,7 +11,7 @@ from contextlib import redirect_stdout
 from io import StringIO
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from alarma_dios_hoy import build_report, email_pending, email_test, print_github_summary, reference_key
+from alarma_dios_hoy import build_report, editorial_notices, email_pending, email_test, print_github_summary, reference_key
 from gmail_alarma import GmailError, SCOPE
 from panel_catalog_match import panel_reference_key
 
@@ -238,6 +238,29 @@ class EditorialAlarmTest(unittest.TestCase):
         self.assertEqual(reference_key("Jn 1, 1-5.9-14"), "jn1,1-5.9-14")
         self.assertEqual(reference_key("Jn 1, 1-5a"), "jn1,1-5a")
         self.assertEqual(reference_key("Jn 1, 1-5 o 1-9"), "")
+
+    def test_saint_related_name_is_not_a_missing_notice_even_with_complete_catalogue(self):
+        aci = {"items": [{"date": TARGETS[0], "candidates": [
+            {"name": "Fiesta de Nuestra Señora de Guadalupe"},
+            {"name": "Santa Maravillas de Jesús"},
+        ]}]}
+        report = build_report(AS_OF, ORDO, aci, panel(
+            [{"reference": "Mt 21,23-27", "admin_id": 1}],
+            [{"name": "La Virgen de Guadalupe, patrona de América", "admin_id": 2},
+             {"name": "Santa Maravillas de María", "admin_id": 3}],
+        ), window=(1,))
+        related, absent = report["items"][1:]
+        self.assertEqual((related["status"], related["reason"], related["admin_ids"]),
+                         ("sin_verificar", "ficha_relacionada", []))
+        self.assertEqual(absent["status"], "faltante")
+        self.assertEqual(report["summary"]["verification_status"], "incomplete")
+        self.assertEqual([row["identity"] for row in editorial_notices(report)], ["Santa Maravillas de Jesús"])
+
+    def test_targeted_exact_saint_missing_from_complete_index_is_inconsistent(self):
+        report = build_report(AS_OF, ORDO, ACI, panel(), window=(1,),
+                              targeted={"santos": [{"name": "San Juan de la Cruz", "admin_id": 3}]})
+        row = report["items"][1]
+        self.assertEqual((row["status"], row["reason"]), ("sin_verificar", "inventario_discrepante"))
 
     def test_advance_fixture_uses_only_verified_local_aliases(self):
         ordo = {"items": [{"date": TARGETS[0], "sections": {"Evangelio": "Mt 11, 11-15"}}]}

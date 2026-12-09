@@ -36,7 +36,7 @@
           "key": {"type": "string"},
           "status": {"enum": ["encontrado", "faltante", "ambiguo", "sin_verificar", "sin_santo_en_aci", "presente_sin_unicidad"]},
           "source": {"enum": ["ordo", "ordo_snapshot", "cec_corroborada", "aci", "no_verificada"]},
-          "reason": {"enum": ["fuente_no_verificada", "cec_sin_referencia_oficial", "cec_cita_discrepante", "cec_datos_no_validos", "ordo_fecha_duplicada", "catalogo_incompleto", "coincidencia_observada", "coincidencia_unica", "varias_coincidencias", "ausencia_confirmada", "sin_candidato_en_aci", "coincidencia_por_busqueda"]},
+          "reason": {"enum": ["fuente_no_verificada", "cec_sin_referencia_oficial", "cec_cita_discrepante", "cec_datos_no_validos", "ordo_fecha_duplicada", "catalogo_incompleto", "coincidencia_observada", "coincidencia_unica", "varias_coincidencias", "ausencia_confirmada", "sin_candidato_en_aci", "coincidencia_por_busqueda", "ficha_relacionada", "inventario_discrepante"]},
           "reference_evidence": {
             "type": "object",
             "required": ["official_source", "verified_on"],

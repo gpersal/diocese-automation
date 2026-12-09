@@ -50,6 +50,8 @@ El resumen de Actions incluye una sección separada de asignaciones públicas. U
 
 ### Validar una exportación autorizada del panel
 
+Antes de declarar que falta un santo, hacer una búsqueda dirigida también cuando el inventario se haya completado. Una ficha que comparte todos los términos distintivos, pero no tiene el mismo nombre normalizado ni una equivalencia validada, se registra como `sin_verificar` (`ficha_relacionada`). No confirma presencia ni genera un aviso de faltante. Si el inventario no contiene una ficha que la búsqueda directa sí encuentra con identidad exacta, registrar `inventario_discrepante` y no declarar ausencia.
+
 Solicitar dos CSV completos, sin filtros ni duplicación de páginas, producidos en la misma lectura, y los totales independientes de cada módulo. Pedir fecha y hora de extracción con zona horaria y confirmación del alcance editorial. Para Evangelios se necesitan `admin_id,title,reference,according_to`; para Santos, `admin_id,name`. No se requiere el texto completo de las fichas. Revisar variantes de nombres y citas con el responsable antes de usar el resultado para crear contenido.
 
 En el equipo autorizado o en un entorno privado, pasar los CSV y sus totales a `scripts/prepare_panel_export.py`:

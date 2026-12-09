@@ -131,7 +131,7 @@ async function main() {
       diagnostics[kind] = diagnostic;
       try {
         const items = report.items.filter(item => item.kind === kind && item.identity &&
-          item.status === "sin_verificar");
+          (item.status === "sin_verificar" || (kind === "santos" && item.status === "faltante")));
         if (items.length) result[kind] = await collect(page, kind, items, async (rows) => {
           result[kind] = rows;
           await save();
