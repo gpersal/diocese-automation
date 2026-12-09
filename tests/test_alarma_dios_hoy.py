@@ -13,6 +13,7 @@ from io import StringIO
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from alarma_dios_hoy import build_report, email_pending, email_test, print_github_summary, reference_key
 from gmail_alarma import GmailError, SCOPE
+from panel_catalog_match import panel_reference_key
 
 
 AS_OF = "2026-12-09"
@@ -237,6 +238,24 @@ class EditorialAlarmTest(unittest.TestCase):
         self.assertEqual(reference_key("Jn 1, 1-5.9-14"), "jn1,1-5.9-14")
         self.assertEqual(reference_key("Jn 1, 1-5a"), "jn1,1-5a")
         self.assertEqual(reference_key("Jn 1, 1-5 o 1-9"), "")
+
+    def test_advance_fixture_uses_only_verified_local_aliases(self):
+        ordo = {"items": [{"date": TARGETS[0], "sections": {"Evangelio": "Mt 11, 11-15"}}]}
+        aci = {"items": [{"date": TARGETS[0], "candidates": [
+            {"name": "Fiesta de la Traslación de la Santa Casa de Loreto"},
+        ]}]}
+        targeted = {
+            "evangelios": [{"reference": "Mateo 11, 11-15 - Adviento", "admin_id": 1},
+                           {"reference": "Mateo 11, 11-15.16 - Adviento", "admin_id": 2}],
+            "santos": [{"name": "La Santa Casa de Loreto", "admin_id": 3},
+                       {"name": "Nuestra Señora de Loreto", "admin_id": 4}],
+        }
+        report = build_report(AS_OF, ordo, aci, panel(complete=False), window=(1,), targeted=targeted)
+        self.assertEqual([(row["status"], row["admin_ids"]) for row in report["items"]],
+                         [("presente_sin_unicidad", ["1"]), ("presente_sin_unicidad", ["3"])])
+        self.assertEqual(panel_reference_key("Mateo 11, 11-15 o 11, 16-19 - Adviento"), "")
+        self.assertEqual(panel_reference_key("Mateo 11, 11-15 - formulario alternativo"), "")
+        self.assertEqual(reference_key("Mateo 11, 11-15 - Adviento"), "")
 
     @patch.dict("os.environ", {"ALARMA_GMAIL_CLIENT_ID": "client", "ALARMA_GMAIL_CLIENT_SECRET": "test",
                               "ALARMA_GMAIL_REFRESH_TOKEN": "refresh", "ALARMA_EMAIL_FROM": "from@example.org",

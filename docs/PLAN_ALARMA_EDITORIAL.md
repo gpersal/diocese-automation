@@ -38,6 +38,12 @@ Las pruebas posteriores confirmaron un paginador numerado y que la segunda pági
 
 El [piloto con Chrome preinstalado y paginación estable](https://github.com/gpersal/diocese-automation/actions/runs/48422552125) preparó el navegador en ocho segundos, aceptó las citas de respaldo y observó 166 evangelios y 33 santos. Evangelios mantuvo `repeated_catalogue_records` y Santos `no_new_records`. La espera no resuelve la falta de evidencia de cierre. Pedir a la administración del panel un total fiable de ambos módulos, una exportación autorizada de solo lectura o una especificación de lo que significa una búsqueda vacía, incluidas variantes de nombres y citas. El único caso de presencia exacta siguió siendo Mt 11, 16-19, sin certificar unicidad.
 
+### Contraste con el sitio público diocesano
+
+El 9 de diciembre se consultó la página pública con la fecha explícita. El [evangelio del día 10](https://diocesisdeneiva.org/pastoral/espiritualidad/evangelio-del-dia?date=2026-12-10) muestra `Mateo 11, 11-15 - Adviento` y el [santo del día 10](https://diocesisdeneiva.org/pastoral/espiritualidad/santo-del-dia?date=2026-12-10) muestra «La Santa Casa de Loreto». Las páginas de los días 11 y 12 respondieron HTTP 200, pero indicaron que no tenían una ficha asignada. Una ficha ya publicada corrobora una asignación pública; una página sin asignación no prueba que falte el registro en el catálogo. Tampoco certifica el Ordo ni el total del panel.
+
+La comparación de registros del panel admite el sufijo exacto ` - Adviento` sin modificar la cita del Ordo o de la CEC. Para Loreto se aplica una equivalencia explícita entre el nombre público y el de ACI Prensa; no se comparan nombres por coincidencia parcial. No se acepta una cita con versículos añadidos, cortados o alternativos.
+
 ### Validar una exportación autorizada del panel
 
 Solicitar dos CSV completos, sin filtros ni duplicación de páginas, producidos en la misma lectura, y los totales independientes de cada módulo. Pedir fecha y hora de extracción con zona horaria y confirmación del alcance editorial. Para Evangelios se necesitan `admin_id,title,reference,according_to`; para Santos, `admin_id,name`. No se requiere el texto completo de las fichas. Revisar variantes de nombres y citas con el responsable antes de usar el resultado para crear contenido.

@@ -9,7 +9,7 @@ import os
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from panel_catalog_match import indexed, reference_key, saint_key
+from panel_catalog_match import indexed, panel_reference_key, saint_key
 from validate_artifacts import load_json, validate_value
 
 
@@ -36,7 +36,7 @@ def read_catalogue(path, kind, total):
     if len(rows) != total:
         raise ValueError(f"{kind}: el numero de filas no coincide con el total declarado.")
     identities = indexed(rows, "reference" if kind == "evangelios" else "name",
-                         reference_key if kind == "evangelios" else saint_key)
+                         panel_reference_key if kind == "evangelios" else saint_key)
     if len({key for group in identities.values() for key in group}) != total:
         raise ValueError(f"{kind}: hay IDs repetidos o identidades no interpretables.")
     return rows
