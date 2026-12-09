@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["schema_version", "timezone", "as_of", "inventory", "items"],
+  "properties": {
+    "schema_version": {"const": "dios_hoy.alarma.v1"},
+    "timezone": {"const": "America/Bogota"},
+    "as_of": {"type": "string", "format": "date"},
+    "inventory": {
+      "type": "object",
+      "required": ["evangelios", "santos"],
+      "properties": {
+        "evangelios": {"$ref": "#/$defs/catalog"},
+        "santos": {"$ref": "#/$defs/catalog"}
+      }
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["date", "days_before", "kind", "identity", "key", "status", "admin_ids", "module_url", "deadline"],
+        "properties": {
+          "date": {"type": "string", "format": "date"},
+          "days_before": {"enum": [2, 3, 4, 5]},
+          "kind": {"enum": ["evangelios", "santos"]},
+          "identity": {"type": "string"},
+          "key": {"type": "string"},
+          "status": {"enum": ["encontrado", "faltante", "ambiguo", "sin_verificar", "sin_santo_en_aci"]},
+          "admin_ids": {"$ref": "#/$defs/ids"},
+          "module_url": {"type": "string"},
+          "deadline": {"type": "string", "format": "date"}
+        }
+      }
+    }
+  },
+  "$defs": {
+    "ids": {"type": "array", "items": {"type": "string"}},
+    "catalog": {
+      "type": "object",
+      "required": ["observed", "complete", "possible_duplicates"],
+      "properties": {
+        "observed": {"type": "integer", "minimum": 0},
+        "complete": {"type": "boolean"},
+        "possible_duplicates": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["key", "admin_ids"],
+            "properties": {"key": {"type": "string"}, "admin_ids": {"$ref": "#/$defs/ids"}}
+          }
+        }
+      }
+    }
+  }
+}

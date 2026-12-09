@@ -1,0 +1,120 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://diocesisdeneiva.org/schemas/panel_index.schema.json",
+  "title": "Panel Index",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "generated_at",
+    "timezone",
+    "source",
+    "evangelios",
+    "santos",
+    "summary"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "panel.index.v1"
+    },
+    "generated_at": {
+      "type": "string"
+    },
+    "timezone": {
+      "const": "America/Bogota"
+    },
+    "source": {
+      "type": "string"
+    },
+    "evangelios": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/evangelio"
+      }
+    },
+    "santos": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/santo"
+      }
+    },
+    "coverage": {
+      "type": "object",
+      "required": ["evangelios", "santos"],
+      "properties": {
+        "evangelios": {"$ref": "#/$defs/coverage"},
+        "santos": {"$ref": "#/$defs/coverage"}
+      }
+    },
+    "summary": {
+      "$ref": "#/$defs/summary"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "coverage": {
+      "type": "object",
+      "required": ["complete", "expected_total", "reason"],
+      "properties": {
+        "complete": {"type": "boolean"},
+        "expected_total": {"type": ["integer", "null"], "minimum": 0},
+        "reason": {"type": "string"}
+      }
+    },
+    "evangelio": {
+      "type": "object",
+      "required": ["admin_id", "title", "reference", "according_to"],
+      "properties": {
+        "admin_id": {
+          "type": ["string", "integer"]
+        },
+        "title": {
+          "type": "string"
+        },
+        "reference": {
+          "type": "string"
+        },
+        "according_to": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": true
+    },
+    "santo": {
+      "type": "object",
+      "required": ["admin_id", "name"],
+      "properties": {
+        "admin_id": {
+          "type": ["string", "integer"]
+        },
+        "name": {
+          "type": "string"
+        },
+        "source_url": {
+          "type": "string"
+        },
+        "aci_id": {
+          "type": ["integer", "null"]
+        }
+      },
+      "additionalProperties": true
+    },
+    "summary": {
+      "type": "object",
+      "required": ["evangelios", "santos", "errors"],
+      "properties": {
+        "evangelios": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "santos": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "errors": {
+          "type": "array"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

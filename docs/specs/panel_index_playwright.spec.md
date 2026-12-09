@@ -1,0 +1,51 @@
+# Spec SDD: Extractor Playwright Panel Index
+
+## Objetivo
+
+Generar `panel.index.v1` leyendo el panel de administracion en modo solo lectura.
+
+Este corte:
+
+- inicia sesion cuando se ejecuta contra el panel real,
+- navega a listados de evangelios y santos,
+- extrae IDs, titulos, citas y nombres,
+- no crea, no edita, no guarda y no elimina registros.
+
+## Entradas
+
+| Entrada | Tipo | Requerida | Descripcion |
+| --- | --- | --- | --- |
+| `DIOCESIS_USERNAME` | env | Si en modo panel | Usuario del panel. |
+| `DIOCESIS_PASSWORD` | env | Si en modo panel | Password del panel. |
+| `fixture_evangelios_html` | archivo HTML | No | Fixture para pruebas sin credenciales. |
+| `fixture_santos_html` | archivo HTML | No | Fixture para pruebas sin credenciales. |
+| `max_items` | entero | No | Limite por listado. |
+| `out` | archivo JSON | No | Salida. Default stdout. |
+
+## Salida
+
+Archivo JSON con `schema_version: "panel.index.v1"`.
+
+Ruta recomendada:
+
+`output/panel/index.json`
+
+## Reglas
+
+- En modo fixture no se abre sesion ni se toca red.
+- En modo panel, si faltan credenciales, el script falla antes de abrir navegador.
+- Solo se leen listados:
+  - `https://admin.diocesisdeneiva.org/espiritualidad/evangelios`
+  - `https://admin.diocesisdeneiva.org/espiritualidad/santos`
+- Los IDs se derivan de URLs de edicion/detalle cuando existan.
+- El lector real conserva la cita visible del listado. La alarma compara la cita completa normalizada.
+- El lector real agrega `coverage` por listado. Se considera completo cuando los IDs leidos coinciden con el total visible. Los errores de paginacion, los listados que carecen de total y el limite de items pueden dejar cobertura parcial.
+- `--no-debug` desactiva capturas y HTML de fallos. La alarma usa esta opcion porque el repositorio es publico.
+
+## Criterios de aceptacion
+
+- Con fixtures, genera `panel.index.v1` sin credenciales.
+- Extrae `evangelios[].admin_id`, `title`, `reference`, `according_to`.
+- Extrae `santos[].admin_id`, `name`.
+- En modo panel, no hace clicks en botones de crear/guardar/eliminar.
+- La salida puede alimentar `scripts/panel_id_resolver.py`.

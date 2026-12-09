@@ -1,0 +1,156 @@
+name: Dios Hoy - Alarma editorial
+
+on:
+  schedule:
+    - cron: '17 12 * * *'
+  push:
+    branches: [codex/alarma-editorial]
+  workflow_dispatch:
+    inputs:
+      correo:
+        description: "Solo resumen, avisos editoriales o correo de prueba"
+        type: choice
+        default: solo_resumen
+        options:
+          - solo_resumen
+          - avisos
+          - prueba
+
+permissions:
+  contents: read
+
+concurrency:
+  group: diocesis-alarma-editorial
+  cancel-in-progress: false
+
+jobs:
+  alarma:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+
+      - name: Set Bogota date
+        run: |
+          mkdir -p output/alarma
+          echo "ALARMA_DATE=$(TZ=America/Bogota date +%F)" >> "$GITHUB_ENV"
+
+      - name: Read Ordo
+        id: ordo
+        continue-on-error: true
+        run: |
+          start=$(date -d "$ALARMA_DATE + 2 days" +%F)
+          if ! npm run --silent ordo:lecturas:playwright -- --start-date "$start" --days-ahead 3 --out output/alarma/ordo.json >/dev/null 2>&1; then
+            echo '::warning::No se pudo verificar el Ordo.'
+            exit 1
+          fi
+
+      - name: Read ACI Prensa
+        id: aci
+        continue-on-error: true
+        run: |
+          start=$(date -d "$ALARMA_DATE + 2 days" +%F)
+          if ! python3 scripts/fase1_santos.py --start-date "$start" --days-ahead 3 --dry-run --no-details --out output/alarma/santos.json >/dev/null 2>&1; then
+            echo '::warning::No se pudo verificar ACI Prensa.'
+            exit 1
+          fi
+
+      - name: Read the panel
+        id: panel
+        continue-on-error: true
+        env:
+          DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
+          DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
+        run: |
+          if ! node scripts/panel_index_playwright.mjs --no-debug --max-items 10000 --out output/alarma/panel.json >/dev/null 2>&1; then
+            echo '::warning::No se pudo verificar el panel. Comprueba los secrets y el acceso de lectura.'
+            exit 1
+          fi
+
+      - name: Restore delivery receipts
+        if: ${{ github.event_name == 'schedule' || inputs.correo == 'avisos' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: output/alarma/enviados.json
+          key: alarma-envios-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: alarma-envios-v1-
+
+      - name: Build report and send notices
+        id: report
+        continue-on-error: true
+        env:
+          ALARMA_SMTP_HOST: ${{ github.event_name != 'push' && secrets.ALARMA_SMTP_HOST || '' }}
+          ALARMA_SMTP_PORT: ${{ vars.ALARMA_SMTP_PORT }}
+          ALARMA_SMTP_USER: ${{ github.event_name != 'push' && secrets.ALARMA_SMTP_USER || '' }}
+          ALARMA_SMTP_PASSWORD: ${{ github.event_name != 'push' && secrets.ALARMA_SMTP_PASSWORD || '' }}
+          ALARMA_EMAIL_FROM: ${{ github.event_name != 'push' && secrets.ALARMA_EMAIL_FROM || '' }}
+          ALARMA_EMAIL_TO: ${{ github.event_name != 'push' && secrets.ALARMA_EMAIL_TO || '' }}
+          CORREO: ${{ github.event_name == 'schedule' && 'avisos' || inputs.correo }}
+        run: |
+          flags=()
+          case "$CORREO" in
+            avisos) flags+=(--mail-state output/alarma/enviados.json) ;;
+            prueba) flags+=(--test-mail) ;;
+          esac
+          python3 scripts/alarma_dios_hoy.py --as-of "$ALARMA_DATE" \
+            --ordo output/alarma/ordo.json --santos output/alarma/santos.json \
+            --panel output/alarma/panel.json --out output/alarma/reporte.json \
+            "${flags[@]}"
+
+      - name: Save delivery receipts
+        if: ${{ hashFiles('output/alarma/enviados.json') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: output/alarma/enviados.json
+          key: alarma-envios-v1-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Summarize editorial check
+        if: ${{ !cancelled() }}
+        env:
+          REPORT_OUTCOME: ${{ steps.report.outcome }}
+          MAIL_STATE: ${{ steps.report.outputs.estado_correo }}
+          ORDO_OUTCOME: ${{ steps.ordo.outcome }}
+          ACI_OUTCOME: ${{ steps.aci.outcome }}
+          PANEL_OUTCOME: ${{ steps.panel.outcome }}
+        run: |
+          python3 scripts/validate_artifacts.py \
+            --schema docs/specs/contratos/alarma_dios_hoy.schema.json \
+            --artifact output/alarma/reporte.json >/dev/null
+          python3 - <<'PY'
+          from collections import Counter
+          import json
+          import os
+          from pathlib import Path
+
+          report = json.loads(Path('output/alarma/reporte.json').read_text(encoding='utf-8'))
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
+              print('# Alarma editorial', file=summary)
+              print(f"- Correo · {os.environ['MAIL_STATE'] or 'sin resultado'}", file=summary)
+              for label, name in (('Ordo', 'ORDO_OUTCOME'), ('ACI Prensa', 'ACI_OUTCOME'), ('Panel', 'PANEL_OUTCOME')):
+                  print(f"- {label} · {os.environ[name]}", file=summary)
+              for kind, inventory in report['inventory'].items():
+                  complete = 'verificada' if inventory['complete'] else 'parcial'
+                  print(f"- {kind} · {inventory['observed']} observados · cobertura {complete} · "
+                        f"{len(inventory['possible_duplicates'])} posibles grupos repetidos", file=summary)
+              for date in sorted({item['date'] for item in report['items']}):
+                  counts = Counter(row['status'] for row in report['items'] if row['date'] == date)
+                  print(f"- {date} · " + ', '.join(f'{status}={count}' for status, count in sorted(counts.items())), file=summary)
+          problems = {'faltante', 'ambiguo', 'sin_verificar'}
+          if os.environ['REPORT_OUTCOME'] != 'success' or any(row['status'] in problems for row in report['items']):
+              print('::error::Hay pendientes editoriales, datos sin verificar o un fallo de entrega. Revisa el resumen.')
+              raise SystemExit(1)
+          PY

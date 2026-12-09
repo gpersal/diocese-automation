@@ -1,0 +1,432 @@
+#!/usr/bin/env node
+
+import { chromium } from "playwright";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
+import path from "node:path";
+import { pathToFileURL } from "node:url";
+
+const LOGIN_URL = "https://admin.diocesisdeneiva.org/auth/login?callbackUrl=%2Fdashboard";
+const EVANGELIOS_URL = "https://admin.diocesisdeneiva.org/espiritualidad/evangelios";
+const SANTOS_URL = "https://admin.diocesisdeneiva.org/espiritualidad/santos";
+const TIMEZONE = "America/Bogota";
+
+function parseArgs(argv) {
+  const out = {
+    out: null,
+    headed: false,
+    maxItems: 200,
+    fixtureEvangeliosHtml: null,
+    fixtureSantosHtml: null,
+    debugDir: "output/playwright",
+    debug: true,
+  };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--out") out.out = argv[++i];
+    else if (arg === "--headed") out.headed = true;
+    else if (arg === "--max-items") out.maxItems = Number.parseInt(argv[++i], 10);
+    else if (arg === "--fixture-evangelios-html") out.fixtureEvangeliosHtml = argv[++i];
+    else if (arg === "--fixture-santos-html") out.fixtureSantosHtml = argv[++i];
+    else if (arg === "--debug-dir") out.debugDir = argv[++i];
+    else if (arg === "--no-debug") out.debug = false;
+    else if (arg === "--help" || arg === "-h") {
+      printHelp();
+      process.exit(0);
+    } else {
+      throw new Error(`Argumento no reconocido: ${arg}`);
+    }
+  }
+  if (!Number.isInteger(out.maxItems) || out.maxItems < 1) {
+    throw new Error("--max-items debe ser un entero >= 1.");
+  }
+  return out;
+}
+
+function printHelp() {
+  console.log(`Uso:
+  node scripts/panel_index_playwright.mjs --out output/panel/index.json
+  node scripts/panel_index_playwright.mjs --fixture-evangelios-html fixtures/evangelios.html --fixture-santos-html fixtures/santos.html --out /tmp/index.json
+
+Opciones:
+  --out FILE                         Ruta JSON de salida. Default: stdout.
+  --headed                           Muestra navegador en modo panel.
+  --max-items N                      Limite por listado. Default: 200.
+  --fixture-evangelios-html FILE     Fixture HTML de evangelios.
+  --fixture-santos-html FILE         Fixture HTML de santos.
+  --debug-dir DIR                    Directorio para screenshots/HTML en fallos. Default: output/playwright.
+  --no-debug                         Omite capturas y HTML al fallar.
+`);
+}
+
+function nowIso() {
+  return new Date().toISOString().replace(/\.\d{3}Z$/, "+00:00");
+}
+
+function normalizeWhitespace(value) {
+  return String(value || "").replace(/\s+/g, " ").trim();
+}
+
+function stripTags(html) {
+  return normalizeWhitespace(String(html || "").replace(/<[^>]+>/g, " "));
+}
+
+function decodeEntities(value) {
+  return String(value || "")
+    .replace(/&aacute;/gi, "á")
+    .replace(/&eacute;/gi, "é")
+    .replace(/&iacute;/gi, "í")
+    .replace(/&oacute;/gi, "ó")
+    .replace(/&uacute;/gi, "ú")
+    .replace(/&ntilde;/gi, "ñ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/g, "'");
+}
+
+function extractAdminId(href, kind) {
+  const escaped = kind.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const match = String(href || "").match(new RegExp(`/espiritualidad/${escaped}/(\\d+)`));
+  return match ? Number.parseInt(match[1], 10) : null;
+}
+
+function extractReference(text) {
+  const match = normalizeWhitespace(text).match(/\b(Mt|Mc|Lc|Jn)\s*\d+\s*,\s*\d+(?:\s*[-–]\s*\d+)?(?:\s*\.\s*\d+(?:\s*[-–]\s*\d+)?)*/i);
+  if (!match) return "";
+  return match[0].replace(/\s+/g, "").replace(/^([A-Za-z]{2})/, "$1 ");
+}
+
+function inferAccordingTo(text) {
+  const low = normalizeWhitespace(text).toLocaleLowerCase("es-CO");
+  if (low.includes("mateo") || /\bmt\b/i.test(text)) return "San Mateo";
+  if (low.includes("marcos") || /\bmc\b/i.test(text)) return "San Marcos";
+  if (low.includes("lucas") || /\blc\b/i.test(text)) return "San Lucas";
+  if (low.includes("juan") || /\bjn\b/i.test(text)) return "San Juan";
+  return "";
+}
+
+function firstUsefulLine(text, reference = "") {
+  const lines = String(text || "")
+    .split(/\r?\n| {2,}/)
+    .map((line) => normalizeWhitespace(line))
+    .filter(Boolean);
+  const refCompact = reference.replace(/\s+/g, "").toLocaleLowerCase("es-CO");
+  for (const line of lines) {
+    const low = line.replace(/\s+/g, "").toLocaleLowerCase("es-CO");
+    if (refCompact && low.includes(refCompact)) continue;
+    if (/^(editar|ver|eliminar|agregar|buscar)$/i.test(line)) continue;
+    if (/^\d+$/.test(line)) continue;
+    return normalizeWhitespace(line.replace(/\b(Editar|Ver|Eliminar|Agregar|Buscar)$/i, ""));
+  }
+  return lines[0] || "";
+}
+
+function extractCardsFromHtml(html) {
+  const blocks = [];
+  const rowLike = /<(tr|li|article)\b[^>]*>[\s\S]*?<\/\1>/gi;
+  for (const match of html.matchAll(rowLike)) {
+    blocks.push(match[0]);
+  }
+  if (!blocks.length) {
+    const divLike = /<div\b[^>]*(?:card|border|shadow|rounded|grid|flex)[^>]*>[\s\S]*?<\/div>/gi;
+    for (const match of html.matchAll(divLike)) {
+      blocks.push(match[0]);
+    }
+  }
+  return blocks;
+}
+
+function extractHref(block, kind) {
+  const hrefs = [];
+  for (const match of block.matchAll(/href=["']([^"']+)["']/gi)) {
+    hrefs.push(match[1]);
+  }
+  return hrefs.find((href) => extractAdminId(href, kind) !== null) || hrefs[0] || "";
+}
+
+function extractHeading(block) {
+  const match = block.match(/<h[1-6]\b[^>]*>([\s\S]*?)<\/h[1-6]>/i);
+  return match ? decodeEntities(stripTags(match[1])) : "";
+}
+
+function parseEvangeliosHtml(html, maxItems = 200) {
+  const out = [];
+  for (const block of extractCardsFromHtml(html)) {
+    const href = extractHref(block, "evangelios");
+    const adminId = extractAdminId(href, "evangelios");
+    if (adminId === null) continue;
+    const text = decodeEntities(stripTags(block));
+    const reference = extractReference(text);
+    out.push({
+      admin_id: adminId,
+      title: extractHeading(block) || firstUsefulLine(text, reference),
+      reference,
+      according_to: inferAccordingTo(text),
+    });
+    if (out.length >= maxItems) break;
+  }
+  return dedupeByAdminId(out);
+}
+
+function parseSantosHtml(html, maxItems = 200) {
+  const out = [];
+  for (const block of extractCardsFromHtml(html)) {
+    const href = extractHref(block, "santos");
+    const adminId = extractAdminId(href, "santos");
+    if (adminId === null) continue;
+    const text = decodeEntities(stripTags(block));
+    out.push({
+      admin_id: adminId,
+      name: extractHeading(block) || firstUsefulLine(text),
+      source_url: "",
+      aci_id: null,
+    });
+    if (out.length >= maxItems) break;
+  }
+  return dedupeByAdminId(out);
+}
+
+function dedupeByAdminId(items) {
+  const seen = new Set();
+  const out = [];
+  for (const item of items) {
+    const key = String(item.admin_id);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(item);
+  }
+  return out;
+}
+
+async function login(page) {
+  const username = process.env.DIOCESIS_USERNAME;
+  const password = process.env.DIOCESIS_PASSWORD;
+  await page.goto(LOGIN_URL, { waitUntil: "domcontentloaded", timeout: 90_000 });
+  await page.locator("#email").fill(username, { timeout: 30_000 });
+  await page.locator("#password").fill(password);
+  await page.locator("button[type='submit']").click();
+  await Promise.race([
+    page.waitForURL(/\/dashboard|\/espiritualidad/, { timeout: 45_000 }),
+    page.locator("a[href*='/espiritualidad']").first().waitFor({ timeout: 45_000 }),
+  ]);
+}
+
+export async function extractListFromPage(page, url, kind, maxItems) {
+  const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 90_000 });
+  if (!response?.ok()) throw new Error(`El listado de ${kind} no respondió correctamente.`);
+  await page.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => {});
+  const records = new Map();
+  let expectedTotal = null;
+  let paginationError = null;
+  for (let index = 0; index < maxItems; index += 1) {
+    if (new URL(page.url()).origin !== new URL(url).origin || new URL(page.url()).pathname !== new URL(url).pathname) {
+      throw new Error(`El panel no abrió el listado de ${kind}.`);
+    }
+    const { rows, total } = await readListPage(page, kind);
+    if (total !== null && expectedTotal !== null && total !== expectedTotal) {
+      paginationError = "total_changed_during_read";
+      break;
+    }
+    expectedTotal ??= total;
+    const priorSize = records.size;
+    for (const item of rows) {
+      if (records.size >= maxItems) break;
+      records.set(String(item.admin_id), item);
+    }
+    if (records.size === expectedTotal || records.size >= maxItems) break;
+    if (records.size === priorSize) {
+      paginationError = "no_new_records";
+      break;
+    }
+    const next = page.locator('a[rel="next"]').or(
+      page.getByRole("button", { name: /^(?:página )?siguiente$|^next(?: page)?$/i }),
+    ).or(page.getByRole("link", { name: /^(?:página )?siguiente$|^next(?: page)?$/i })).filter({ visible: true });
+    if (await next.count() !== 1 || !(await next.isEnabled())) break;
+    const href = await next.getAttribute("href");
+    if (href && !href.startsWith("#")) {
+      const nextUrl = new URL(href, page.url());
+      if (nextUrl.origin !== new URL(url).origin || nextUrl.pathname !== new URL(url).pathname) break;
+    }
+    const currentUrl = page.url();
+    const oldIds = rows.map((row) => String(row.admin_id));
+    await next.click();
+    await page.waitForFunction(({ kind, oldIds, currentUrl }) => {
+      const links = [...document.querySelectorAll(`a[href*="/espiritualidad/${kind}/"]`)];
+      const idPattern = new RegExp(`/espiritualidad/${kind}/(\\d+)(?:/|$)`);
+      return links.some((link) => {
+        const id = new URL(link.href).pathname.match(idPattern)?.[1];
+        return id && !oldIds.includes(id);
+      }) || (location.href !== currentUrl && document.readyState === "complete" && links.length === 0);
+    }, { kind, oldIds, currentUrl }, { timeout: 10_000 }).catch(() => { paginationError = "pagination_did_not_advance"; });
+    if (paginationError) break;
+  }
+  const complete = !paginationError && expectedTotal !== null && records.size === expectedTotal;
+  return {
+    items: [...records.values()],
+    coverage: {
+      complete,
+      expected_total: expectedTotal,
+      reason: complete ? "declared_total_matched" : paginationError || "total_not_verified",
+    },
+  };
+}
+
+async function readListPage(page, kind) {
+  return page.evaluate(({ kind }) => {
+    const normalize = (value) => String(value || "").replace(/\s+/g, " ").trim();
+    const idFromHref = (href) => {
+      const match = String(href || "").match(new RegExp(`/espiritualidad/${kind}/(\\d+)`));
+      return match ? Number.parseInt(match[1], 10) : null;
+    };
+    const accordingTo = (text) => {
+      const low = normalize(text).toLocaleLowerCase("es-CO");
+      if (low.includes("mateo") || /\bmt\b/i.test(text)) return "San Mateo";
+      if (low.includes("marcos") || /\bmc\b/i.test(text)) return "San Marcos";
+      if (low.includes("lucas") || /\blc\b/i.test(text)) return "San Lucas";
+      if (low.includes("juan") || /\bjn\b/i.test(text)) return "San Juan";
+      return "";
+    };
+    const firstLine = (text, reference = "") => {
+      const refCompact = reference.replace(/\s+/g, "").toLocaleLowerCase("es-CO");
+      const lines = String(text || "")
+        .split(/\r?\n| {2,}/)
+        .map((line) => normalize(line))
+        .filter(Boolean);
+      for (const line of lines) {
+        const low = line.replace(/\s+/g, "").toLocaleLowerCase("es-CO");
+        if (refCompact && low.includes(refCompact)) continue;
+        if (/^(editar|ver|eliminar|agregar|buscar)$/i.test(line)) continue;
+        if (/^\d+$/.test(line)) continue;
+        return normalize(line.replace(/\b(Editar|Ver|Eliminar|Agregar|Buscar)$/i, ""));
+      }
+      return lines[0] || "";
+    };
+
+    const anchors = Array.from(document.querySelectorAll(`a[href*="/espiritualidad/${kind}/"]`));
+    const rows = [];
+    const seenElements = new Set();
+    for (const anchor of anchors) {
+      const adminId = idFromHref(anchor.href);
+      if (adminId === null) continue;
+      const row = anchor.closest("tr, li, article, [class*='card'], [class*='border'], [class*='shadow']") || anchor;
+      if (seenElements.has(row)) continue;
+      seenElements.add(row);
+      const text = row.innerText || anchor.innerText || "";
+      if (!text) continue;
+      if (kind === "evangelios") {
+        const reference = text.split(/\r?\n/).map(normalize).find((line) =>
+          /^(?:cita(?: b[ií]blica)?\s*:\s*)?(?:(?:San\s+)?(?:Mateo|Marcos|Lucas|Juan)|Mt|Mc|Lc|Jn)\s*\d+\s*[,.:]/i.test(line),
+        )?.replace(/^cita(?: b[ií]blica)?\s*:\s*/i, "") || "";
+        const heading = row.querySelector("h1, h2, h3, h4, h5, h6");
+        rows.push({
+          admin_id: adminId,
+          title: normalize(heading?.innerText || "") || firstLine(text, reference),
+          reference,
+          according_to: accordingTo(text),
+        });
+      } else {
+        const heading = row.querySelector("h1, h2, h3, h4, h5, h6");
+        rows.push({
+          admin_id: adminId,
+          name: normalize(heading?.innerText || "") || firstLine(text),
+          source_url: "",
+          aci_id: null,
+        });
+      }
+    }
+    const ranges = [...(document.querySelector("main") || document.body).innerText.matchAll(
+      /\b(?:mostrando\s+)?\d+\s*(?:a|[-–])\s*\d+\s+de\s+(\d+)(?=\s|$)|\btotal\s*(?:de\s+(?:registros|resultados|santos|evangelios))?\s*:\s*(\d+)(?=\s|$)/gi,
+    )];
+    const totals = [...new Set(ranges.map((match) => Number(match[1] || match[2])))];
+    return { rows, total: totals.length === 1 ? totals[0] : null };
+  }, { kind });
+}
+
+async function dumpDebug(page, debugDir, label) {
+  await mkdir(debugDir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+  await page.screenshot({ path: path.join(debugDir, `panel-index-${label}-${stamp}.png`), fullPage: true }).catch(() => {});
+  const html = await page.content().catch(() => "");
+  if (html) {
+    const redacted = html
+      .replace(/eyJ[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+\.[a-zA-Z0-9_-]+/g, "***")
+      .replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, "***@***");
+    await writeFile(path.join(debugDir, `panel-index-${label}-${stamp}.html`), redacted, "utf8").catch(() => {});
+  }
+}
+
+function buildPayload({ evangelios, santos, source, coverage }) {
+  return {
+    schema_version: "panel.index.v1",
+    generated_at: nowIso(),
+    timezone: TIMEZONE,
+    source,
+    evangelios,
+    santos,
+    ...(coverage ? { coverage } : {}),
+    summary: {
+      evangelios: evangelios.length,
+      santos: santos.length,
+      errors: [],
+    },
+  };
+}
+
+async function fromFixtures(args) {
+  const evangeliosHtml = args.fixtureEvangeliosHtml
+    ? await readFile(args.fixtureEvangeliosHtml, "utf8")
+    : "";
+  const santosHtml = args.fixtureSantosHtml
+    ? await readFile(args.fixtureSantosHtml, "utf8")
+    : "";
+  return buildPayload({
+    evangelios: parseEvangeliosHtml(evangeliosHtml, args.maxItems),
+    santos: parseSantosHtml(santosHtml, args.maxItems),
+    source: "fixtures",
+  });
+}
+
+async function fromPanel(args) {
+  if (!process.env.DIOCESIS_USERNAME || !process.env.DIOCESIS_PASSWORD) {
+    throw new Error("Faltan variables de entorno: DIOCESIS_USERNAME, DIOCESIS_PASSWORD.");
+  }
+  const browser = await chromium.launch({ headless: !args.headed });
+  const context = await browser.newContext({
+    locale: "es-CO",
+    timezoneId: TIMEZONE,
+    viewport: { width: 1400, height: 900 },
+  });
+  const page = await context.newPage();
+  try {
+    await login(page);
+    const evangelios = await extractListFromPage(page, EVANGELIOS_URL, "evangelios", args.maxItems);
+    const santos = await extractListFromPage(page, SANTOS_URL, "santos", args.maxItems);
+    return buildPayload({
+      evangelios: evangelios.items,
+      santos: santos.items,
+      source: "panel-readonly-playwright",
+      coverage: { evangelios: evangelios.coverage, santos: santos.coverage },
+    });
+  } catch (error) {
+    if (args.debug) await dumpDebug(page, args.debugDir, "error");
+    throw error;
+  } finally {
+    await browser.close();
+  }
+}
+
+async function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const useFixtures = Boolean(args.fixtureEvangeliosHtml || args.fixtureSantosHtml);
+  const payload = useFixtures ? await fromFixtures(args) : await fromPanel(args);
+  const encoded = `${JSON.stringify(payload, null, 2)}\n`;
+  if (args.out) await writeFile(args.out, encoded, "utf8");
+  else process.stdout.write(encoded);
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : String(error));
+    process.exit(1);
+  });
+}
