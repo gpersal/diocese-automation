@@ -251,3 +251,7 @@ jobs:
         run: |
           echo '::error::Verificación técnica incompleta. Revisa el resumen de la alarma.'
           exit 1
+
+      - name: Count unresolved citation formats
+        if: ${{ !cancelled() }}
+        run: python3 scripts/panel_reference_audit.py output/alarma/panel.json | tee -a "$GITHUB_STEP_SUMMARY"
