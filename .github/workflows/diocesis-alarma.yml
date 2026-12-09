@@ -67,11 +67,17 @@ jobs:
           node-version: '22'
           cache: npm
 
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
+      - name: Prepare browser
+        id: browser
+        timeout-minutes: 5
+        continue-on-error: true
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
 
       - name: Read Ordo
         id: ordo
+        if: ${{ steps.browser.outcome == 'success' }}
         continue-on-error: true
         run: |
           start=$(date -d "$ALARMA_DATE + 1 day" +%F)
@@ -82,7 +88,7 @@ jobs:
 
       - name: Prepare dated Ordo evidence
         id: ordo_snapshot
-        if: ${{ !cancelled() && steps.ordo.outcome == 'failure' }}
+        if: ${{ !cancelled() && steps.ordo.outcome != 'success' }}
         env:
           ORDO_SNAPSHOT_JSON: ${{ inputs.ordo_snapshot_json }}
         run: |
@@ -101,7 +107,7 @@ jobs:
 
       - name: Read CEC for the dated fallback
         id: cec
-        if: ${{ !cancelled() && steps.ordo.outcome == 'failure' }}
+        if: ${{ !cancelled() && steps.ordo.outcome != 'success' }}
         continue-on-error: true
         run: |
           start=$(date -d "$ALARMA_DATE + 1 day" +%F)
@@ -139,6 +145,7 @@ jobs:
 
       - name: Read the panel
         id: panel
+        if: ${{ steps.browser.outcome == 'success' }}
         continue-on-error: true
         env:
           DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
@@ -166,7 +173,7 @@ jobs:
 
       - name: Search for unverified citations and saints
         id: panel_search
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && steps.browser.outcome == 'success' }}
         continue-on-error: true
         env:
           DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
@@ -199,6 +206,7 @@ jobs:
         id: summary
         if: ${{ !cancelled() }}
         env:
+          BROWSER_OUTCOME: ${{ steps.browser.outcome }}
           ORDO_OUTCOME: ${{ steps.ordo.outcome }}
           CEC_OUTCOME: ${{ steps.cec.outcome }}
           ACI_OUTCOME: ${{ steps.aci.outcome }}
@@ -206,14 +214,14 @@ jobs:
           SEARCH_OUTCOME: ${{ steps.panel_search.outcome }}
           REPORT_OUTCOME: ${{ steps.report.outcome }}
         run: |
-          printf '\n## Resultado de etapas\n\n- Ordo: %s\n- CEC: %s\n- ACI Prensa: %s\n- Panel: %s\n- Búsqueda dirigida: %s\n- Construcción del informe: %s\n\n' \
-            "$ORDO_OUTCOME" "$CEC_OUTCOME" "$ACI_OUTCOME" "$PANEL_OUTCOME" "$SEARCH_OUTCOME" "$REPORT_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          printf '\n## Resultado de etapas\n\n- Navegador: %s\n- Ordo: %s\n- CEC: %s\n- ACI Prensa: %s\n- Panel: %s\n- Búsqueda dirigida: %s\n- Construcción del informe: %s\n\n' \
+            "$BROWSER_OUTCOME" "$ORDO_OUTCOME" "$CEC_OUTCOME" "$ACI_OUTCOME" "$PANEL_OUTCOME" "$SEARCH_OUTCOME" "$REPORT_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
           python3 - <<'PY'
           import json
           import os
 
-          names = ("Ordo", "CEC", "ACI Prensa", "Panel", "Busqueda dirigida", "Informe")
-          keys = ("ORDO", "CEC", "ACI", "PANEL", "SEARCH", "REPORT")
+          names = ("Navegador", "Ordo", "CEC", "ACI Prensa", "Panel", "Busqueda dirigida", "Informe")
+          keys = ("BROWSER", "ORDO", "CEC", "ACI", "PANEL", "SEARCH", "REPORT")
           stages = {name: os.environ.get(f"{key}_OUTCOME") or "unknown" for name, key in zip(names, keys)}
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               print("etapas=" + json.dumps(stages), file=out)
