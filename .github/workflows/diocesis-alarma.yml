@@ -274,6 +274,14 @@ jobs:
           echo '::error::Verificación técnica incompleta. Revisa el resumen de la alarma.'
           exit 1
 
+      - name: Check public assignments (separate evidence)
+        if: ${{ !cancelled() && steps.fecha.outcome == 'success' }}
+        timeout-minutes: 3
+        continue-on-error: true
+        run: |
+          python3 scripts/diocesis_publicada.py --as-of "$ALARMA_DATE" --days "$ALARMA_DAYS" \
+            --report output/alarma/reporte.json
+
   correo:
     needs: alarma
     if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (inputs.correo == 'prueba' || (inputs.correo == 'avisos' && (needs.alarma.outputs.avisos != '' || needs.alarma.outputs.verificacion != 'verified' || needs.alarma.result == 'failure'))) }}

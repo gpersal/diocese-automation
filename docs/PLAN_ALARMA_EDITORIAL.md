@@ -44,6 +44,8 @@ El 9 de diciembre se consultó la página pública con la fecha explícita. El [
 
 La comparación de registros del panel admite el sufijo exacto ` - Adviento` sin modificar la cita del Ordo o de la CEC. Para Loreto se aplica una equivalencia explícita entre el nombre público y el de ACI Prensa; no se comparan nombres por coincidencia parcial. No se acepta una cita con versículos añadidos, cortados o alternativos.
 
+El resumen de Actions incluye una sección separada de asignaciones públicas. Usa solo las páginas diocesanas por fecha, sin sesión ni credenciales. Rechaza redirecciones y no informa «publicado» si el enlace de la ficha complementaria no confirma la fecha o no se puede interpretar la cita. Con un informe válido, marca si coincide con la fuente consultada. Este contraste no cambia los estados del catálogo, no acredita la cobertura del Ordo y no activa correos.
+
 ### Validar una exportación autorizada del panel
 
 Solicitar dos CSV completos, sin filtros ni duplicación de páginas, producidos en la misma lectura, y los totales independientes de cada módulo. Pedir fecha y hora de extracción con zona horaria y confirmación del alcance editorial. Para Evangelios se necesitan `admin_id,title,reference,according_to`; para Santos, `admin_id,name`. No se requiere el texto completo de las fichas. Revisar variantes de nombres y citas con el responsable antes de usar el resultado para crear contenido.

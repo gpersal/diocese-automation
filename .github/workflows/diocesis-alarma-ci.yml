@@ -7,6 +7,7 @@ on:
       - '.github/workflows/diocesis-alarma*.yml'
       - 'scripts/alarma_*'
       - 'scripts/gmail_alarma.py'
+      - 'scripts/diocesis_publicada.py'
       - 'scripts/fase1_santos.py'
       - 'scripts/cec_evangelio_scraper.py'
       - 'scripts/ordo_lecturas_playwright.mjs'
