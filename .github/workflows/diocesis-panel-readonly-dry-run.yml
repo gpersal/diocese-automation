@@ -36,7 +36,7 @@ jobs:
         run: |
           umask 077
           mkdir -p output/alarma
-          node scripts/panel_index_playwright.mjs --no-debug --max-items 10000 --out output/alarma/panel.json
+          bash scripts/alarma_retry.sh Panel 160s node scripts/panel_index_playwright.mjs --no-debug --max-items 10000 --out output/alarma/panel.json
       - name: Resumir el cruce con la evidencia de hoy
         if: ${{ !cancelled() }}
         run: |

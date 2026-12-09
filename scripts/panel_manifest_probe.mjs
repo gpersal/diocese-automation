@@ -291,23 +291,31 @@ async function saveObservedArtifacts(page, args) {
   return artifacts;
 }
 
-export async function loginPanelReadonly(page) {
+export async function loginPanelReadonly(page, onProgress = () => {}) {
   const username = process.env.DIOCESIS_USERNAME;
   const password = process.env.DIOCESIS_PASSWORD;
+  onProgress("abrir_formulario");
   const response = await page.goto(LOGIN_URL, { waitUntil: "domcontentloaded", timeout: 45_000 });
   if (response && response.status() >= 400) throw new Error(`Formulario HTTP ${response.status()}`);
   const loginPage = new URL(page.url());
   if (loginPage.origin !== PANEL_ORIGIN || loginPage.pathname !== "/auth/login") {
     throw new Error("No se llego a la pagina de inicio de sesion esperada.");
   }
-  await page.waitForLoadState("load", { timeout: 20_000 });
   const email = page.locator("#email");
   const secret = page.locator("#password");
-  await email.fill("");
+  onProgress("esperar_formulario");
+  await email.waitFor({ state: "visible", timeout: 30_000 });
+  await page.waitForLoadState("load", { timeout: 15_000 }).catch((error) => {
+    if (error?.name !== "TimeoutError") throw error;
+    onProgress("carga_tardia");
+  });
+  await email.fill("", { timeout: 10_000 });
   await email.pressSequentially(username);
-  await secret.fill("");
+  await secret.fill("", { timeout: 10_000 });
   await secret.pressSequentially(password);
+  onProgress("enviar_formulario");
   await page.locator("button[type='submit']").click({ timeout: 15_000 });
+  onProgress("esperar_sesion");
   await page.waitForURL((url) => url.origin === PANEL_ORIGIN &&
     /^\/(?:dashboard|espiritualidad)(?:\/|$)/.test(url.pathname), { timeout: 45_000, waitUntil: "domcontentloaded" });
 }
