@@ -29,6 +29,8 @@ La construcción automática de «Dios Hoy» es la etapa siguiente. Reutilizará
 - Si no se confirma la sesión, el resumen indica `inicio_sesion_no_confirmado` cuando el proceso identifica la etapa, o `tiempo_agotado` al superar el límite. Si una fuente queda incompleta, se conservan las fechas que sí verificó el Ordo y se muestra el resultado de las demás etapas. Una corrida incompleta queda en rojo después de escribir el resumen. No se incluyen credenciales, IDs administrativos ni capturas.
 - `cec_corroborada` es el valor del campo `source` en el JSON `dios_hoy.alarma.v1`. Distingue una cita tomada de un artículo de la CEC y cotejada con una referencia oficial del Ordo para la misma fecha. El contrato es el esquema que valida el informe, no un requisito adicional para el usuario ni una autorización de acceso.
 
+La [corrida manual de catálogo](https://github.com/gpersal/diocese-automation/actions/runs/48404341948) del 9 de diciembre usó los secrets existentes. Los tres intentos terminaron con `inicio_sesion_no_confirmado`. No se ha determinado si la causa está en el flujo de inicio de sesión, la respuesta del sitio o una política de acceso. La corrida de diagnóstico generó el resumen sin enviar correos: ocho elementos sin verificar, con las citas y candidatos conservados. El resultado por fecha consta en `docs/TODO.md`.
+
 ## Orden de implementación
 
 | Trabajo | Responsable sugerido | Entregable y criterio de aceptación |
