@@ -238,9 +238,10 @@ export async function extractListFromPage(page, url, kind, maxItems) {
       paginationError = "no_new_records";
       break;
     }
+    const nextLabel = /^(?:(?:ir a (?:la )?)?(?:p[áa]gina )?siguiente(?: p[áa]gina)?|(?:go to )?next(?: page)?)$/i;
     const next = page.locator('a[rel="next"]').or(
-      page.getByRole("button", { name: /^(?:página )?siguiente$|^next(?: page)?$/i }),
-    ).or(page.getByRole("link", { name: /^(?:página )?siguiente$|^next(?: page)?$/i })).filter({ visible: true });
+      page.getByRole("button", { name: nextLabel }),
+    ).or(page.getByRole("link", { name: nextLabel })).filter({ visible: true });
     if (await next.count() !== 1 || !(await next.isEnabled())) break;
     const href = await next.getAttribute("href");
     if (href && !href.startsWith("#")) {
@@ -335,9 +336,9 @@ async function readListPage(page, kind) {
       }
     }
     const ranges = [...(document.querySelector("main") || document.body).innerText.matchAll(
-      /\b(?:mostrando\s+)?\d+\s*(?:a|[-–])\s*\d+\s+de\s+(\d+)(?=\s|$)|\btotal\s*(?:de\s+(?:registros|resultados|santos|evangelios))?\s*:\s*(\d+)(?=\s|$)/gi,
+      /\b(?:mostrando\s+)?\d+\s*(?:a|[-–])\s*\d+\s+de\s+(\d+)(?=\s|$)|\btotal\s*(?:de\s+(?:registros|resultados|santos|evangelios))?\s*:\s*(\d+)(?=\s|$)|\b(\d+)\s+resultados?\s+en\s+total\b/gi,
     )];
-    const totals = [...new Set(ranges.map((match) => Number(match[1] || match[2])))];
+    const totals = [...new Set(ranges.map((match) => Number(match[1] || match[2] || match[3])))];
     return { rows, total: totals.length === 1 ? totals[0] : null };
   }, { kind });
 }

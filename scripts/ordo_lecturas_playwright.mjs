@@ -111,9 +111,21 @@ function dayCardLabel(date) {
 }
 
 async function waitForInicio(page) {
-  await page.goto(INICIO_URL, { waitUntil: "domcontentloaded", timeout: 90_000 });
-  await page.locator("app-inicio.ion-page:not(.ion-page-hidden)").waitFor({ timeout: 30_000 });
-  await page.getByText("Hoy", { exact: true }).waitFor({ timeout: 30_000 });
+  const inicio = page.locator("app-inicio.ion-page:not(.ion-page-hidden)");
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    const response = await page.goto(INICIO_URL, { waitUntil: "domcontentloaded", timeout: 45_000 });
+    if (!response?.ok()) throw new Error(`El Ordo respondió con HTTP ${response?.status() ?? "desconocido"}.`);
+    try {
+      await inicio.getByText("Hoy", { exact: true }).waitFor({ timeout: 25_000 });
+      return;
+    } catch (error) {
+      if (error?.name !== "TimeoutError") throw error;
+      if (attempt === 2) {
+        const count = await page.locator("app-inicio").count();
+        throw new Error(`El Ordo no presentó el selector diario tras dos cargas (vistas de inicio: ${count}).`);
+      }
+    }
+  }
 }
 
 function activeSlide(inicio) {
