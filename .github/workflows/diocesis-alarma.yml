@@ -105,7 +105,7 @@ jobs:
         continue-on-error: true
         run: |
           start=$(date -d "$ALARMA_DATE + 1 day" +%F)
-          if ! bash scripts/alarma_retry.sh CEC 65s python3 scripts/cec_evangelio_scraper.py --start-date "$start" --days-ahead "$((ALARMA_DAYS - 1))" --out output/alarma/cec.json; then
+          if ! bash scripts/alarma_retry.sh CEC 65s python3 scripts/cec_evangelio_scraper.py --citation-only --start-date "$start" --days-ahead "$((ALARMA_DAYS - 1))" --out output/alarma/cec.json; then
             echo '::warning::No se pudo consultar la CEC para el respaldo fechado.'
             exit 1
           fi

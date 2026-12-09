@@ -26,6 +26,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional
+from urllib.parse import urlsplit, urlunsplit
 
 import ssl
 
@@ -108,7 +109,8 @@ def _parse_rfc2822(dt: str) -> datetime:
 def _extract_target_date_from_title(title: str, year: int) -> Optional[str]:
     # Example:
     # "07 de Febrero | Lectura del Santo Evangelio según San Marcos Mc 6, 30-34"
-    m = re.search(r"\b(\d{1,2})\s+de\s+([A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)\b", title)
+    m = re.match(r"^\s*(\d{1,2})\s+de\s+([A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+)\b"
+                 r"(?:\s+(?:del?\s+)?([0-9]{4})\b)?", title, re.IGNORECASE)
     if not m:
         return None
     day = int(m.group(1))
@@ -117,7 +119,7 @@ def _extract_target_date_from_title(title: str, year: int) -> Optional[str]:
     if not month:
         return None
     try:
-        return date(year, month, day).isoformat()
+        return date(int(m.group(3)) if m.group(3) else year, month, day).isoformat()
     except ValueError:
         return None
 
@@ -173,7 +175,20 @@ def _book_name_from_abbr(abbr: str) -> tuple[str, str]:
     return full
 
 
-def fetch_cec_items(start_iso: str, days_ahead: int) -> list[CECItem]:
+def article_url(value: object) -> str:
+    if not isinstance(value, str):
+        return ""
+    try:
+        url = urlsplit(value)
+    except ValueError:
+        return ""
+    if (url.scheme != "https" or url.netloc not in ("www.cec.org.co", "cec.org.co")
+            or not re.fullmatch(r"/evangelio-diario/[a-zA-Z0-9_-]+/?", url.path)):
+        return ""
+    return urlunsplit((url.scheme, url.netloc, url.path, "", ""))
+
+
+def fetch_cec_items(start_iso: str, days_ahead: int, *, citation_only=False) -> list[CECItem]:
     start = _parse_iso(start_iso)
     end = start + timedelta(days=days_ahead)
 
@@ -190,13 +205,15 @@ def fetch_cec_items(start_iso: str, days_ahead: int) -> list[CECItem]:
     items: list[CECItem] = []
     for it in channel.findall("item"):
         title = (it.findtext("title") or "").strip()
-        link = (it.findtext("link") or "").strip()
+        link = article_url((it.findtext("link") or "").strip())
         pub = (it.findtext("pubDate") or "").strip()
         if not title or not link or not pub:
             continue
 
-        pub_dt = _parse_rfc2822(pub)
-        year = pub_dt.year
+        try:
+            year = _parse_rfc2822(pub).year
+        except ValueError:
+            continue
         target_iso = _extract_target_date_from_title(title, year)
         if not target_iso:
             continue
@@ -207,8 +224,7 @@ def fetch_cec_items(start_iso: str, days_ahead: int) -> list[CECItem]:
         abbr, citation_raw = _extract_abbr_and_ref(title)
         book_name, according_to = _book_name_from_abbr(abbr)
 
-        html_bytes = _http_get(link)
-        content_html = _extract_schema_text_div(html_bytes)
+        content_html = "" if citation_only else _extract_schema_text_div(_http_get(link))
         content_text = _html_to_text(content_html)
 
         # Prefer "segun san X" from content, because title might differ in formatting.
@@ -240,9 +256,10 @@ def main() -> int:
     ap.add_argument("--start-date", required=True, help="YYYY-MM-DD")
     ap.add_argument("--days-ahead", type=int, default=3, help="Ventana (incluye start-date)")
     ap.add_argument("--out", default=None, help="Ruta JSON salida (default stdout)")
+    ap.add_argument("--citation-only", action="store_true", help="Use references from the CEC feed without fetching article text.")
     args = ap.parse_args()
 
-    items = fetch_cec_items(args.start_date, max(0, int(args.days_ahead)))
+    items = fetch_cec_items(args.start_date, max(0, int(args.days_ahead)), citation_only=args.citation_only)
     payload = {
         "source": "cec",
         "rss": CEC_RSS_URL,

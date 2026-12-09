@@ -10,7 +10,7 @@ import json
 import os
 from pathlib import Path
 import re
-from urllib.parse import urlsplit, urlunsplit
+from cec_evangelio_scraper import article_url as cec_article_url
 
 from fase1_santos import parse_iso_date, today_iso
 from gmail_alarma import GmailError, gmail_settings, send_email, send_test
@@ -46,19 +46,6 @@ def ordo_citation(rows):
         return ""
     section = rows[0]["sections"].get("Evangelio")
     return section.strip().splitlines()[0].strip() if isinstance(section, str) and section.strip() else ""
-
-
-def cec_article_url(value):
-    if not isinstance(value, str):
-        return ""
-    try:
-        parsed = urlsplit(value)
-        if (parsed.scheme == "https" and parsed.netloc in ("www.cec.org.co", "cec.org.co")
-                and re.fullmatch(r"/evangelio-diario/[a-zA-Z0-9_-]+/?", parsed.path)):
-            return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
-    except ValueError:
-        pass
-    return ""
 
 
 def gospel_reference(live, backup, cec_rows, cec_source, as_of):
