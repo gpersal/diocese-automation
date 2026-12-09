@@ -31,6 +31,8 @@ La construcción automática de «Dios Hoy» es la etapa siguiente. Reutilizará
 
 La [corrida manual de catálogo](https://github.com/gpersal/diocese-automation/actions/runs/48404341948) del 9 de diciembre usó los secrets existentes. Los tres intentos terminaron con `inicio_sesion_no_confirmado`. No se ha determinado si la causa está en el flujo de inicio de sesión, la respuesta del sitio o una política de acceso. La corrida de diagnóstico generó el resumen sin enviar correos: ocho elementos sin verificar, con las citas y candidatos conservados. El resultado por fecha consta en `docs/TODO.md`.
 
+La [siguiente prueba](https://github.com/gpersal/diocese-automation/actions/runs/48407141392) esperó la carga del formulario y confirmó la sesión en el primer intento con los mismos secrets. La lectura observó siete registros en cada catálogo, sin reconciliar un total. La mejora confirma el acceso en esa corrida, no la cobertura. No se declararon ausencias ni se enviaron avisos.
+
 ## Orden de implementación
 
 | Trabajo | Responsable sugerido | Entregable y criterio de aceptación |
