@@ -142,8 +142,11 @@ async function main() {
       await save();
     }
     if (process.env.GITHUB_STEP_SUMMARY || process.env.ALARMA_SEARCH_DIAGNOSTICS) {
-      const lines = Object.entries(diagnostics).map(([kind, d]) =>
-        `- ${kind}: ${d.outcome}; consultas terminadas ${d.queries_completed}, con fichas ${d.queries_with_cards}, con error ${d.queries_failed}.`);
+      const lines = Object.entries(diagnostics).map(([kind, d]) => {
+        const ids = new Set(result[kind].map(row => String(row.admin_id)));
+        const uuids = [...ids].filter(id => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)).length;
+        return `- ${kind}: ${d.outcome}; consultas terminadas ${d.queries_completed}, con fichas ${d.queries_with_cards}, con error ${d.queries_failed}; IDs UUID observados: ${uuids}.`;
+      });
       const summary = "\n### Consultas al catálogo\n\n" + lines.join("\n") + "\n";
       if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
       if (process.env.ALARMA_SEARCH_DIAGNOSTICS) await writeFile(process.env.ALARMA_SEARCH_DIAGNOSTICS, summary, { mode: 0o600 });

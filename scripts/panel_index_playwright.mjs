@@ -9,6 +9,13 @@ import { installReadonlyGuard, loginPanelReadonly } from "./panel_manifest_probe
 const EVANGELIOS_URL = "https://admin.diocesisdeneiva.org/espiritualidad/evangelios";
 const SANTOS_URL = "https://admin.diocesisdeneiva.org/espiritualidad/santos";
 const TIMEZONE = "America/Bogota";
+const ADMIN_ORIGIN = new URL(EVANGELIOS_URL).origin;
+const RECORD_ID = "[0-9]+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}";
+
+function recordPath(kind) {
+  if (!["evangelios", "santos"].includes(kind)) throw new Error("Modulo no reconocido.");
+  return `^/espiritualidad/${kind}/(${RECORD_ID})(?:/[a-z-]+)?/?$`;
+}
 
 function parseArgs(argv) {
   const out = {
@@ -92,9 +99,18 @@ function decodeEntities(value) {
 }
 
 function extractAdminId(href, kind) {
-  const escaped = kind.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = String(href || "").match(new RegExp(`/espiritualidad/${escaped}/(\\d+)`));
-  return match ? Number.parseInt(match[1], 10) : null;
+  let url;
+  try {
+    url = new URL(href, ADMIN_ORIGIN);
+  } catch {
+    return null;
+  }
+  const match = url.origin === ADMIN_ORIGIN && !url.username && !url.password
+    && url.pathname.match(new RegExp(recordPath(kind), "i"));
+  if (!match) return null;
+  const id = match[1];
+  return /^\d+$/.test(id) && String(Number(id)) === id && Number.isSafeInteger(Number(id))
+    ? Number(id) : id.toLowerCase();
 }
 
 function extractReference(text) {
@@ -339,11 +355,22 @@ export async function extractListFromPage(page, url, kind, maxItems) {
 }
 
 export async function readListPage(page, kind) {
-  return page.evaluate(({ kind }) => {
+  return page.evaluate(({ kind, pathPattern }) => {
     const normalize = (value) => String(value || "").replace(/\s+/g, " ").trim();
+    const recordPattern = new RegExp(pathPattern, "i");
     const idFromHref = (href) => {
-      const match = String(href || "").match(new RegExp(`/espiritualidad/${kind}/(\\d+)`));
-      return match ? Number.parseInt(match[1], 10) : null;
+      let url;
+      try {
+        url = new URL(href, document.baseURI);
+      } catch {
+        return null;
+      }
+      const match = url.origin === location.origin && !url.username && !url.password
+        && url.pathname.match(recordPattern);
+      if (!match) return null;
+      const id = match[1];
+      return /^\d+$/.test(id) && String(Number(id)) === id && Number.isSafeInteger(Number(id))
+        ? Number(id) : id.toLowerCase();
     };
     const accordingTo = (text) => {
       const low = normalize(text).toLocaleLowerCase("es-CO");
@@ -420,7 +447,7 @@ export async function readListPage(page, kind) {
       .some(node => node.getClientRects().length > 0);
     return { rows: [...new Map(rows.map((row) => [row.admin_id, row])).values()], busy,
       total: totals.length === 1 ? totals[0] : null };
-  }, { kind });
+  }, { kind, pathPattern: recordPath(kind) });
 }
 
 async function dumpDebug(page, debugDir, label) {

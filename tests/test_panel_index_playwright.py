@@ -42,6 +42,44 @@ SANTOS_HTML = """
 
 
 class PanelIndexPlaywrightFixtureTest(unittest.TestCase):
+    def test_preserves_uuid_and_numeric_ids_in_the_readonly_browser(self) -> None:
+        script = '''
+          import { chromium } from "playwright";
+          import { readListPage } from "./scripts/panel_index_playwright.mjs";
+          const url = "https://panel.example.test/espiritualidad/evangelios";
+          const browser = await chromium.launch();
+          const card = (href) => `<li><h3>Lectura</h3><p>Mt 1, 1-5</p><a href="${href}">Editar</a></li>`;
+          try {
+            const page = await browser.newPage();
+            await page.route("https://panel.example.test/**", route => route.fulfill({
+              contentType: "text/html",
+              body: "<main><ul>" + [
+                "/espiritualidad/evangelios/12345678-1abc-4def-8eee-1234567890ab/editar",
+                "/espiritualidad/evangelios/12345678-2abc-4def-8eee-1234567890ab/editar",
+                "/espiritualidad/evangelios/12345678/editar",
+                "/espiritualidad/evangelios/12345678-falso/editar",
+                "/espiritualidad/evangelios/9007199254740993/editar",
+                "https://externo.example.test/espiritualidad/evangelios/99/editar",
+                "/otros?ref=/espiritualidad/evangelios/88",
+              ].map(card).join("") + "</ul></main>",
+            }));
+            await page.goto(url);
+            const view = await readListPage(page, "evangelios");
+            console.log(JSON.stringify(view.rows.map(({admin_id}) => admin_id)));
+          } finally {
+            await browser.close();
+          }
+        '''
+        result = subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT,
+                                capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), [
+            "12345678-1abc-4def-8eee-1234567890ab",
+            "12345678-2abc-4def-8eee-1234567890ab",
+            12345678,
+            "9007199254740993",
+        ])
+
     def test_fixture_mode_generates_panel_index(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_path = Path(tmp)
