@@ -210,6 +210,7 @@ export async function extractListFromPage(page, url, kind, maxItems) {
   let expectedTotal = null;
   let numberedPageCount = null;
   let finishedNumberedPages = false;
+  let repeatedNumberedRecords = false;
   let paginationError = null;
   let readError = null;
   const target = new URL(url);
@@ -269,8 +270,7 @@ export async function extractListFromPage(page, url, kind, maxItems) {
           break;
         }
         if (records.size - priorSize !== rows.length) {
-          paginationError = "repeated_catalogue_records";
-          break;
+          repeatedNumberedRecords = true;
         }
         if (index + 1 === numberedPageCount) {
           finishedNumberedPages = labels.includes(numberedPageCount);
@@ -312,14 +312,14 @@ export async function extractListFromPage(page, url, kind, maxItems) {
   }
 
   const complete = !readError && !paginationError &&
-    (expectedTotal !== null ? records.size === expectedTotal : finishedNumberedPages);
+    (expectedTotal !== null ? records.size === expectedTotal : finishedNumberedPages && !repeatedNumberedRecords);
   return {
     items: [...records.values()],
     coverage: {
       complete,
       expected_total: expectedTotal ?? (complete ? records.size : null),
       reason: complete ? (expectedTotal === null ? "numbered_pages_exhausted" : "declared_total_matched")
-        : readError || paginationError || "total_not_verified",
+        : readError || paginationError || (repeatedNumberedRecords ? "repeated_catalogue_records" : "total_not_verified"),
     },
     ...(readError ? { error: readError } : {}),
   };
