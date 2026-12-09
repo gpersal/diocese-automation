@@ -519,11 +519,11 @@ export async function readDeclaredBooks(page, payload, origin = ADMIN_ORIGIN) {
     try {
       const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 7000 });
       if (!response?.ok() || page.url() !== url) continue;
-      await page.getByRole("heading", { name: "EVANGELIO", exact: true })
+      await page.getByRole("heading", { name: /^evangelio$/i })
         .waitFor({ state: "visible", timeout: 4000 });
-      const labels = await page.evaluate((pattern) => Array.from(document.querySelectorAll("p"))
-        .filter(node => node.getClientRects().length > 0)
-        .map(node => node.innerText.replace(/\s+/g, " ").trim())
+      const labels = await page.evaluate((pattern) => (document.querySelector("main") || document.body)
+        .innerText.split(/\r?\n/)
+        .map(line => line.replace(/\s+/g, " ").trim())
         .filter(value => new RegExp(pattern, "i").test(value)), declaration.source);
       if (labels.length === 1) row.declared_book = labels[0].match(declaration)[1].toLowerCase();
     } catch {
