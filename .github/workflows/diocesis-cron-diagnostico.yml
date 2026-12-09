@@ -1,0 +1,41 @@
+name: diocesis-cron-diagnostico
+
+# Dec 10-12, 2026: mirror the seven production slots without publishing.
+# GitHub cron has no year field. Remove this temporary workflow after reviewing it.
+on:
+  schedule:
+    - cron: '7 6 10-12 12 *'  # 01:07 Colombia
+    - cron: '7 7 10-12 12 *'  # 02:07 Colombia
+    - cron: '7 8 10-12 12 *'  # 03:07 Colombia
+    - cron: '7 9 10-12 12 *'  # 04:07 Colombia
+    - cron: '7 10 10-12 12 *' # 05:07 Colombia
+    - cron: '7 11 10-12 12 *' # 06:07 Colombia
+    - cron: '7 12 10-12 12 *' # 07:07 Colombia (after the alert cutoff)
+
+permissions: {}
+
+jobs:
+  record-trigger:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Record cron and runner start
+        shell: bash
+        env:
+          CRON_EXPRESSION: ${{ github.event.schedule }}
+        run: |
+          started_utc=$(date -u '+%Y-%m-%dT%H:%M:%SZ')
+          started_colombia=$(TZ=America/Bogota date '+%Y-%m-%dT%H:%M:%S%z')
+
+          if [[ ${started_utc:0:4} != 2026 ]]; then
+            echo 'Diagnostic window expired; no sample recorded.'
+            exit 0
+          fi
+
+          {
+            printf 'event=%s\n' "$GITHUB_EVENT_NAME"
+            printf 'cron_utc=%s\n' "$CRON_EXPRESSION"
+            printf 'recorded_at_utc=%s\n' "$started_utc"
+            printf 'recorded_at_colombia=%s\n' "$started_colombia"
+            printf 'run_id=%s attempt=%s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
