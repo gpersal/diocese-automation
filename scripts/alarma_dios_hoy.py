@@ -25,6 +25,8 @@ MODULES = {
 ORDO_OFFICIAL = "https://web-ordo-colombiano.cec.org.co/inicio"
 EDITORIAL_STATUSES = {"faltante", "ambiguo"}
 PUBLIC_NOTICE_FIELDS = ("date", "days_before", "kind", "identity", "key", "status", "module_url", "deadline")
+TECHNICAL_STAGES = ("Ordo", "CEC", "ACI Prensa", "Panel", "Busqueda dirigida", "Informe")
+STAGE_OUTCOMES = {"success", "failure", "cancelled", "skipped", "unknown"}
 REPORT_SCHEMA = Path(__file__).resolve().parents[1] / "docs/specs/contratos/alarma_dios_hoy.schema.json"
 PUBLIC_PANEL_DIAGNOSTIC = re.compile(r"http_[45][0-9]{2}|request_timeout|unexpected_view|read_failed|"
                                     r"total_changed_during_read|no_new_records|pagination_did_not_advance|total_not_verified|"
@@ -205,7 +207,19 @@ def print_github_summary(report):
                 print("avisos=" + json.dumps({"as_of": report["as_of"], "items": notices}), file=output)
 
 
-def email_pending(report, state_path):
+def technical_lines(technical):
+    stages = technical.get("stages", {})
+    lines = ["La revision quedo incompleta. Los registros sin verificar no se declaran faltantes."]
+    for stage in TECHNICAL_STAGES:
+        outcome = stages.get(stage)
+        lines.append(f"- {stage}: {outcome if outcome in STAGE_OUTCOMES else 'unknown'}")
+    run_url = technical.get("run_url", "")
+    if re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+/actions/runs/[0-9]+", run_url):
+        lines.append(f"Resumen y motivos: {run_url}")
+    return lines
+
+
+def email_pending(report, state_path, technical=None):
     settings = gmail_settings()
     if settings is None:
         raise GmailError("Falta configurar Gmail OAuth.")
@@ -218,7 +232,9 @@ def email_pending(report, state_path):
         digest = hashlib.sha256(key.encode()).hexdigest()
         if digest not in sent:
             pending[digest] = row
-    if not pending:
+    diagnostic_key = "technical:" + report["as_of"]
+    send_diagnostic = technical is not None and diagnostic_key not in sent
+    if not pending and not send_diagnostic:
         return "sin_avisos_nuevos"
 
     lines = []
@@ -226,8 +242,13 @@ def email_pending(report, state_path):
         label = row["identity"] or "Identidad pendiente de confirmar"
         lines.append(f"{row['date']} (D-{row['days_before']}) | {row['kind']} | {row['status']} | {label}\n"
                      f"Fecha de seguimiento: {row['deadline']} (Bogota) | {row['module_url']}")
-    send_email(settings, f"Dios Hoy | Revision editorial del {report['as_of']}", "\n\n".join(lines))
+    if send_diagnostic:
+        lines.insert(0, "\n".join(technical_lines(technical)))
+    subject = "Revision incompleta" if send_diagnostic else "Revision editorial"
+    send_email(settings, f"Dios Hoy | {subject} del {report['as_of']}", "\n\n".join(lines))
     sent.update({key: row["date"] for key, row in pending.items()})
+    if send_diagnostic:
+        sent[diagnostic_key] = report["as_of"]
     state_path.parent.mkdir(parents=True, exist_ok=True)
     state_path.write_text(json.dumps(sent), encoding="utf-8")
     return "enviado"
@@ -251,8 +272,11 @@ def main():
         parser.add_argument(f"--{name}")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--mail-state", type=Path, help="Enable Gmail and persist successful notices.")
+    parser.add_argument("--technical-input", type=Path, help="Optional technical summary for an incomplete review.")
     parser.add_argument("--test-mail", action="store_true", help="Send a test message without editorial data.")
     args = parser.parse_args()
+    if args.technical_input and not args.report_input:
+        parser.error("--technical-input requiere --report-input.")
     if args.github_summary:
         if args.mail_state or args.test_mail:
             parser.error("--github-summary no envia correo.")
@@ -280,7 +304,8 @@ def main():
     delivery = "solo_resumen"
     if args.mail_state or args.test_mail:
         try:
-            delivery = email_test() if args.test_mail else email_pending(report, args.mail_state)
+            technical = load_json(args.technical_input) if args.technical_input else None
+            delivery = email_test() if args.test_mail else email_pending(report, args.mail_state, technical)
         except GmailError as error:
             print(error)
             delivery = "error_de_entrega"

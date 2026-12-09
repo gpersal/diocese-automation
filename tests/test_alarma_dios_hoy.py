@@ -265,6 +265,27 @@ class EditorialAlarmTest(unittest.TestCase):
             self.assertNotIn("sin_verificar", send.call_args.args[2])
 
     @patch("alarma_dios_hoy.gmail_settings", return_value=("client", "secret", "refresh", "sender", "recipient"))
+    @patch("alarma_dios_hoy.send_email", side_effect=[GmailError("Proveedor no disponible"), None])
+    def test_diagnostic_without_editorial_notices_is_retried_and_deduplicated(self, send, settings):
+        report = {"as_of": AS_OF, "items": []}
+        technical = {"stages": {"Ordo": "failure", "Informe": "success", "Panel": "private-log"},
+                     "run_url": "https://github.com/example/repo/actions/runs/123"}
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "sent.json"
+            with self.assertRaises(GmailError):
+                email_pending(report, state, technical)
+            self.assertFalse(state.exists())
+            self.assertEqual(email_pending(report, state, technical), "enviado")
+            self.assertEqual(email_pending(report, state, technical), "sin_avisos_nuevos")
+            self.assertEqual(send.call_count, 2)
+            _, subject, body = send.call_args.args
+            self.assertIn("Revision incompleta", subject)
+            self.assertIn("Ordo: failure", body)
+            self.assertIn("Panel: unknown", body)
+            self.assertIn(technical["run_url"], body)
+            self.assertNotIn("private-log", body)
+
+    @patch("alarma_dios_hoy.gmail_settings", return_value=("client", "secret", "refresh", "sender", "recipient"))
     @patch("gmail_alarma.send_email")
     def test_explicit_delivery_test_uses_generic_body(self, send, settings):
         self.assertEqual(email_test(), "prueba_enviada")

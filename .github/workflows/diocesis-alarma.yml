@@ -33,7 +33,27 @@ jobs:
     timeout-minutes: 45
     outputs:
       avisos: ${{ steps.summary.outputs.avisos }}
+      verificacion: ${{ steps.summary.outputs.verification_status }}
+      etapas: ${{ steps.summary.outputs.etapas }}
+      fecha: ${{ steps.fecha.outputs.fecha }}
     steps:
+      - name: Set Bogota date
+        id: fecha
+        env:
+          DAYS: ${{ inputs.dias }}
+        run: |
+          as_of=$(TZ=America/Bogota date +%F)
+          echo "fecha=$as_of" >> "$GITHUB_OUTPUT"
+          days="${DAYS:-3}"
+          if [[ ! "$days" =~ ^[1-7]$ ]]; then
+            echo '::error::El alcance debe ser un entero entre 1 y 7.'
+            exit 1
+          fi
+          umask 077
+          mkdir -p output/alarma
+          echo "ALARMA_DATE=$as_of" >> "$GITHUB_ENV"
+          echo "ALARMA_DAYS=$days" >> "$GITHUB_ENV"
+
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -49,19 +69,6 @@ jobs:
 
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-
-      - name: Set Bogota date
-        env:
-          DAYS: ${{ inputs.dias }}
-        run: |
-          days="${DAYS:-3}"
-          if [[ ! "$days" =~ ^[1-7]$ ]]; then
-            echo '::error::El alcance debe ser un entero entre 1 y 7.'
-            exit 1
-          fi
-          mkdir -p output/alarma
-          echo "ALARMA_DATE=$(TZ=America/Bogota date +%F)" >> "$GITHUB_ENV"
-          echo "ALARMA_DAYS=$days" >> "$GITHUB_ENV"
 
       - name: Read Ordo
         id: ordo
@@ -201,6 +208,16 @@ jobs:
         run: |
           printf '\n## Resultado de etapas\n\n- Ordo: %s\n- CEC: %s\n- ACI Prensa: %s\n- Panel: %s\n- Búsqueda dirigida: %s\n- Construcción del informe: %s\n\n' \
             "$ORDO_OUTCOME" "$CEC_OUTCOME" "$ACI_OUTCOME" "$PANEL_OUTCOME" "$SEARCH_OUTCOME" "$REPORT_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          python3 - <<'PY'
+          import json
+          import os
+
+          names = ("Ordo", "CEC", "ACI Prensa", "Panel", "Busqueda dirigida", "Informe")
+          keys = ("ORDO", "CEC", "ACI", "PANEL", "SEARCH", "REPORT")
+          stages = {name: os.environ.get(f"{key}_OUTCOME") or "unknown" for name, key in zip(names, keys)}
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              print("etapas=" + json.dumps(stages), file=out)
+          PY
           if [[ "$REPORT_OUTCOME" != success ]]; then
             echo 'No se generó el informe; consulta la primera etapa fallida u omitida.' >> "$GITHUB_STEP_SUMMARY"
             exit 1
@@ -218,7 +235,7 @@ jobs:
 
   correo:
     needs: alarma
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (inputs.correo == 'prueba' || (inputs.correo == 'avisos' && needs.alarma.outputs.avisos != '')) }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (inputs.correo == 'prueba' || (inputs.correo == 'avisos' && (needs.alarma.outputs.avisos != '' || needs.alarma.outputs.verificacion != 'verified' || needs.alarma.result == 'failure'))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: alarma-correo
@@ -248,14 +265,37 @@ jobs:
           ALARMA_EMAIL_TO: ${{ secrets.ALARMA_EMAIL_TO }}
           CORREO: ${{ inputs.correo }}
           AVISOS: ${{ needs.alarma.outputs.avisos }}
+          VERIFICACION: ${{ needs.alarma.outputs.verificacion }}
+          REVISION: ${{ needs.alarma.result }}
+          ETAPAS: ${{ needs.alarma.outputs.etapas }}
+          FECHA_REVISION: ${{ needs.alarma.outputs.fecha }}
         run: |
           if [[ "$CORREO" == 'prueba' ]]; then
             python3 scripts/gmail_alarma.py prueba
           else
             mkdir -p output/alarma
-            printf '%s\n' "$AVISOS" > output/alarma/avisos.json
+            umask 077
+            if [[ -n "$AVISOS" ]]; then
+              printf '%s\n' "$AVISOS" > output/alarma/avisos.json
+            else
+              as_of="${FECHA_REVISION:-$(TZ=America/Bogota date +%F)}"
+              printf '{"as_of":"%s","items":[]}\n' "$as_of" > output/alarma/avisos.json
+            fi
+            flags=()
+            if [[ "$VERIFICACION" != 'verified' || "$REVISION" == 'failure' ]]; then
+              python3 - <<'PY'
+          import json
+          import os
+          from pathlib import Path
+
+          run_url = f"${os.environ['GITHUB_SERVER_URL']}/${os.environ['GITHUB_REPOSITORY']}/actions/runs/${os.environ['GITHUB_RUN_ID']}"
+          payload = {"stages": json.loads(os.environ["ETAPAS"] or "{}"), "run_url": run_url}
+          Path("output/alarma/diagnostico.json").write_text(json.dumps(payload), encoding="utf-8")
+          PY
+              flags+=(--technical-input output/alarma/diagnostico.json)
+            fi
             python3 scripts/alarma_dios_hoy.py --report-input output/alarma/avisos.json \
-              --mail-state output/alarma/enviados.json
+              --mail-state output/alarma/enviados.json "${flags[@]}"
           fi
 
       - name: Save delivery receipts
