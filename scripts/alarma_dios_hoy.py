@@ -27,7 +27,8 @@ EDITORIAL_STATUSES = {"faltante", "ambiguo"}
 PUBLIC_NOTICE_FIELDS = ("date", "days_before", "kind", "identity", "key", "status", "module_url", "deadline")
 REPORT_SCHEMA = Path(__file__).resolve().parents[1] / "docs/specs/contratos/alarma_dios_hoy.schema.json"
 PUBLIC_PANEL_DIAGNOSTIC = re.compile(r"http_[45][0-9]{2}|request_timeout|unexpected_view|read_failed|"
-                                    r"total_changed_during_read|no_new_records|pagination_did_not_advance|total_not_verified")
+                                    r"total_changed_during_read|no_new_records|pagination_did_not_advance|total_not_verified|"
+                                    r"numbered_page_bound_changed|numbered_page_missing|repeated_catalogue_records")
 
 
 def readings_by_date(payload):
