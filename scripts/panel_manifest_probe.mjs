@@ -19,7 +19,7 @@ export function readonlyRequestAllowed(method, url, phase) {
     && ["/api/auth/callback/credentials", "/auth/login"].includes(target.pathname);
 }
 
-async function installReadonlyGuard(context, getPhase) {
+export async function installReadonlyGuard(context, getPhase) {
   await context.route("**/*", async (route) => {
     const request = route.request();
     if (!readonlyRequestAllowed(request.method(), request.url(), getPhase())) {
@@ -281,7 +281,7 @@ async function saveObservedArtifacts(page, args) {
   return artifacts;
 }
 
-async function login(page) {
+export async function loginPanelReadonly(page) {
   const username = process.env.DIOCESIS_USERNAME;
   const password = process.env.DIOCESIS_PASSWORD;
   await page.goto(LOGIN_URL, { waitUntil: "domcontentloaded", timeout: 90_000 });
@@ -327,7 +327,7 @@ async function collectPageText(args, manifest) {
       };
     }
 
-    await login(page);
+    await loginPanelReadonly(page);
     phase = "read";
     const result = await page.goto(manifest.base_url, { waitUntil: "domcontentloaded", timeout: 90_000 });
     await page.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => {});

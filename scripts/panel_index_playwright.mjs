@@ -4,8 +4,8 @@ import { chromium } from "playwright";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
+import { installReadonlyGuard, loginPanelReadonly } from "./panel_manifest_probe.mjs";
 
-const LOGIN_URL = "https://admin.diocesisdeneiva.org/auth/login?callbackUrl=%2Fdashboard";
 const EVANGELIOS_URL = "https://admin.diocesisdeneiva.org/espiritualidad/evangelios";
 const SANTOS_URL = "https://admin.diocesisdeneiva.org/espiritualidad/santos";
 const TIMEZONE = "America/Bogota";
@@ -198,19 +198,6 @@ function dedupeByAdminId(items) {
   return out;
 }
 
-async function login(page) {
-  const username = process.env.DIOCESIS_USERNAME;
-  const password = process.env.DIOCESIS_PASSWORD;
-  await page.goto(LOGIN_URL, { waitUntil: "domcontentloaded", timeout: 90_000 });
-  await page.locator("#email").fill(username, { timeout: 30_000 });
-  await page.locator("#password").fill(password);
-  await page.locator("button[type='submit']").click();
-  await Promise.race([
-    page.waitForURL(/\/dashboard|\/espiritualidad/, { timeout: 45_000 }),
-    page.locator("a[href*='/espiritualidad']").first().waitFor({ timeout: 45_000 }),
-  ]);
-}
-
 export async function extractListFromPage(page, url, kind, maxItems) {
   const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 90_000 });
   if (!response?.ok()) throw new Error(`El listado de ${kind} no respondió correctamente.`);
@@ -396,11 +383,13 @@ async function fromPanel(args) {
     locale: "es-CO",
     timezoneId: TIMEZONE,
     viewport: { width: 1400, height: 900 },
+    serviceWorkers: "block",
   });
-  const page = await context.newPage();
   let stage = "login";
+  await installReadonlyGuard(context, () => stage === "login" ? "login" : "read");
+  const page = await context.newPage();
   try {
-    await login(page);
+    await loginPanelReadonly(page);
     stage = "evangelios";
     const evangelios = await extractListFromPage(page, EVANGELIOS_URL, "evangelios", args.maxItems);
     stage = "santos";
