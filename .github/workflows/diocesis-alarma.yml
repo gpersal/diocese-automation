@@ -1,10 +1,6 @@
 name: Dios Hoy - Alarma editorial
 
 on:
-  schedule:
-    - cron: '17 12 * * *'
-  push:
-    branches: [codex/alarma-editorial]
   workflow_dispatch:
     inputs:
       dias:
@@ -154,13 +150,13 @@ jobs:
               with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
                   print('avisos=' + json.dumps({'as_of': report['as_of'], 'items': notices}), file=output)
           if os.environ['REPORT_OUTCOME'] != 'success' or any(row['status'] in problems for row in report['items']):
-              print('::error::Hay pendientes editoriales, datos sin verificar o un fallo de entrega. Revisa el resumen.')
+              print('::error::Hay pendientes editoriales o datos sin verificar. Revisa el resumen.')
               raise SystemExit(1)
           PY
 
   correo:
     needs: alarma
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (inputs.correo == 'prueba' || ((github.event_name == 'schedule' || inputs.correo == 'avisos') && needs.alarma.outputs.avisos != '')) }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (inputs.correo == 'prueba' || (inputs.correo == 'avisos' && needs.alarma.outputs.avisos != '')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: alarma-correo
@@ -186,7 +182,7 @@ jobs:
           ALARMA_GMAIL_CLIENT_ID: ${{ vars.ALARMA_GMAIL_CLIENT_ID }}
           ALARMA_GMAIL_CLIENT_SECRET: ${{ secrets.ALARMA_GMAIL_CLIENT_SECRET }}
           ALARMA_GMAIL_REFRESH_TOKEN: ${{ secrets.ALARMA_GMAIL_REFRESH_TOKEN }}
-          ALARMA_EMAIL_FROM: ${{ vars.ALARMA_EMAIL_FROM }}
+          ALARMA_EMAIL_FROM: ${{ secrets.ALARMA_EMAIL_FROM }}
           ALARMA_EMAIL_TO: ${{ secrets.ALARMA_EMAIL_TO }}
           CORREO: ${{ inputs.correo }}
           AVISOS: ${{ needs.alarma.outputs.avisos }}

@@ -54,7 +54,7 @@ Para la primera revisión del panel se puede usar el equipo local con una sesió
 | `ALARMA_GMAIL_CLIENT_ID` | Variable del entorno | ID del cliente OAuth creado en Google Cloud. |
 | `ALARMA_GMAIL_CLIENT_SECRET` | Secret del entorno | Secreto del mismo cliente OAuth. |
 | `ALARMA_GMAIL_REFRESH_TOKEN` | Secret del entorno | Token de renovación obtenido en la autorización local de la cuenta remitente. |
-| `ALARMA_EMAIL_FROM` | Variable del entorno | Dirección de la cuenta que autorizó la app. |
+| `ALARMA_EMAIL_FROM` | Secret del entorno | Dirección de la cuenta que autorizó la app. |
 | `ALARMA_EMAIL_TO` | Secret del entorno | Buzón editorial donde deben llegar los avisos. |
 
 6. **Prueba de entrega.** El job de correo renueva el token y envía por `users.messages.send`. Ejecutar un aviso simulado al buzón autorizado y confirmar que se recibió. Registrar el resultado en Actions. Si se revoca la autorización o falla la renovación, registrar un fallo de entrega. La operación necesita un canal independiente si se quiere avisar de la caída del propio correo. [Método de envío](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send)
@@ -78,9 +78,33 @@ Para verificar el envío por separado de la lectura del panel, cambiar las direc
   --remitente remitente@ejemplo.org --destinatario editorial@ejemplo.org
 ```
 
-Cuando el workflow esté en `main`, `correo: prueba` ejecuta únicamente el job de envío. `prueba_enviada` significa que la API aceptó el mensaje. Confirmar la recepción en el buzón.
+### Prueba manual en GitHub Actions
+
+1. Incorporar a `main` solo el workflow `diocesis-alarma-correo-prueba.yml` y el script de Gmail. No hace falta fusionar la alarma editorial. GitHub requiere que el archivo exista en la rama predeterminada antes de habilitar el disparador manual. [Ejecución manual de workflows](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+2. Configurar los cinco valores de la tabla anterior en el entorno `alarma-correo`, no como secrets generales del repositorio. Para el piloto, el usuario autorizó usar su cuenta personal como remitente y destinatario. No guardar su dirección ni sus credenciales en Git.
+3. En **Actions → Dios Hoy - Prueba de correo → Run workflow**, seleccionar `main`, marcar `confirmar` y lanzar la prueba. Verificar que se ejecutó el job `correo`, que aparece `prueba_enviada` y que llegó el mensaje con el asunto **Dios Hoy | Prueba de correo**. La aceptación de la API por sí sola no confirma la recepción.
+
+La prueba no tiene disparadores por horario ni por `push`, no consulta el panel, el Ordo ni ACI Prensa y no publica contenido. La alarma del borrador se deja también sin horario ni disparador por `push`. Las corridas fallidas anteriores en esa rama se dispararon por cambios en Git y quedaron en rojo por datos no verificados del Ordo y del panel. El job `correo` se omitió. El workflow del video se mantiene sin cambios.
+
+**Resultado local (9 de diciembre de 2026).** La cuenta personal autorizó `gmail.send`, Gmail aceptó el mensaje de prueba y el destinatario confirmó la recepción. Las credenciales siguen en el equipo local y falta la prueba desde Actions. Si Python en macOS no encuentra su almacén de certificados, usar el paquete `certifi` instalado en el entorno virtual. Ante un fallo en la renovación por este motivo, ejecutar de nuevo la prueba con `SSL_CERT_FILE="$(.venv/gmail-alarma/bin/python -m certifi)"` antes del comando, sin desactivar la validación TLS.
+
+### Cambio de responsable o remitente
+
+- **Cambio de responsable editorial.** Solo se actualiza `ALARMA_EMAIL_TO` en el entorno `alarma-correo` y se confirma la recepción con una prueba. Si se usa un buzón o grupo editorial, solo hay que actualizar quién lo recibe y verificar que admite mensajes del remitente.
+- **Cambio de cuenta remitente.** Autorizar `gmail.send` con la nueva cuenta, usando una ruta privada de salida distinta, y probar el envío localmente. Sustituir `ALARMA_EMAIL_FROM` y `ALARMA_GMAIL_REFRESH_TOKEN`. Si se usa otro cliente OAuth, actualizar también `ALARMA_GMAIL_CLIENT_ID` y `ALARMA_GMAIL_CLIENT_SECRET`. Después de verificar el envío con el nuevo remitente, revocar el acceso de la cuenta anterior si ya no se usa.
+- **Para producción.** El piloto usa la cuenta personal autorizada, pero para la operación diaria se recomienda una cuenta de envío dedicada, administrada por la Diócesis. Si existe Google Workspace, alojar el proyecto OAuth y la cuenta en su organización. Designar por separado el buzón o grupo editorial que recibe los avisos. No registrar direcciones personales ni credenciales en el repositorio.
 
 **Vigencia.** La caducidad de siete días se aplica a OAuth **External** en **Testing** con permisos como `gmail.send`. Una app **Internal** carece de ese plazo fijo. El token de acceso es de corta duración y el job obtiene uno al enviar. El token de renovación puede quedar inválido si se revoca la autorización, cambia la contraseña del remitente, pasan seis meses sin usar el token, vence un consentimiento temporal o cambian las políticas de Workspace. Si Google devuelve `invalid_grant`, repetir la autorización y sustituir el secret. [Vigencia de tokens de Google](https://developers.google.com/identity/protocols/oauth2#expiration)
+
+### Si Google solo permite usuarios de prueba
+
+Abrir **Google Auth Platform → Audience** en el proyecto al que pertenece el `client_id` de la solicitud. Para el cliente descargado durante el piloto se verificó localmente que el proyecto es `dios-hoy-alarma-editorial` y que el cliente coincide con el de la pantalla de error. La propiedad del proyecto de Google Cloud y la autorización OAuth de una cuenta son permisos distintos.
+
+- Si **Audience** muestra **External / Testing**, agregar la cuenta remitente exacta en **Test users**, guardar y reiniciar el comando `autorizar`. El token de esta prueba vence a los siete días. Para el uso institucional continuo, confirmar que el proyecto pertenece a la organización de Workspace y configurar **Internal** si corresponde.
+- Si **Audience** muestra **Internal**, verificar la organización dueña del proyecto y seleccionar en el navegador la cuenta remitente que pertenece a ella. Cerrar la solicitud anterior y generar una nueva. Los proyectos internos carecen del estado **Testing**. Si el navegador devuelve `org_internal`, comprobar la pertenencia a la organización. Si devuelve `admin_policy_enforced`, pedir al administrador de Workspace que revise el cliente OAuth y el permiso `gmail.send` en **API Controls**.
+- Si solo se dispone de una cuenta personal y será la única remitente, Google también documenta el modo **Personal** para proyectos nuevos. La autorización se limita a la cuenta creadora y carece del límite de siete días de **External / Testing**. El proyecto existente tendría que sustituirse en ese caso.
+
+Guardar en el diagnóstico solo el código breve del error o una captura de **Audience** con los datos privados ocultos. El consentimiento sigue pendiente hasta que el comando local confirme que guardó la autorización. [Audiencia de Google Auth Platform](https://support.google.com/cloud/answer/15549945?hl=en-MC) · [Códigos de error](https://support.google.com/accounts/answer/16668185)
 
 ## Criterio de cierre
 
