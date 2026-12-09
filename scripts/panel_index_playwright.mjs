@@ -208,6 +208,8 @@ function dedupeByAdminId(items) {
 export async function extractListFromPage(page, url, kind, maxItems) {
   const records = new Map();
   let expectedTotal = null;
+  let numberedPageCount = null;
+  let finishedNumberedPages = false;
   let paginationError = null;
   let readError = null;
   const target = new URL(url);
@@ -252,13 +254,32 @@ export async function extractListFromPage(page, url, kind, maxItems) {
       const next = page.locator('a[rel="next"]').or(
         page.getByRole("button", { name: nextLabel }),
       ).or(page.getByRole("link", { name: nextLabel })).filter({ visible: true });
-      if (await next.count() !== 1 || !(await next.isEnabled())) break;
-      const href = await next.getAttribute("href");
+      let advance = next;
+      if (await next.count() !== 1 || !(await next.isEnabled())) {
+        const numbered = page.getByRole("button", { name: /^\d+$/ }).or(
+          page.getByRole("link", { name: /^\d+$/ }),
+        ).filter({ visible: true });
+        const labels = (await numbered.allTextContents()).map((text) => Number(text.trim()));
+        if (labels.length < 2 || !labels.every((value, n) => value === n + 1)
+          || (numberedPageCount !== null && numberedPageCount !== labels.length)) break;
+        numberedPageCount = labels.length;
+        if (records.size - priorSize !== rows.length) {
+          paginationError = "repeated_catalogue_records";
+          break;
+        }
+        if (index + 1 === numberedPageCount) {
+          finishedNumberedPages = true;
+          break;
+        }
+        advance = numbered.nth(index + 1);
+        if (!(await advance.isEnabled())) break;
+      }
+      const href = await advance.getAttribute("href");
       if (href && !href.startsWith("#") && !isCatalogue(new URL(href, page.url()).href)) break;
 
       const currentUrl = page.url();
       const oldIds = rows.map((row) => String(row.admin_id));
-      await next.click({ timeout: 10_000 });
+      await advance.click({ timeout: 10_000 });
       if (readError) break;
       await page.waitForFunction(({ kind, oldIds, currentUrl }) => {
         const links = [...document.querySelectorAll(`a[href*="/espiritualidad/${kind}/"]`)];
@@ -276,13 +297,15 @@ export async function extractListFromPage(page, url, kind, maxItems) {
     page.off("response", observeNavigation);
   }
 
-  const complete = !readError && !paginationError && expectedTotal !== null && records.size === expectedTotal;
+  const complete = !readError && !paginationError &&
+    (expectedTotal !== null ? records.size === expectedTotal : finishedNumberedPages);
   return {
     items: [...records.values()],
     coverage: {
       complete,
-      expected_total: expectedTotal,
-      reason: complete ? "declared_total_matched" : readError || paginationError || "total_not_verified",
+      expected_total: expectedTotal ?? (complete ? records.size : null),
+      reason: complete ? (expectedTotal === null ? "numbered_pages_exhausted" : "declared_total_matched")
+        : readError || paginationError || "total_not_verified",
     },
     ...(readError ? { error: readError } : {}),
   };
@@ -356,7 +379,8 @@ async function readListPage(page, kind) {
       /\b(?:mostrando\s+)?\d+\s*(?:a|[-–])\s*\d+\s+de\s+(\d+)(?=\s|$)|\btotal\s*(?:de\s+(?:registros|resultados|santos|evangelios))?\s*:\s*(\d+)(?=\s|$)|\b(\d+)\s+resultados?\s+en\s+total\b/gi,
     )];
     const totals = [...new Set(ranges.map((match) => Number(match[1] || match[2] || match[3])))];
-    return { rows, total: totals.length === 1 ? totals[0] : null };
+    return { rows: [...new Map(rows.map((row) => [row.admin_id, row])).values()],
+      total: totals.length === 1 ? totals[0] : null };
   }, { kind });
 }
 

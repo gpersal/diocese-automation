@@ -126,6 +126,38 @@ class PanelIndexPlaywrightFixtureTest(unittest.TestCase):
         self.assertEqual(payload["full"]["items"][0]["reference"], "Mateo 21, 23-27.29a")
         self.assertFalse(payload["partial"]["coverage"]["complete"])
 
+    def test_all_numbered_pages_are_read_without_a_declared_total(self) -> None:
+        script = '''
+          import { chromium } from "playwright";
+          import { extractListFromPage } from "./scripts/panel_index_playwright.mjs";
+          const url = "https://panel.example.test/espiritualidad/santos";
+          const browser = await chromium.launch();
+          try {
+            const page = await browser.newPage();
+            await page.route("https://panel.example.test/**", route => {
+              const q = new URL(route.request().url()).searchParams;
+              const n = Number(q.get("page") || 1);
+              const numbered = [1, 2, 3].map(i => `<a href="?page=${i}">${i}</a>`).join("");
+              const id = q.has("repeat") ? 1 : n;
+              const body = `<main><article><h3>Santo ${id}</h3><a href="${url}/${id}/editar">Editar</a></article>${numbered}</main>`;
+              return route.fulfill({ contentType: "text/html", body });
+            });
+            const full = await extractListFromPage(page, url, "santos", 10);
+            const limited = await extractListFromPage(page, url, "santos", 2);
+            console.log(JSON.stringify({ full, limited }));
+          } finally {
+            await browser.close();
+          }
+        '''
+        result = subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT,
+                                text=True, capture_output=True, timeout=45)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = json.loads(result.stdout)
+        self.assertEqual([item["admin_id"] for item in payload["full"]["items"]], [1, 2, 3])
+        self.assertEqual(payload["full"]["coverage"], {"complete": True, "expected_total": 3,
+                                                       "reason": "numbered_pages_exhausted"})
+        self.assertFalse(payload["limited"]["coverage"]["complete"])
+
     def test_catalogue_recovers_after_a_transient_response(self) -> None:
         script = '''
           import { chromium } from "playwright";
