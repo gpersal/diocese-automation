@@ -66,18 +66,44 @@ async function probe(page, kind) {
   }
   const input = page.locator('input[placeholder*="buscar" i],input[type="search"],input[aria-label*="buscar" i]').filter({ visible: true });
   if (await input.count() !== 1) return { result: "search_control_not_unique" };
+  const button = page.getByRole("button", { name: /^(buscar|search)$/i }).filter({ visible: true });
+  const shape = await input.evaluate((el, { kind }) => {
+    const root = document.querySelector("main") || document.body;
+    const passage = /(?:\b(?:mt|mc|lc|jn|mateo|marcos|lucas|juan)\s*)?\d{1,2}\s*[,.:]\s*\d{1,3}\s*[-–]\s*\d{1,3}/i;
+    const links = [...root.querySelectorAll(`a[href*="/espiritualidad/${kind}/"]`)]
+      .filter(a => /\/\d+(?:\/|\?|$)/.test(a.href)).slice(0, 30);
+    const levels = [0, 0, 0, 0, 0, 0];
+    for (const link of links) {
+      let node = link;
+      for (let i = 0; node && i < levels.length; i++, node = node.parentElement) {
+        if (passage.test(node.innerText)) levels[i]++;
+      }
+    }
+    return {
+      tag: el.tagName, type_search: el.type === "search", has_form: Boolean(el.form),
+      nearby_buttons: [...(el.parentElement?.parentElement?.querySelectorAll("button") || [])].map(b => ({
+        named: Boolean(b.getAttribute("aria-label") || b.innerText),
+        submit: b.type === "submit",
+        search_icon: Boolean(b.querySelector('[class*="search" i]')),
+      })),
+      passages_in_view: passage.test(root.innerText), passage_link_levels: levels,
+    };
+  }, { kind });
+  shape.named_search_buttons = await button.count();
   const identity = kind === "evangelios" ? "reference" : "name";
   const baseline = await readListPage(page, kind);
-  const known = baseline.rows.find(row => row[identity]);
-  if (!known) return { result: "positive_control_unavailable" };
+  const known = baseline.rows.find(row => row[identity]) || baseline.rows.find(row => row.title);
+  if (!known) return { result: "positive_control_unavailable", shape };
 
   async function search(query) {
     const initial = signature(await readListPage(page, kind));
     await input.fill(query);
+    if (await button.count() === 1) await button.click({ timeout: 3000 });
+    else await input.press("Enter", { timeout: 3000 });
     return settle(page, kind, initial);
   }
   const positiveTerm = kind === "evangelios" ? known[identity] : known[identity].split(/\s+/).filter(part => part.length > 4).at(-1) || known[identity];
-  const positive = await search(positiveTerm);
+  const positive = await search(positiveTerm || known.title);
   const negative = await search("zzzdioshoysincoincidenciazzzz");
   const checks = {
     positive_matches: Boolean(positive?.rows.some(row => row.admin_id === known.admin_id)),
@@ -105,7 +131,7 @@ async function probe(page, kind) {
     }
     candidates.push({ candidate: name, exact_observed: matches.size, evidence });
   }
-  return { result: "observed", checks, candidates };
+  return { result: "observed", shape, checks, candidates };
 }
 
 async function main() {
