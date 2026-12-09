@@ -296,7 +296,7 @@ def technical_lines(technical, as_of):
     return lines
 
 
-def email_pending(report, state_path, technical=None):
+def email_pending(report, state_path, technical=None, clear_days=None):
     settings = gmail_settings()
     if settings is None:
         raise GmailError("Falta configurar Gmail OAuth.")
@@ -316,8 +316,13 @@ def email_pending(report, state_path, technical=None):
     diagnostic_unconfirmed = technical is not None and f"unconfirmed:{diagnostic_key}" in sent
     unconfirmed |= diagnostic_unconfirmed
     send_diagnostic = technical is not None and diagnostic_key not in sent and not diagnostic_unconfirmed
+    clear_key = f"clear:{report['as_of']}:{clear_days}"
+    can_report_clear = clear_days is not None and technical is None and not report["items"]
+    clear_unconfirmed = can_report_clear and f"unconfirmed:{clear_key}" in sent
+    unconfirmed |= clear_unconfirmed
+    send_clear = can_report_clear and clear_key not in sent and not clear_unconfirmed
     review_mail = "Hay un envio previo no confirmado. Comprueba el buzon antes de reenviar."
-    if not pending and not send_diagnostic:
+    if not pending and not send_diagnostic and not send_clear:
         if unconfirmed:
             raise GmailError(review_mail)
         return "sin_avisos_nuevos"
@@ -333,6 +338,13 @@ def email_pending(report, state_path, technical=None):
     attempted = {key: row["date"] for key, row in pending.items()}
     if send_diagnostic:
         attempted[diagnostic_key] = report["as_of"]
+    if send_clear:
+        base = parse_iso_date(report["as_of"])
+        first, last = base + timedelta(days=1), base + timedelta(days=clear_days)
+        subject = "Revision sin pendientes"
+        lines.append(f"Ventana verificada (Bogota): {first.isoformat()} a {last.isoformat()}.\n"
+                     "No se confirmaron faltantes ni coincidencias ambiguas en esa ventana.")
+        attempted[clear_key] = report["as_of"]
     state_path.parent.mkdir(parents=True, exist_ok=True)
     try:
         send_email(settings, f"Dios Hoy | {subject} del {report['as_of']}", "\n\n".join(lines))
@@ -367,10 +379,14 @@ def main():
     parser.add_argument("--out", type=Path)
     parser.add_argument("--mail-state", type=Path, help="Enable Gmail and persist successful notices.")
     parser.add_argument("--technical-input", type=Path, help="Optional technical summary for an incomplete review.")
+    parser.add_argument("--verified-clear-days", type=int, choices=range(1, 8),
+                        help="Confirm an explicitly verified review with no editorial issues.")
     parser.add_argument("--test-mail", action="store_true", help="Send a test message without editorial data.")
     args = parser.parse_args()
     if args.technical_input and not args.report_input:
         parser.error("--technical-input requiere --report-input.")
+    if args.verified_clear_days and (not args.report_input or args.technical_input):
+        parser.error("--verified-clear-days requiere un informe verificado sin diagnostico tecnico.")
     if args.github_summary:
         if args.mail_state or args.test_mail:
             parser.error("--github-summary no envia correo.")
@@ -399,7 +415,8 @@ def main():
     if args.mail_state or args.test_mail:
         try:
             technical = load_json(args.technical_input) if args.technical_input else None
-            delivery = email_test() if args.test_mail else email_pending(report, args.mail_state, technical)
+            delivery = (email_test() if args.test_mail else
+                        email_pending(report, args.mail_state, technical, args.verified_clear_days))
         except GmailError as error:
             print(error)
             delivery = "error_de_entrega"

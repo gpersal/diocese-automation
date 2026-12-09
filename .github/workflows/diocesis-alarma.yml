@@ -36,6 +36,7 @@ jobs:
     outputs:
       avisos: ${{ steps.summary.outputs.avisos }}
       verificacion: ${{ steps.summary.outputs.verification_status }}
+      estado_editorial: ${{ steps.summary.outputs.editorial_status }}
       etapas: ${{ steps.summary.outputs.etapas }}
       detalle_tecnico: ${{ steps.summary.outputs.detalle_tecnico }}
       fecha: ${{ steps.fecha.outputs.fecha }}
@@ -294,7 +295,7 @@ jobs:
 
   correo:
     needs: alarma
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (inputs.correo == 'prueba' || (inputs.correo == 'avisos' && (needs.alarma.outputs.avisos != '' || needs.alarma.outputs.verificacion != 'verified' || needs.alarma.result == 'failure'))) }}
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (inputs.correo == 'prueba' || inputs.correo == 'avisos') }}
     runs-on: ubuntu-latest
     timeout-minutes: 8
     environment: alarma-correo
@@ -326,6 +327,7 @@ jobs:
           CORREO: ${{ inputs.correo }}
           AVISOS: ${{ needs.alarma.outputs.avisos }}
           VERIFICACION: ${{ needs.alarma.outputs.verificacion }}
+          ESTADO_EDITORIAL: ${{ needs.alarma.outputs.estado_editorial }}
           REVISION: ${{ needs.alarma.result }}
           ETAPAS: ${{ needs.alarma.outputs.etapas }}
           DETALLE_TECNICO: ${{ needs.alarma.outputs.detalle_tecnico }}
@@ -344,7 +346,7 @@ jobs:
               printf '{"as_of":"%s","items":[]}\n' "$as_of" > output/alarma/avisos.json
             fi
             flags=()
-            if [[ "$VERIFICACION" != 'verified' || "$REVISION" == 'failure' ]]; then
+            if [[ "$VERIFICACION" != 'verified' || "$REVISION" != 'success' ]]; then
               python3 - <<'PY'
           import json
           import os
@@ -358,6 +360,11 @@ jobs:
           Path("output/alarma/diagnostico.json").write_text(json.dumps(payload), encoding="utf-8")
           PY
               flags+=(--technical-input output/alarma/diagnostico.json)
+            elif [[ "$ESTADO_EDITORIAL" == 'no_confirmed_issues' && -z "$AVISOS" && "$DIAS_REVISION" =~ ^[1-7]$ ]]; then
+              flags+=(--verified-clear-days "$DIAS_REVISION")
+            elif [[ -z "$AVISOS" ]]; then
+              echo '::error::El resumen no contiene el estado editorial esperado.'
+              exit 1
             fi
             python3 scripts/alarma_dios_hoy.py --report-input output/alarma/avisos.json \
               --mail-state output/alarma/enviados.json "${flags[@]}"

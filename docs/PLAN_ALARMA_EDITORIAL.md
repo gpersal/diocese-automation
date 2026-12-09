@@ -155,6 +155,8 @@ Para la primera revisión del panel se puede usar el equipo local con una sesió
 
 **Contenido del aviso técnico.** Indica la ventana solicitada en Bogotá, el resultado de cada etapa, el número de intentos y el último motivo permitido (por ejemplo, `http_403` o `tiempo_agotado`). Si hay un informe válido, desglosa lo que quedó sin verificar por fecha y módulo, agrupa los casos por motivo e indica si faltó acreditar la cobertura del catálogo. Si no se pudo construir el informe, conserva la ventana y los estados de las etapas y explica que no permite confirmar ausencias. Adjunta el enlace de Actions. No incluye IDs del panel, nombres de los registros sin verificar, logs crudos ni credenciales. Los faltantes confirmados se mantienen en una sección editorial separada.
 
+**Confirmación sin pendientes.** En modo manual `avisos` desde `main`, una revisión exitosa, verificada y sin faltantes ni ambigüedades produce un correo con la ventana de fechas. Se registra una confirmación por fecha base y extensión de la ventana. Si se restaura el recibo, relanzar la misma ventana no vuelve a enviarla. Un informe parcial no genera una confirmación sin pendientes. El modo `solo_resumen` no usa Gmail y sigue siendo el predeterminado. No se activa un horario.
+
 Para autorizar desde la raíz del repositorio con el JSON descargado desde Google Cloud:
 
 ```bash

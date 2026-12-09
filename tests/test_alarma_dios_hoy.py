@@ -418,6 +418,32 @@ class EditorialAlarmTest(unittest.TestCase):
         send.assert_called_once()
         self.assertIn("Prueba de correo", send.call_args.args[1])
 
+    @patch("alarma_dios_hoy.gmail_settings", return_value=("client", "secret", "refresh", "sender", "recipient"))
+    @patch("alarma_dios_hoy.send_email")
+    def test_complete_empty_review_can_send_exactly_one_confirmation_per_window(self, send, settings):
+        report = {"as_of": AS_OF, "items": []}
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "sent.json"
+            self.assertEqual(email_pending(report, state), "sin_avisos_nuevos")
+            send.assert_not_called()
+            self.assertEqual(email_pending(report, state, clear_days=3), "enviado")
+            self.assertEqual(email_pending(report, state, clear_days=3), "sin_avisos_nuevos")
+            send.assert_called_once()
+            _, subject, body = send.call_args.args
+            self.assertIn("Revision sin pendientes", subject)
+            self.assertIn(f"{TARGETS[0]} a {TARGETS[2]}", body)
+            self.assertEqual(email_pending(report, state, clear_days=1), "enviado")
+            self.assertEqual(send.call_count, 2)
+
+    @patch("alarma_dios_hoy.gmail_settings", return_value=("client", "secret", "refresh", "sender", "recipient"))
+    @patch("alarma_dios_hoy.send_email")
+    def test_incomplete_report_never_sends_a_clear_confirmation(self, send, settings):
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "sent.json"
+            email_pending({"as_of": AS_OF, "items": []}, state, technical={"days": 3}, clear_days=3)
+            self.assertIn("Revision incompleta", send.call_args.args[1])
+            self.assertFalse(any(key.startswith("clear:") for key in json.loads(state.read_text())))
+
     @patch("alarma_dios_hoy.gmail_settings", return_value=None)
     def test_explicit_delivery_test_requires_configuration(self, settings):
         with self.assertRaisesRegex(GmailError, "Falta configurar Gmail OAuth"):
