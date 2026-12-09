@@ -81,7 +81,7 @@ def send_email(settings, subject, body):
 
 
 def authorize(client_path, output):
-    from google_auth_oauthlib.flow import InstalledAppFlow
+    from google_auth_oauthlib.flow import InstalledAppFlow, WSGITimeoutError
 
     if output.exists():
         raise GmailError("La salida ya existe. Usa otra ruta para renovar la autorizacion.")
@@ -95,11 +95,14 @@ def authorize(client_path, output):
 
     flow = InstalledAppFlow.from_client_config({"installed": client}, scopes=[SCOPE], autogenerate_code_verifier=True)
     logging.getLogger("google_auth_oauthlib.flow").setLevel(logging.WARNING)
-    credentials = flow.run_local_server(
-        host="127.0.0.1", port=0, prompt="consent", access_type="offline", timeout_seconds=180,
-        authorization_prompt_message="Autoriza el envio de Gmail en el navegador que se abrira.",
-        success_message="Google devolvio la autorizacion. Vuelve a la terminal.",
-    )
+    try:
+        credentials = flow.run_local_server(
+            host="127.0.0.1", port=0, prompt="consent", access_type="offline", timeout_seconds=180,
+            authorization_prompt_message="Autoriza el envio de Gmail en el navegador que se abrira.",
+            success_message="Google devolvio la autorizacion. Vuelve a la terminal.",
+        )
+    except WSGITimeoutError:
+        raise GmailError("No se recibio el consentimiento a tiempo. Ejecuta autorizar y aprueba en el navegador.") from None
     if not credentials.refresh_token or set(credentials.granted_scopes or []) != {SCOPE}:
         raise GmailError("Google no devolvio una autorizacion exclusiva de gmail.send.")
 
