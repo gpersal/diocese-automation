@@ -21,7 +21,7 @@
         "required": ["date", "days_before", "kind", "identity", "key", "status", "admin_ids", "module_url", "deadline"],
         "properties": {
           "date": {"type": "string", "format": "date"},
-          "days_before": {"enum": [2, 3, 4, 5]},
+          "days_before": {"type": "integer", "minimum": 1, "maximum": 7},
           "kind": {"enum": ["evangelios", "santos"]},
           "identity": {"type": "string"},
           "key": {"type": "string"},

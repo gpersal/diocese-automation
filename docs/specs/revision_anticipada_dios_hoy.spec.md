@@ -4,11 +4,12 @@ Propuesta del 9 de diciembre de 2026. `D` es la fecha de publicación en `Americ
 
 ## Fase inicial de operación
 
-El workflow `diocesis-alarma.yml` está preparado para correr a las 07:17 de Bogotá y por demanda. Revisa D−5, D−4, D−3 y D−2. Usa la primera línea de la sección Evangelio del Ordo como cita, conserva segmentos y sufijos de versículos y consulta todos los candidatos del santoral de ACI. La fase inicial es de lectura y aviso. El próximo hito operativo será crear automáticamente «Dios Hoy» cuando estén completos sus datos y se puedan reutilizar los registros del panel. La generación de contenido faltante queda para después de comprobar ese hito.
+El workflow `diocesis-alarma.yml` está preparado para correr a las 07:17 de Bogotá y por demanda. El piloto revisa mañana y los dos días siguientes. En una ejecución manual, `dias` amplía la ventana hasta siete días después de hoy. Usa la primera línea de la sección Evangelio del Ordo como cita, conserva segmentos y sufijos de versículos y consulta todos los candidatos del santoral de ACI. La fase inicial es de lectura y aviso. El próximo hito operativo será crear automáticamente «Dios Hoy» cuando estén completos sus datos y se puedan reutilizar los registros del panel. La generación de contenido faltante queda para después de comprobar ese hito.
 
 - `encontrado` indica una coincidencia por cita exacta normalizada o por nombre normalizado. La revisión de alias de santos y del texto completo queda en la auditoría de catálogo.
 - `faltante` exige cobertura verificada del listado, con total declarado igual al número de IDs válidos. `ambiguo` indica coincidencias con varios IDs. `sin_verificar` indica que la fuente o la cobertura necesaria no se pudo confirmar. `sin_santo_en_aci` indica que ACI no lista un candidato para el día.
-- El resumen público contiene fechas, conteos, estado de las fuentes y estado del correo. El JSON con identidades e IDs se guarda en `output/alarma/reporte.json` durante la ejecución. Los datos detallados llegan por correo cuando se activa SMTP.
+- El resumen público contiene fechas, conteos, estado de las fuentes y del correo, y las citas y nombres esperados publicados por Ordo y ACI Prensa. El JSON con IDs del panel se guarda en `output/alarma/reporte.json` durante la ejecución.
+- Para el piloto del 9 de diciembre, se adjuntaron las citas públicas del 10 al 12, verificadas ese día en el Ordo. Se usan solo si faltan en la lectura en vivo. Las ejecuciones con otra fecha base dependen de su propia consulta al Ordo.
 - El correo agrupa faltantes y pendientes por fecha y etapa. La caché conserva huellas de envíos para evitar repetir el aviso inicial y permite un aviso de vencimiento en D−2. Si se pierde la caché o falla después de que el proveedor acepta el correo, un reintento puede repetirlo.
 - Confirmar en la primera ejecución real los nombres de los controles de paginación y cómo muestra el panel su total por listado. Con cobertura parcial se reportan los registros observados y sus posibles duplicados. Se necesita una ejecución de Actions con acceso a los dos secrets del panel para validar la integración.
 
@@ -16,15 +17,17 @@ El workflow `diocesis-alarma.yml` está preparado para correr a las 07:17 de Bog
 
 En el repositorio de GitHub, abrir **Settings → Secrets and variables → Actions → Secrets → New repository secret**. Crear los siguientes secrets con datos del proveedor de correo y del equipo editorial.
 
-| Secret | Valor |
-| --- | --- |
-| `ALARMA_EMAIL_TO` | Dirección del destinatario. |
-| `ALARMA_EMAIL_FROM` | Remitente autorizado por el proveedor. |
-| `ALARMA_SMTP_HOST` | Nombre del servidor SMTPS. |
-| `ALARMA_SMTP_USER` | Usuario que autentica el envío. |
-| `ALARMA_SMTP_PASSWORD` | Credencial SMTP o contraseña de aplicación según el proveedor. |
+Para un remitente Gmail o Google Workspace que permita contraseñas de aplicación, activar la verificación en dos pasos en la cuenta remitente y generar una contraseña de aplicación llamada `Dios Hoy`. Si la cuenta institucional no muestra esa opción, consultar a su administrador. [Contraseñas de aplicación en Google](https://support.google.com/accounts/answer/185833?hl=es)
 
-El puerto de SMTPS es 465. Si el proveedor especifica otro puerto para TLS implícito, configurar `ALARMA_SMTP_PORT` en la pestaña **Variables**. GitHub enmascara los valores configurados como secrets en los logs. [Secrets de GitHub Actions](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)
+| Secret | Qué va en el campo Secret | Ejemplo para Gmail |
+| --- | --- | --- |
+| `ALARMA_EMAIL_TO` | Dirección donde quieres recibir los avisos. Puede coincidir con el remitente. | `editorial@ejemplo.org` |
+| `ALARMA_EMAIL_FROM` | Dirección autorizada para enviar. Para la primera prueba, usar la cuenta Gmail remitente. | `tu-remitente@gmail.com` |
+| `ALARMA_SMTP_HOST` | Nombre del servidor de correo saliente. | `smtp.gmail.com` |
+| `ALARMA_SMTP_USER` | Cuenta que inicia sesión en el servidor de correo. | `tu-remitente@gmail.com` |
+| `ALARMA_SMTP_PASSWORD` | Credencial SMTP del proveedor. | Contraseña de aplicación de Google generada para `Dios Hoy`, pegada en el secret sin espacios. |
+
+El workflow ya usa el puerto 465 con TLS implícito. Dejar `ALARMA_SMTP_PORT` sin crear para Gmail. Si otro proveedor especifica un puerto distinto para TLS implícito, guardarlo en la pestaña **Variables**, como variable del repositorio. [Secrets de GitHub Actions](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)
 
 En **Actions → Dios Hoy - Alarma editorial → Run workflow**, elegir `solo_resumen` para la primera lectura, `prueba` para un correo sin datos editoriales o `avisos` para aplicar la regla diaria. La programación diaria usa `avisos`. El estado `prueba_enviada` indica aceptación por el servidor SMTP. Confirmar recepción en el buzón configurado.
 

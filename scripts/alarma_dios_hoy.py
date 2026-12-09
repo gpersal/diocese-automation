@@ -87,10 +87,10 @@ def classify(index, key, complete):
     return ("faltante" if complete else "sin_verificar"), ids
 
 
-def build_report(as_of, ordo, santos, panel):
+def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=None):
     date = parse_iso_date(as_of)
-    window = (5, 4, 3, 2)
-    ordo_by_date = {item["date"]: item for item in ordo.get("items", [])}
+    ordo_by_date = {item["date"]: item for item in (ordo_snapshot or {}).get("items", [])}
+    ordo_by_date.update({item["date"]: item for item in ordo.get("items", [])})
     santos_by_date = {item["date"]: item for item in santos.get("items", [])}
     evangelios = indexed(panel.get("evangelios", []), "reference", reference_key)
     santoral = indexed(panel.get("santos", []), "name", saint_key)
@@ -169,7 +169,7 @@ def email_pending(report, state_path):
     for row in report["items"]:
         if row["status"] not in ("faltante", "ambiguo", "sin_verificar"):
             continue
-        stage = "vencimiento" if row["days_before"] == 2 else "inicial"
+        stage = "vencimiento" if row["days_before"] <= 2 else "inicial"
         key = json.dumps([stage, *[row[k] for k in ("date", "kind", "key", "status")]])
         digest = hashlib.sha256(key.encode()).hexdigest()
         if digest not in sent:
@@ -200,6 +200,8 @@ def email_test():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--as-of", default=today_iso())
+    parser.add_argument("--days", type=int, choices=range(1, 8), default=3, help="Number of days after today to check.")
+    parser.add_argument("--ordo-snapshot", type=Path, help="Verified public Ordo citations, used only for dates absent from live results.")
     for name in ("ordo", "santos", "panel"):
         parser.add_argument(f"--{name}", required=True)
     parser.add_argument("--out", type=Path, required=True)
@@ -207,7 +209,8 @@ def main():
     parser.add_argument("--test-mail", action="store_true", help="Send a test message without editorial data.")
     args = parser.parse_args()
     inputs = [load_json(path) if path.is_file() else {} for path in map(Path, (args.ordo, args.santos, args.panel))]
-    report = build_report(args.as_of, *inputs)
+    snapshot = load_json(args.ordo_snapshot) if args.ordo_snapshot else None
+    report = build_report(args.as_of, *inputs, window=range(1, args.days + 1), ordo_snapshot=snapshot)
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     delivery = "solo_resumen"

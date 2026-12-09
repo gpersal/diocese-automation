@@ -10,7 +10,7 @@ from alarma_dios_hoy import build_report, email_pending, email_test, reference_k
 
 
 AS_OF = "2026-12-09"
-TARGETS = [(date.fromisoformat(AS_OF) + timedelta(days=n)).isoformat() for n in (5, 4, 3, 2)]
+TARGETS = [(date.fromisoformat(AS_OF) + timedelta(days=n)).isoformat() for n in (1, 2, 3)]
 ORDO = {"items": [{"date": day, "sections": {"Evangelio": "Mt 21, 23-27\nTexto"}} for day in TARGETS]}
 ACI = {"items": [{"date": day, "candidates": [{"name": "San Juan de la Cruz"}, {"name": "Santa Ejemplo"}]}
                  for day in TARGETS]}
@@ -31,7 +31,7 @@ class EditorialAlarmTest(unittest.TestCase):
         ))
         self.assertEqual([(r["date"], r["status"]) for r in report["items"]],
                          [(day, status) for day in TARGETS for status in ("encontrado", "encontrado", "faltante")])
-        self.assertEqual(report["items"][0]["deadline"], "2026-12-12")
+        self.assertEqual(report["items"][0]["deadline"], "2026-12-08")
 
     def test_incomplete_inventory_never_claims_absence(self):
         report = build_report(AS_OF, ORDO, ACI, panel([], [{"name": "San Juan de la Cruz", "admin_id": 2}], False))
@@ -50,7 +50,14 @@ class EditorialAlarmTest(unittest.TestCase):
         aci = {"items": [{"date": TARGETS[0], "status": "optional_missing", "candidates": []}]}
         report = build_report(AS_OF, {}, aci, panel())
         self.assertEqual([r["status"] for r in report["items"]],
-                         ["sin_verificar", "sin_santo_en_aci"] + ["sin_verificar"] * 6)
+                         ["sin_verificar", "sin_santo_en_aci"] + ["sin_verificar"] * 4)
+
+    def test_snapshot_only_fills_dates_missing_from_live_ordo(self):
+        snapshot = {"items": [*ORDO["items"], {"date": "2026-12-13", "sections": {"Evangelio": "Jn 1, 6-8"}}]}
+        live = {"items": [{"date": TARGETS[0], "sections": {"Evangelio": "Mt 11, 11-15"}}]}
+        report = build_report(AS_OF, live, ACI, panel(), ordo_snapshot=snapshot)
+        gospels = [(row["date"], row["identity"]) for row in report["items"] if row["kind"] == "evangelios"]
+        self.assertEqual(gospels, list(zip(TARGETS, ["Mt 11, 11-15", "Mt 21, 23-27", "Mt 21, 23-27"])))
 
     def test_reference_cannot_match_truncated_prefix(self):
         self.assertEqual(reference_key("Jn 1, 1-5.9-14"), "jn1,1-5.9-14")
