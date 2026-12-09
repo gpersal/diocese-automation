@@ -426,7 +426,8 @@ export async function readListPage(page, kind) {
         const detailPath = `/espiritualidad/evangelios/${adminId}`;
         const hasDetail = [...row.querySelectorAll("a[href]")].some(link =>
           link.origin === location.origin && link.pathname === detailPath && !link.search
-          && !link.hash && !link.username && !link.password && normalize(link.innerText) === "Ver");
+          && !link.hash && !link.username && !link.password
+          && [link.innerText, link.getAttribute("aria-label"), link.title].some(value => normalize(value) === "Ver"));
         rows.push({
           admin_id: adminId,
           title: normalize(heading?.innerText || "") || firstLine(text, reference),

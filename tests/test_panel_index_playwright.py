@@ -55,7 +55,7 @@ class PanelIndexPlaywrightFixtureTest(unittest.TestCase):
               const path = new URL(route.request().url()).pathname;
               visited.push(path);
               const label = path.endsWith("/1") ? "Del santo Evangelio según San Juan" : "Una reflexión de Juan";
-              return route.fulfill({contentType:"text/html", body:`<h1>EVANGELIO</h1><p>${label}</p>`});
+              return route.fulfill({contentType:"text/html; charset=utf-8", body:`<h1>EVANGELIO</h1><p>${label}</p>`});
             });
             const rows = [1,2,3].map(id => ({admin_id:id, reference:"", detail_path:`/espiritualidad/evangelios/${id}`}));
             rows[2].detail_path += "/editar";
