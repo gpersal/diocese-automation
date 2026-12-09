@@ -193,6 +193,44 @@ class PanelIndexPlaywrightFixtureTest(unittest.TestCase):
         self.assertEqual(payload["report"]["summary"]["errors"], [])
         self.assertTrue(payload["report"]["coverage"]["santos"]["complete"])
 
+    def test_targeted_search_reads_updated_card_without_url_change(self) -> None:
+        script = '''
+          import { chromium } from "playwright";
+          import { search } from "./scripts/panel_targeted_search.mjs";
+          const url = "https://admin.diocesisdeneiva.org/espiritualidad/santos";
+          const browser = await chromium.launch();
+          try {
+            const page = await browser.newPage();
+            await page.route("https://admin.diocesisdeneiva.org/**", route => route.fulfill({
+              contentType: "text/html",
+              body: `<meta charset="utf-8"><main><input placeholder="Buscar santo"><button>Buscar</button>
+                <section><article><h3>Santo de control</h3><a href="${url}/1/editar">Editar</a></article></section>
+                <script>
+                  const results = document.querySelector("section");
+                  document.querySelector("button").addEventListener("click", () => {
+                    results.setAttribute("aria-busy", "true");
+                    results.replaceChildren();
+                    setTimeout(() => {
+                      results.innerHTML = '<article><h3>Nuestra Se\u00f1ora de Guadalupe</h3><a href="${url}/2/editar">Editar</a></article>';
+                      results.removeAttribute("aria-busy");
+                    }, 700);
+                  });
+                </script></main>`,
+            }));
+            await page.goto(url);
+            const rows = await search(page, "santos", page.getByRole("textbox"), page.getByRole("button"), "Guadalupe");
+            console.log(JSON.stringify({ rows, sameUrl: page.url() === url }));
+          } finally {
+            await browser.close();
+          }
+        '''
+        result = subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT,
+                                text=True, capture_output=True, timeout=45)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = json.loads(result.stdout)
+        self.assertTrue(payload["sameUrl"])
+        self.assertEqual([row["name"] for row in payload["rows"]], ["Nuestra Señora de Guadalupe"])
+
     def test_scope_of_http_failures_in_catalogue_read(self) -> None:
         script = '''
           import { chromium } from "playwright";

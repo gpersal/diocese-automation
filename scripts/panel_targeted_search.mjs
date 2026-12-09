@@ -34,7 +34,7 @@ export function retainObservations(results, rows, identity) {
   }
 }
 
-async function search(page, kind, input, button, query) {
+export async function search(page, kind, input, button, query) {
   const before = page.url();
   const initial = JSON.stringify((await readListPage(page, kind)).rows);
   await input.fill(query, { timeout: 5000 });
