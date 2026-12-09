@@ -438,7 +438,9 @@ async function fromPanel(args) {
     serviceWorkers: "block",
   });
   let stage = "login";
-  await installReadonlyGuard(context, () => stage === "login" ? "login" : "read");
+  const loginEvents = new Set();
+  await installReadonlyGuard(context, () => stage === "login" ? "login" : "read",
+    (event) => loginEvents.add(event));
   const page = await context.newPage();
   try {
     if (args.manualLogin) {
@@ -456,7 +458,9 @@ async function fromPanel(args) {
       await dumpDebug(page, args.debugDir, "error");
       throw error;
     }
-    const reason = error?.name === "TimeoutError" ? "tiempo agotado" : "error de lectura";
+    const http = error?.message?.match(/^Formulario HTTP ([45][0-9]{2})$/)?.[1];
+    const failure = http ? `http_${http}` : error?.name === "TimeoutError" ? "tiempo_agotado" : "error_de_lectura";
+    const reason = stage === "login" ? [...loginEvents, failure].join(",") : failure;
     throw new Error(`Panel: ${stage} (${reason}).`);
   } finally {
     await browser.close();
