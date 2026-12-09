@@ -84,11 +84,12 @@ jobs:
           else
             exit 0
           fi
-          if python3 -c 'import json, sys; s=json.load(open(sys.argv[1], encoding="utf-8")); sys.exit(not (isinstance(s, dict) and s.get("verified_on") == sys.argv[2] and s.get("source") == "https://web-ordo-colombiano.cec.org.co/inicio" and isinstance(s.get("items"), list)))' output/alarma/ordo-snapshot.json "$ALARMA_DATE" 2>/dev/null; then
+          if python3 scripts/prepare_ordo_snapshot.py output/alarma/ordo-snapshot.json \
+              --validate-for "$ALARMA_DATE" --days "$ALARMA_DAYS" 2>/dev/null; then
             echo 'validated=true' >> "$GITHUB_OUTPUT"
           else
             rm output/alarma/ordo-snapshot.json
-            echo '::warning::El respaldo del Ordo no corresponde a la fecha o tiene formato incorrecto.'
+            echo '::warning::El respaldo del Ordo no es válido para todas las fechas solicitadas.'
           fi
 
       - name: Read CEC for the dated fallback
