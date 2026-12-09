@@ -30,7 +30,7 @@ jobs:
   alarma:
     if: ${{ inputs.correo != 'prueba' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 45
     outputs:
       avisos: ${{ steps.summary.outputs.avisos }}
     steps:
@@ -126,10 +126,11 @@ jobs:
             exit 1
           fi
 
-      - name: Build report
-        id: report
+      - name: Prepare catalogue verification
+        id: prepare
         continue-on-error: true
         run: |
+          umask 077
           flags=(--cec output/alarma/cec.json)
           if [[ -f output/alarma/ordo-snapshot.json ]]; then
             flags+=(--ordo-snapshot output/alarma/ordo-snapshot.json)
@@ -137,8 +138,39 @@ jobs:
           python3 scripts/alarma_dios_hoy.py --as-of "$ALARMA_DATE" \
             --days "$ALARMA_DAYS" \
             --ordo output/alarma/ordo.json --santos output/alarma/santos.json \
-            --panel output/alarma/panel.json --out output/alarma/reporte.json \
+            --panel output/alarma/panel.json --out output/alarma/preliminary.json \
             "${flags[@]}"
+
+      - name: Search for unverified citations and saints
+        id: panel_search
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
+          DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
+        run: |
+          if ! python3 -c 'import json,sys; sys.exit(not any(row["status"]=="sin_verificar" and row["identity"] for row in json.load(open(sys.argv[1]))["items"]))' output/alarma/preliminary.json; then
+            echo 'No hay identidades pendientes para buscar.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          umask 077
+          bash scripts/alarma_retry.sh Panel 105s node scripts/panel_targeted_search.mjs \
+            output/alarma/preliminary.json output/alarma/panel-search.json
+
+      - name: Build report
+        id: report
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          flags=(--cec output/alarma/cec.json --panel-busqueda output/alarma/panel-search.json)
+          if [[ -f output/alarma/ordo-snapshot.json ]]; then
+            flags+=(--ordo-snapshot output/alarma/ordo-snapshot.json)
+          fi
+          umask 077
+          python3 scripts/alarma_dios_hoy.py --as-of "$ALARMA_DATE" \
+            --days "$ALARMA_DAYS" \
+            --ordo output/alarma/ordo.json --santos output/alarma/santos.json \
+            --panel output/alarma/panel.json --out output/alarma/reporte.json "${flags[@]}"
 
       - name: Summarize editorial check
         id: summary
@@ -148,10 +180,11 @@ jobs:
           CEC_OUTCOME: ${{ steps.cec.outcome }}
           ACI_OUTCOME: ${{ steps.aci.outcome }}
           PANEL_OUTCOME: ${{ steps.panel.outcome }}
+          SEARCH_OUTCOME: ${{ steps.panel_search.outcome }}
           REPORT_OUTCOME: ${{ steps.report.outcome }}
         run: |
-          printf '\n## Resultado de etapas\n\n- Ordo: %s\n- CEC: %s\n- ACI Prensa: %s\n- Panel: %s\n- Construcción del informe: %s\n\n' \
-            "$ORDO_OUTCOME" "$CEC_OUTCOME" "$ACI_OUTCOME" "$PANEL_OUTCOME" "$REPORT_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          printf '\n## Resultado de etapas\n\n- Ordo: %s\n- CEC: %s\n- ACI Prensa: %s\n- Panel: %s\n- Búsqueda dirigida: %s\n- Construcción del informe: %s\n\n' \
+            "$ORDO_OUTCOME" "$CEC_OUTCOME" "$ACI_OUTCOME" "$PANEL_OUTCOME" "$SEARCH_OUTCOME" "$REPORT_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
           if [[ "$REPORT_OUTCOME" != success ]]; then
             echo 'No se generó el informe; consulta la primera etapa fallida u omitida.' >> "$GITHUB_STEP_SUMMARY"
             exit 1

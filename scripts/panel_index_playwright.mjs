@@ -326,7 +326,7 @@ export async function extractListFromPage(page, url, kind, maxItems) {
 
 }
 
-async function readListPage(page, kind) {
+export async function readListPage(page, kind) {
   return page.evaluate(({ kind }) => {
     const normalize = (value) => String(value || "").replace(/\s+/g, " ").trim();
     const idFromHref = (href) => {
@@ -363,15 +363,26 @@ async function readListPage(page, kind) {
     for (const anchor of anchors) {
       const adminId = idFromHref(anchor.href);
       if (adminId === null) continue;
-      const row = anchor.closest("tr, li, article, [class*='card'], [class*='border'], [class*='shadow']") || anchor;
+      if (!anchor.getClientRects().length) continue;
+      let row = anchor;
+      for (let ancestor = anchor.parentElement; ancestor && ancestor !== document.body; ancestor = ancestor.parentElement) {
+        const ids = new Set([...ancestor.querySelectorAll("a[href]")].map(a => idFromHref(a.href)).filter(id => id !== null));
+        if (ids.size > 1) break;
+        row = ancestor;
+        if (ancestor.querySelector("h1, h2, h3, h4, h5, h6")) break;
+      }
       if (seenElements.has(row)) continue;
       seenElements.add(row);
       const text = row.innerText || anchor.innerText || "";
       if (!text) continue;
       if (kind === "evangelios") {
-        const reference = text.split(/\r?\n/).map(normalize).find((line) =>
-          /^(?:cita(?: b[ií]blica)?\s*:\s*)?(?:(?:San\s+)?(?:Mateo|Marcos|Lucas|Juan)|Mt|Mc|Lc|Jn)\s*\d+\s*[,.:]/i.test(line),
-        )?.replace(/^cita(?: b[ií]blica)?\s*:\s*/i, "") || "";
+        const lines = text.split(/\r?\n/).map(normalize);
+        const full = lines.map(line => line.replace(/^cita(?: b[ií]blica)?\s*:\s*/i, "")).find(line =>
+          /^(?:(?:San\s+)?(?:Mateo|Marcos|Lucas|Juan)|Mt|Mc|Lc|Jn)\s*\d+\s*[,.:]/i.test(line));
+        const bare = lines.map(line => line.replace(/^cita(?: b[ií]blica)?\s*:\s*/i, "")).find(line =>
+          /^\d+\s*,\s*\d+[a-z]?(?:\s*[-–.]\s*\d+[a-z]?)*$/i.test(line));
+        const book = lines.find(line => /^(?:evangelio\s+seg[uú]n\s*:?[ ]*)?(?:san\s+)?(?:Mateo|Marcos|Lucas|Juan)$/i.test(line));
+        const reference = full || (bare && book ? `${book.replace(/^evangelio\s+seg[uú]n\s*:?[ ]*/i, "")} ${bare}` : "");
         const heading = row.querySelector("h1, h2, h3, h4, h5, h6");
         rows.push({
           admin_id: adminId,

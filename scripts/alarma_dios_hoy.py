@@ -86,7 +86,7 @@ def gospel_reference(live, backup, cec_rows, cec_source, as_of):
     return citation, "cec_corroborada", None, {**evidence, "cec_article": article}
 
 
-def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=None, cec=None):
+def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=None, cec=None, targeted=None):
     date = parse_iso_date(as_of)
     ordo_by_date = readings_by_date(ordo)
     snapshot = ordo_snapshot or {}
@@ -102,11 +102,27 @@ def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=Non
         for kind, index in (("evangelios", evangelios), ("santos", santoral))
     }
     coverage = {kind: reason == "cobertura_verificada" for kind, reason in reasons.items()}
+    targeted = targeted or {}
+    search_indexes = {
+        "evangelios": indexed(targeted.get("evangelios", []), "reference", reference_key),
+        "santos": indexed(targeted.get("santos", []), "name", saint_key),
+    }
     rows = []
 
     def add(target, days, kind, identity, key, index, source, optional_missing=False,
             source_reason=None, evidence=None):
         status, reason, ids = classify(index, key, coverage[kind])
+        if key and not coverage[kind]:
+            search_key = key
+            matches = search_indexes[kind].get(search_key, {})
+            if kind == "santos":
+                alias = re.sub(r"^fiesta de (?:la )?", "", key)
+                matches = {**matches, **search_indexes[kind].get(alias, {})}
+            ids = sorted(set(ids) | set(matches))
+            if len(ids) > 1:
+                status, reason = "ambiguo", "varias_coincidencias"
+            elif matches:
+                status, reason = "presente_sin_unicidad", "coincidencia_por_busqueda"
         if optional_missing:
             status, reason = "sin_santo_en_aci", "sin_candidato_en_aci"
         rows.append(dict(date=target, days_before=days, kind=kind, identity=identity,
@@ -228,6 +244,7 @@ def main():
     parser.add_argument("--days", type=int, choices=range(1, 8), default=3, help="Number of days after today to check.")
     parser.add_argument("--ordo-snapshot", type=Path, help="Official Ordo citations verified on --as-of.")
     parser.add_argument("--cec", type=Path, help="Optional CEC JSON; exact citations require the dated Ordo snapshot.")
+    parser.add_argument("--panel-busqueda", type=Path, help="Private catalogue rows observed via targeted UI searches.")
     for name in ("ordo", "santos", "panel"):
         parser.add_argument(f"--{name}")
     parser.add_argument("--out", type=Path)
@@ -254,7 +271,8 @@ def main():
         inputs = [load_json(path) if path.is_file() else {} for path in map(Path, (args.ordo, args.santos, args.panel))]
         snapshot = load_json(args.ordo_snapshot) if args.ordo_snapshot else None
         cec = load_json(args.cec) if args.cec and args.cec.is_file() else None
-        report = build_report(args.as_of, *inputs, window=range(1, args.days + 1), ordo_snapshot=snapshot, cec=cec)
+        targeted = load_json(args.panel_busqueda) if args.panel_busqueda and args.panel_busqueda.is_file() else None
+        report = build_report(args.as_of, *inputs, window=range(1, args.days + 1), ordo_snapshot=snapshot, cec=cec, targeted=targeted)
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     delivery = "solo_resumen"

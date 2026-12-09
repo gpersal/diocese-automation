@@ -70,6 +70,19 @@ class EditorialAlarmTest(unittest.TestCase):
         self.assertEqual(report["summary"], {"verification_status": "incomplete",
                                               "editorial_status": "no_confirmed_issues"})
 
+    def test_targeted_search_exact_match_confirms_presence_not_uniqueness(self):
+        partial = panel(complete=False)
+        results = {"evangelios": [
+            {"reference": "San Mateo 21, 23-27", "admin_id": 101},
+            {"reference": "Mt 21, 23-27.29", "admin_id": 103},
+        ], "santos": [{"name": "San Juan de la Cruz", "admin_id": 102}]}
+        report = build_report(AS_OF, ORDO, ACI, partial, targeted=results)
+        self.assertEqual([row["status"] for row in report["items"][:3]],
+                         ["presente_sin_unicidad", "presente_sin_unicidad", "sin_verificar"])
+        self.assertEqual(report["items"][0]["admin_ids"], ["101"])
+        self.assertEqual(report["summary"]["verification_status"], "incomplete")
+        self.assertEqual(report["summary"]["editorial_status"], "no_confirmed_issues")
+
     def test_duplicates_and_nonmatching_titles(self):
         report = build_report(AS_OF, ORDO, ACI, panel(
             [{"reference": "Mt 21, 23-27.29", "admin_id": 1}, {"reference": "Mt 21, 23-28", "admin_id": 2}],
