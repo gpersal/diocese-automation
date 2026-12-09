@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { chromium } from "playwright";
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { appendFile, readFile, rename, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { installReadonlyGuard, loginPanelReadonly } from "./panel_manifest_probe.mjs";
 import { readListPage } from "./panel_index_playwright.mjs";
@@ -22,6 +22,12 @@ export function searchTerms(kind, value) {
   return [...new Set(words.flatMap(word => [word, word.normalize("NFD").replace(/\p{Diacritic}/gu, "")]))];
 }
 
+export function orderedQueries(kind, items) {
+  const variants = items.map(item => searchTerms(kind, item.identity));
+  return [...new Set(Array.from({ length: Math.max(0, ...variants.map(terms => terms.length)) },
+    (_, index) => variants.map(terms => terms[index]).filter(Boolean)).flat())];
+}
+
 async function search(page, kind, input, button, query) {
   const before = page.url();
   const initial = JSON.stringify((await readListPage(page, kind)).rows);
@@ -34,19 +40,22 @@ async function search(page, kind, input, button, query) {
   while (Date.now() < deadline) {
     const view = await readListPage(page, kind).catch(() => null);
     if (view) {
+      const busy = await page.locator('main [aria-busy="true"],main [role="progressbar"]').filter({ visible: true }).count();
       const signature = JSON.stringify(view.rows);
-      if (last !== signature) {
+      const state = JSON.stringify([signature, busy]);
+      if (last !== state) {
         lastChange = Date.now();
-        last = signature;
+        last = state;
       }
       const url = new URL(page.url());
       if (url.origin !== origin || url.pathname !== "/espiritualidad/" + kind) return [];
-      if ((page.url() !== before || signature !== initial || Date.now() - started >= 3000)
-        && Date.now() - lastChange >= 500) return view.rows;
+      const elapsed = Date.now() - started;
+      if (!busy && (page.url() !== before || signature !== initial || elapsed >= 3000)
+        && elapsed >= (view.rows.length ? 1000 : 3000) && Date.now() - lastChange >= 500) return view.rows;
     }
     await sleep(150);
   }
-  return [];
+  return null;
 }
 
 async function collect(page, kind, items, onProgress, diagnostic) {
@@ -65,10 +74,13 @@ async function collect(page, kind, items, onProgress, diagnostic) {
     return [];
   }
   const identity = kind === "evangelios" ? "reference" : "name";
-  const queries = new Set(items.flatMap(item => searchTerms(kind, item.identity)));
-  for (const query of queries) {
+  for (const query of orderedQueries(kind, items)) {
     try {
       const rows = await search(page, kind, input, button, query);
+      if (!rows) {
+        diagnostic.queries_failed++;
+        continue;
+      }
       diagnostic.queries_completed++;
       if (rows.length) diagnostic.queries_with_cards++;
       for (const row of rows) {
@@ -123,11 +135,12 @@ async function main() {
       }
       await save();
     }
-    if (process.env.GITHUB_STEP_SUMMARY) {
-      const { appendFile } = await import("node:fs/promises");
+    if (process.env.GITHUB_STEP_SUMMARY || process.env.ALARMA_SEARCH_DIAGNOSTICS) {
       const lines = Object.entries(diagnostics).map(([kind, d]) =>
         `- ${kind}: ${d.outcome}; consultas terminadas ${d.queries_completed}, con fichas ${d.queries_with_cards}, con error ${d.queries_failed}.`);
-      await appendFile(process.env.GITHUB_STEP_SUMMARY, "\n### Consultas al catálogo\n\n" + lines.join("\n") + "\n");
+      const summary = "\n### Consultas al catálogo\n\n" + lines.join("\n") + "\n";
+      if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
+      if (process.env.ALARMA_SEARCH_DIAGNOSTICS) await writeFile(process.env.ALARMA_SEARCH_DIAGNOSTICS, summary, { mode: 0o600 });
     }
   } catch (error) {
     throw new Error(`Panel: ${stage} (${error?.name === "TimeoutError" ? "tiempo_agotado" : "error_de_lectura"}).`);
