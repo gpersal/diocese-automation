@@ -352,6 +352,33 @@ async function readListPage(page, kind) {
         });
       }
     }
+
+    if (kind === "santos" || kind === "evangelios") {
+      const main = document.querySelector("main") || document.body;
+      const visible = (el) => el.getClientRects().length > 0;
+      const text = normalize(main.innerText);
+      const controls = [...main.querySelectorAll("button,a,[role=button]")].filter(visible);
+      const names = controls.map(el => normalize(el.getAttribute("aria-label") || el.title || el.textContent));
+      const hints = {
+        links_with_id: new Set(anchors.map(a => idFromHref(a.href)).filter(id => id !== null)).size,
+        extracted: rows.length,
+        tables: main.querySelectorAll("table").length,
+        search: [...main.querySelectorAll("input")].filter(visible).map(el => ({
+          search_type: el.type === "search",
+          search_label: /buscar|b[uú]squeda|search/i.test([el.placeholder, el.name, el.getAttribute("aria-label")].join(" ")),
+          in_form: Boolean(el.form),
+        })),
+        numbered_controls: names.filter(name => /^\d+$/.test(name)).length,
+        next: names.filter(name => /siguiente|next|^>$|^›$|^»$/i.test(name)).length,
+        more: names.filter(name => /cargar m[aá]s|ver m[aá]s|mostrar m[aá]s/i.test(name)).length,
+        unnamed_controls: names.filter(name => !name).length,
+        near_start: /mostrando|resultados|p[aá]gina \d/i.test(text),
+        scrolling_regions: [...main.querySelectorAll("div,section")].filter(el => visible(el) &&
+          el.scrollHeight > el.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(el).overflowY)).length,
+        page_scroll: document.scrollingElement.scrollHeight > innerHeight + 20,
+      };
+      console.info("CATALOGUE_SHAPE " + kind + " " + JSON.stringify(hints));
+    }
     const ranges = [...(document.querySelector("main") || document.body).innerText.matchAll(
       /\b(?:mostrando\s+)?\d+\s*(?:a|[-–])\s*\d+\s+de\s+(\d+)(?=\s|$)|\btotal\s*(?:de\s+(?:registros|resultados|santos|evangelios))?\s*:\s*(\d+)(?=\s|$)|\b(\d+)\s+resultados?\s+en\s+total\b/gi,
     )];
@@ -442,6 +469,10 @@ async function fromPanel(args) {
   await installReadonlyGuard(context, () => stage === "login" ? "login" : "read",
     (event) => loginEvents.add(event));
   const page = await context.newPage();
+  page.on("console", (event) => {
+    const line = event.text();
+    if (/^CATALOGUE_SHAPE (santos|evangelios) [{]/.test(line)) console.log(line);
+  });
   try {
     if (args.manualLogin) {
       const { waitForManualLogin } = await import("./panel_manifest_probe.mjs");
