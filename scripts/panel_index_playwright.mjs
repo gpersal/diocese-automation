@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { chromium } from "playwright";
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { appendFile, readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { installReadonlyGuard, loginPanelReadonly } from "./panel_manifest_probe.mjs";
@@ -290,7 +290,7 @@ export async function extractListFromPage(page, url, kind, maxItems) {
 }
 
 async function readListPage(page, kind) {
-  return page.evaluate(({ kind }) => {
+  const result = await page.evaluate(({ kind }) => {
     const normalize = (value) => String(value || "").replace(/\s+/g, " ").trim();
     const idFromHref = (href) => {
       const match = String(href || "").match(new RegExp(`/espiritualidad/${kind}/(\\d+)`));
@@ -353,13 +353,14 @@ async function readListPage(page, kind) {
       }
     }
 
+    let hints;
     if (kind === "santos" || kind === "evangelios") {
       const main = document.querySelector("main") || document.body;
       const visible = (el) => el.getClientRects().length > 0;
       const text = normalize(main.innerText);
       const controls = [...main.querySelectorAll("button,a,[role=button]")].filter(visible);
       const names = controls.map(el => normalize(el.getAttribute("aria-label") || el.title || el.textContent));
-      const hints = {
+      hints = {
         links_with_id: new Set(anchors.map(a => idFromHref(a.href)).filter(id => id !== null)).size,
         extracted: rows.length,
         tables: main.querySelectorAll("table").length,
@@ -377,14 +378,17 @@ async function readListPage(page, kind) {
           el.scrollHeight > el.clientHeight + 20 && /auto|scroll/.test(getComputedStyle(el).overflowY)).length,
         page_scroll: document.scrollingElement.scrollHeight > innerHeight + 20,
       };
-      console.info("CATALOGUE_SHAPE " + kind + " " + JSON.stringify(hints));
     }
     const ranges = [...(document.querySelector("main") || document.body).innerText.matchAll(
       /\b(?:mostrando\s+)?\d+\s*(?:a|[-–])\s*\d+\s+de\s+(\d+)(?=\s|$)|\btotal\s*(?:de\s+(?:registros|resultados|santos|evangelios))?\s*:\s*(\d+)(?=\s|$)|\b(\d+)\s+resultados?\s+en\s+total\b/gi,
     )];
     const totals = [...new Set(ranges.map((match) => Number(match[1] || match[2] || match[3])))];
-    return { rows, total: totals.length === 1 ? totals[0] : null };
+    return { rows, total: totals.length === 1 ? totals[0] : null, hints };
   }, { kind });
+  if (process.env.CATALOGUE_DIAGNOSTIC_PATH) {
+    await appendFile(process.env.CATALOGUE_DIAGNOSTIC_PATH, "CATALOGUE_SHAPE " + kind + " " + JSON.stringify(result.hints) + "\n");
+  }
+  return result;
 }
 
 async function dumpDebug(page, debugDir, label) {
@@ -469,10 +473,6 @@ async function fromPanel(args) {
   await installReadonlyGuard(context, () => stage === "login" ? "login" : "read",
     (event) => loginEvents.add(event));
   const page = await context.newPage();
-  page.on("console", (event) => {
-    const line = event.text();
-    if (/^CATALOGUE_SHAPE (santos|evangelios) [{]/.test(line)) console.log(line);
-  });
   try {
     if (args.manualLogin) {
       const { waitForManualLogin } = await import("./panel_manifest_probe.mjs");
