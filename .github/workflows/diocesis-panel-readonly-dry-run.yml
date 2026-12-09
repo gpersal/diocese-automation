@@ -36,11 +36,14 @@ jobs:
         run: |
           umask 077
           mkdir -p output/alarma
-          bash scripts/alarma_retry.sh Panel 260s node scripts/panel_index_playwright.mjs --no-debug --max-items 10000 --out output/alarma/panel.json
+          bash scripts/alarma_retry.sh Panel 200s node scripts/panel_search_pilot.mjs output/alarma/search-diagnostic.json
       - name: Resumir el cruce con la evidencia de hoy
         if: ${{ !cancelled() }}
         run: |
           umask 077
           mkdir -p output/alarma
-          python3 scripts/alarma_dios_hoy.py --as-of 2026-12-09 --days 3             --ordo output/alarma/ordo.json --ordo-snapshot docs/examples/ordo_alarma_2026-12-10_a_12.json             --santos docs/examples/santos_alarma_2026-12-10_a_12.json --panel output/alarma/panel.json             --out output/alarma/reporte.json
-          python3 scripts/alarma_dios_hoy.py --github-summary output/alarma/reporte.json
+          if [[ ! -s output/alarma/search-diagnostic.json ]]; then
+            echo 'La búsqueda no produjo evidencia.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          tee -a "$GITHUB_STEP_SUMMARY" < output/alarma/search-diagnostic.json

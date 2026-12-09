@@ -326,7 +326,7 @@ export async function extractListFromPage(page, url, kind, maxItems) {
 
 }
 
-async function readListPage(page, kind) {
+export async function readListPage(page, kind) {
   return page.evaluate(({ kind }) => {
     const normalize = (value) => String(value || "").replace(/\s+/g, " ").trim();
     const idFromHref = (href) => {
