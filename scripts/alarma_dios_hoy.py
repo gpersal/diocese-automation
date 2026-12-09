@@ -15,7 +15,10 @@ from cec_evangelio_scraper import article_url as cec_article_url
 
 from fase1_santos import parse_iso_date, today_iso
 from gmail_alarma import GmailError, gmail_settings, send_email, send_test
-from panel_catalog_match import classify, coverage_reason, indexed, panel_reference_key, reference_key, related_saint_keys, saint_key
+from panel_catalog_match import (
+    attested_gospel_books, classify, coverage_reason, indexed, panel_reference_key,
+    reference_key, related_saint_keys, saint_key,
+)
 from validate_artifacts import load_json, validate_value
 
 
@@ -123,6 +126,7 @@ def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=Non
         for kind, index in (("evangelios", evangelios), ("santos", santoral))
     }
     coverage = {kind: reason == "cobertura_verificada" for kind, reason in reasons.items()}
+    attested_books = attested_gospel_books(panel, reasons["evangelios"])
     targeted = targeted or {}
     search_indexes = {
         "evangelios": indexed(targeted.get("evangelios", []), "reference", panel_reference_key),
@@ -132,8 +136,9 @@ def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=Non
 
     def add(target, days, kind, identity, key, index, source, optional_missing=False,
             source_reason=None, evidence=None):
-        status, reason, ids = classify(index, key, coverage[kind])
-        if key and (not coverage[kind] or kind == "santos"):
+        complete = coverage[kind] or (kind == "evangelios" and key[:2] in attested_books)
+        status, reason, ids = classify(index, key, complete)
+        if key:
             search_key = key
             matches = search_indexes[kind].get(search_key, {})
             if kind == "santos":
@@ -144,9 +149,9 @@ def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=Non
             ids = sorted(set(ids) | set(matches))
             if len(ids) > 1:
                 status, reason = "ambiguo", "varias_coincidencias"
-            elif matches and coverage[kind] and status == "faltante":
+            elif matches and complete and status == "faltante":
                 status, reason = "sin_verificar", "inventario_discrepante"
-            elif matches and not coverage[kind]:
+            elif matches and not complete:
                 status, reason = "presente_sin_unicidad", "coincidencia_por_busqueda"
             elif kind == "santos" and status in {"faltante", "sin_verificar"} and not ids:
                 if related_saint_keys(key, index.keys() | search_indexes[kind].keys()):
@@ -183,6 +188,8 @@ def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=Non
             "possible_duplicates": [{"key": key, "admin_ids": sorted(ids)}
                                     for key, ids in sorted(index.items()) if len(ids) > 1],
         }
+        if kind == "evangelios" and attested_books:
+            inventory[kind]["verified_books"] = sorted(attested_books)
         if not coverage[kind] and isinstance(diagnostic, str) and PUBLIC_PANEL_DIAGNOSTIC.fullmatch(diagnostic):
             inventory[kind]["diagnostic"] = diagnostic
     verified = all(coverage.values()) and all(row["status"] != "sin_verificar" for row in rows)
@@ -207,6 +214,8 @@ def print_github_summary(report):
         detail = f" (`{diagnostic}`)" if isinstance(diagnostic, str) and PUBLIC_PANEL_DIAGNOSTIC.fullmatch(diagnostic) else ""
         lines.append(f"- {kind}: {inventory['observed']} observados, `{inventory['reason']}`, "
                      f"{len(inventory['possible_duplicates'])} posibles grupos repetidos{detail}")
+        if books := inventory.get("verified_books"):
+            lines.append(f"  - Libros verificados para el cotejo: {', '.join(books)}.")
     by_date = defaultdict(list)
     for row in report["items"]:
         by_date[row["date"]].append(row)

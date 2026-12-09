@@ -423,11 +423,16 @@ export async function readListPage(page, kind) {
         const book = lines.find(line => /^(?:evangelio\s+seg[uú]n\s*:?[ ]*)?(?:san\s+)?(?:Mateo|Marcos|Lucas|Juan)$/i.test(line));
         const reference = full || (bare && book ? `${book.replace(/^evangelio\s+seg[uú]n\s*:?[ ]*/i, "")} ${bare}` : "");
         const heading = row.querySelector("h1, h2, h3, h4, h5, h6");
+        const detailPath = `/espiritualidad/evangelios/${adminId}`;
+        const hasDetail = [...row.querySelectorAll("a[href]")].some(link =>
+          link.origin === location.origin && link.pathname === detailPath && !link.search
+          && !link.hash && !link.username && !link.password && normalize(link.innerText) === "Ver");
         rows.push({
           admin_id: adminId,
           title: normalize(heading?.innerText || "") || firstLine(text, reference),
           reference,
           according_to: accordingTo(text),
+          ...(hasDetail ? { detail_path: detailPath } : {}),
         });
       } else {
         const heading = row.querySelector("h1, h2, h3, h4, h5, h6");
@@ -502,6 +507,29 @@ export async function readCatalogues(page, urls, maxItems, onError = () => {}, a
   return buildPayload({ ...records, source: "panel-readonly-playwright", coverage, errors });
 }
 
+export async function readDeclaredBooks(page, payload, origin = ADMIN_ORIGIN) {
+  const books = "Mateo|Marcos|Lucas|Juan";
+  const declaration = new RegExp(`^Del santo Evangelio según\\s+San (${books})$`, "i");
+  const candidates = payload.evangelios.filter(row => !row.reference && row.detail_path);
+  if (candidates.length > 8) return;
+  for (const row of candidates) {
+    const url = origin + row.detail_path;
+    if (!new RegExp(recordPath("evangelios"), "i").test(row.detail_path)
+      || row.detail_path !== `/espiritualidad/evangelios/${row.admin_id}`) continue;
+    try {
+      const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 7000 });
+      if (!response?.ok() || page.url() !== url) continue;
+      const view = page.getByRole("heading", { name: "EVANGELIO", exact: true });
+      const labels = page.getByText(declaration).filter({ visible: true });
+      if (await view.count() !== 1 || await labels.count() !== 1) continue;
+      const match = (await labels.innerText()).trim().match(declaration);
+      if (match) row.declared_book = match[1].toLowerCase();
+    } catch {
+      // A failed detail read leaves the identity unknown, not absent.
+    }
+  }
+}
+
 async function fromFixtures(args) {
   const evangeliosHtml = args.fixtureEvangeliosHtml
     ? await readFile(args.fixtureEvangeliosHtml, "utf8")
@@ -541,9 +569,11 @@ async function fromPanel(args) {
       await loginPanelReadonly(page, (event) => loginEvents.add(event));
     }
     stage = "read";
-    return await readCatalogues(page, { evangelios: EVANGELIOS_URL, santos: SANTOS_URL }, args.maxItems,
+    const payload = await readCatalogues(page, { evangelios: EVANGELIOS_URL, santos: SANTOS_URL }, args.maxItems,
       (kind) => args.debug ? dumpDebug(page, args.debugDir, kind).catch(() => {}) : undefined,
       args.readAttempts);
+    if (payload.coverage.evangelios.complete) await readDeclaredBooks(page, payload);
+    return payload;
   } catch (error) {
     if (args.debug) {
       await dumpDebug(page, args.debugDir, "error");
