@@ -28,6 +28,12 @@ export function orderedQueries(kind, items) {
     (_, index) => variants.map(terms => terms[index]).filter(Boolean)).flat())];
 }
 
+export function retainObservations(results, rows, identity) {
+  for (const row of rows) {
+    if (row[identity]) results.set(JSON.stringify([row.admin_id, row[identity]]), row);
+  }
+}
+
 async function search(page, kind, input, button, query) {
   const before = page.url();
   const initial = JSON.stringify((await readListPage(page, kind)).rows);
@@ -83,9 +89,7 @@ async function collect(page, kind, items, onProgress, diagnostic) {
       }
       diagnostic.queries_completed++;
       if (rows.length) diagnostic.queries_with_cards++;
-      for (const row of rows) {
-        if (row[identity]) results.set(row.admin_id, row);
-      }
+      retainObservations(results, rows, identity);
     } catch {
       diagnostic.queries_failed++;
       continue;
