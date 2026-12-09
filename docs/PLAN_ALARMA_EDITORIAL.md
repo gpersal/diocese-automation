@@ -38,6 +38,23 @@ Las pruebas posteriores confirmaron un paginador numerado y que la segunda pági
 
 El [piloto con Chrome preinstalado y paginación estable](https://github.com/gpersal/diocese-automation/actions/runs/48422552125) preparó el navegador en ocho segundos, aceptó las citas de respaldo y observó 166 evangelios y 33 santos. Evangelios mantuvo `repeated_catalogue_records` y Santos `no_new_records`. La espera no resuelve la falta de evidencia de cierre. Pedir a la administración del panel un total fiable de ambos módulos, una exportación autorizada de solo lectura o una especificación de lo que significa una búsqueda vacía, incluidas variantes de nombres y citas. El único caso de presencia exacta siguió siendo Mt 11, 16-19, sin certificar unicidad.
 
+### Validar una exportación autorizada del panel
+
+Solicitar dos CSV completos, sin filtros ni duplicación de páginas, producidos en la misma lectura, y los totales independientes de cada módulo. Pedir fecha y hora de extracción con zona horaria y confirmación del alcance editorial. Para Evangelios se necesitan `admin_id,title,reference,according_to`; para Santos, `admin_id,name`. No se requiere el texto completo de las fichas. Revisar variantes de nombres y citas con el responsable antes de usar el resultado para crear contenido.
+
+En el equipo autorizado o en un entorno privado, pasar los CSV y sus totales a `scripts/prepare_panel_export.py`:
+
+```bash
+umask 077
+# Totales ilustrativos. Sustituir por los declarados por la administración.
+python3 scripts/prepare_panel_export.py \
+  --evangelios /ruta/privada/evangelios.csv --total-evangelios 100 \
+  --santos /ruta/privada/santos.csv --total-santos 100 \
+  --exported-at "YYYY-MM-DDTHH:MM:SS-05:00" --out /ruta/privada/panel.json
+```
+
+La herramienta comprueba fecha, totales, IDs únicos e identidades, no la procedencia del archivo. Usar únicamente datos recibidos por un canal autorizado y no deducir el total contando el mismo CSV. El índice resultante se acepta como `--panel` en `scripts/alarma_dios_hoy.py` para la fecha base de la exportación; el informe descarta un índice de otro día. No adjuntar los CSV ni el índice como inputs, artifacts o logs del repositorio público. Este procedimiento valida el cruce en privado. La automatización diaria requiere un canal autorizado y verificable que entregue el catálogo actualizado al runner.
+
 La [prueba del buscador](https://github.com/gpersal/diocese-automation/actions/runs/48411535569) confirmó que se debe pulsar «Buscar» y recuperó una ficha conocida por módulo. Confirmó la cita exacta Mt 11, 16-19. Las consultas de Loreto y Guadalupe devolvieron una tarjeta cada una, pero ambas registraron cero coincidencias exactas. El filtro negativo devolvió cero tarjetas sin señal explícita de cero. La búsqueda dirigida del workflow aporta `presente_sin_unicidad` si puede cotejar una ficha; no convierte un filtro vacío en ausencia ni activa correo para esa coincidencia. Los IDs se conservan únicamente en el informe privado del job.
 
 La [corrida integrada sin respaldo fijo](https://github.com/gpersal/diocese-automation/actions/runs/48412390609) recibió HTTP 403 del Ordo. La CEC respondió pero no suministró citas para la ventana. ACI aportó el santoral y el panel respondió con cobertura parcial. Actions publicó un resumen incompleto y luego marcó el job como fallido. Esta corrida demuestra el manejo del fallo, no la disponibilidad diaria de las fuentes ni la validación integral de las búsquedas. Hace falta una vía de lectura del Ordo autorizada para el runner o un respaldo oficial con cobertura anticipada.

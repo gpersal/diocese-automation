@@ -3,13 +3,14 @@
 
 import argparse
 from collections import Counter, defaultdict
-from datetime import timedelta
+from datetime import datetime, timedelta
 import hashlib
 from html import escape
 import json
 import os
 from pathlib import Path
 import re
+from zoneinfo import ZoneInfo
 from cec_evangelio_scraper import article_url as cec_article_url
 
 from fase1_santos import parse_iso_date, today_iso
@@ -30,7 +31,8 @@ STAGE_OUTCOMES = {"success", "failure", "cancelled", "skipped", "unknown"}
 REPORT_SCHEMA = Path(__file__).resolve().parents[1] / "docs/specs/contratos/alarma_dios_hoy.schema.json"
 PUBLIC_PANEL_DIAGNOSTIC = re.compile(r"http_[45][0-9]{2}|request_timeout|unexpected_view|read_failed|"
                                     r"total_changed_during_read|no_new_records|pagination_did_not_advance|total_not_verified|"
-                                    r"numbered_page_bound_changed|numbered_page_missing|repeated_catalogue_records")
+                                    r"numbered_page_bound_changed|numbered_page_missing|repeated_catalogue_records|"
+                                    r"exportacion_desactualizada")
 
 
 def readings_by_date(payload):
@@ -77,6 +79,14 @@ def gospel_reference(live, backup, cec_rows, cec_source, as_of):
 
 def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=None, cec=None, targeted=None):
     date = parse_iso_date(as_of)
+    if panel.get("source") == "panel_export_authorized":
+        try:
+            captured = datetime.fromisoformat(panel["generated_at"])
+            current = captured.utcoffset() is not None and captured.astimezone(ZoneInfo("America/Bogota")).date() == date
+        except (KeyError, TypeError, ValueError):
+            current = False
+        if not current:
+            panel = {"coverage": {kind: {"reason": "exportacion_desactualizada"} for kind in MODULES}}
     ordo_by_date = readings_by_date(ordo)
     snapshot = ordo_snapshot or {}
     verified_backup = snapshot.get("source") == ORDO_OFFICIAL and snapshot.get("verified_on") == as_of
