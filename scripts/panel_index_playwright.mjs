@@ -417,7 +417,7 @@ export async function readListPage(page, kind) {
       if (kind === "evangelios") {
         const lines = text.split(/\r?\n/).map(normalize);
         const full = lines.map(line => line.replace(/^cita(?: b[ií]blica)?\s*:\s*/i, "")).find(line =>
-          /^(?:(?:San\s+)?(?:Mateo|Marcos|Lucas|Juan)|Mt|Mc|Lc|Jn)\s*\d+\s*[,.:]/i.test(line));
+          /^(?:(?:San\s+)?(?:Mateo|Marcos|Lucas|Juan)|Mt|Mc|Lc|Jn)\s*,?\s*\d+\s*[,.:]/i.test(line));
         const bare = lines.map(line => line.replace(/^cita(?: b[ií]blica)?\s*:\s*/i, "")).find(line =>
           /^\d+\s*,\s*\d+[a-z]?(?:\s*[-–.]\s*\d+[a-z]?)*$/i.test(line));
         const book = lines.find(line => /^(?:evangelio\s+seg[uú]n\s*:?[ ]*)?(?:san\s+)?(?:Mateo|Marcos|Lucas|Juan)$/i.test(line));

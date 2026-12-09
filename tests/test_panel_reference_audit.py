@@ -8,9 +8,29 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from panel_reference_audit import audit, citation_bucket, write_private_review
+from panel_catalog_match import panel_reference_key, reference_key
 
 
 class ReferenceAuditTest(unittest.TestCase):
+    def test_handles_observed_catalogue_notation_without_partial_matches(self):
+        expected = {
+            "Mateo 18, 21 - 19, 1": "mt18,21-19,1",
+            "Juan 18, 1-19, 42": "jn18,1-19,42",
+            "Marcos 14,1-15,47": "mc14,1-15,47",
+            "Mateo 9, 35 - 10, 1.6-8": "mt9,35-10,1.6-8",
+            "Mateo 18, 1-5, 10, 12-14": "mt18,1-5.10.12-14",
+            "Mateo, 28, 16-20": "mt28,16-20",
+            "Mt 23, 1-12 - Cuaresma": "mt23,1-12",
+            "Mt 23, 1-12 - Tiempo Ordinario": "mt23,1-12",
+        }
+        for citation, key in expected.items():
+            with self.subTest(citation=citation):
+                self.assertEqual(panel_reference_key(citation), key)
+        self.assertEqual(reference_key("Jn 18, 1 – 19, 42"), "jn18,1-19,42")
+        for citation in ("...", "Mt 23, 1-12 o 14", "Mt 23, 1-12 - Alternativa", "Mt 4,1-5,6"):
+            self.assertEqual(panel_reference_key(citation), "")
+        self.assertEqual(reference_key("Mt 23, 1-12 - Cuaresma"), "")
+
     def test_private_packet_is_minimized_and_never_overwrites(self):
         panel = {"source": "fixtures", "evangelios": [
             {"admin_id": "a", "reference": "Mt 11, 11-15"},
