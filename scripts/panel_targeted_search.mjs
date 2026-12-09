@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { chromium } from "playwright";
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { appendFile, readFile, rename, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { installReadonlyGuard, loginPanelReadonly } from "./panel_manifest_probe.mjs";
 import { readListPage } from "./panel_index_playwright.mjs";
@@ -20,6 +20,18 @@ export function searchTerms(kind, value) {
     word.length > 4 && !/^(santa|santo|beato|beata|fiesta|señora|virgen)$/i.test(word),
   ).slice(-2).reverse() || [];
   return [...new Set(words.flatMap(word => [word, word.normalize("NFD").replace(/\p{Diacritic}/gu, "")]))];
+}
+
+export function orderedQueries(kind, items) {
+  const variants = items.map(item => searchTerms(kind, item.identity));
+  return [...new Set(Array.from({ length: Math.max(0, ...variants.map(terms => terms.length)) },
+    (_, index) => variants.map(terms => terms[index]).filter(Boolean)).flat())];
+}
+
+export function retainObservations(results, rows, identity) {
+  for (const row of rows) {
+    if (row[identity]) results.set(JSON.stringify([row.admin_id, row[identity]]), row);
+  }
 }
 
 async function search(page, kind, input, button, query) {
@@ -68,10 +80,7 @@ async function collect(page, kind, items, onProgress, diagnostic) {
     return [];
   }
   const identity = kind === "evangelios" ? "reference" : "name";
-  const variants = items.map(item => searchTerms(kind, item.identity));
-  const queries = new Set(Array.from({ length: Math.max(0, ...variants.map(terms => terms.length)) },
-    (_, index) => variants.map(terms => terms[index]).filter(Boolean)).flat());
-  for (const query of queries) {
+  for (const query of orderedQueries(kind, items)) {
     try {
       const rows = await search(page, kind, input, button, query);
       if (!rows) {
@@ -80,9 +89,7 @@ async function collect(page, kind, items, onProgress, diagnostic) {
       }
       diagnostic.queries_completed++;
       if (rows.length) diagnostic.queries_with_cards++;
-      for (const row of rows) {
-        if (row[identity]) results.set(row.admin_id, row);
-      }
+      retainObservations(results, rows, identity);
     } catch {
       diagnostic.queries_failed++;
       continue;
@@ -133,7 +140,6 @@ async function main() {
       await save();
     }
     if (process.env.GITHUB_STEP_SUMMARY || process.env.ALARMA_SEARCH_DIAGNOSTICS) {
-      const { appendFile } = await import("node:fs/promises");
       const lines = Object.entries(diagnostics).map(([kind, d]) =>
         `- ${kind}: ${d.outcome}; consultas terminadas ${d.queries_completed}, con fichas ${d.queries_with_cards}, con error ${d.queries_failed}.`);
       const summary = "\n### Consultas al catálogo\n\n" + lines.join("\n") + "\n";
