@@ -29,8 +29,11 @@ concurrency:
 
 jobs:
   alarma:
+    if: ${{ inputs.correo != 'prueba' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    outputs:
+      avisos: ${{ steps.summary.outputs.avisos }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -93,31 +96,11 @@ jobs:
             exit 1
           fi
 
-      - name: Restore delivery receipts
-        if: ${{ github.event_name == 'schedule' || inputs.correo == 'avisos' }}
-        uses: actions/cache/restore@v4
-        with:
-          path: output/alarma/enviados.json
-          key: alarma-envios-v1-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: alarma-envios-v1-
-
-      - name: Build report and send notices
+      - name: Build report
         id: report
         continue-on-error: true
-        env:
-          ALARMA_SMTP_HOST: ${{ github.event_name != 'push' && secrets.ALARMA_SMTP_HOST || '' }}
-          ALARMA_SMTP_PORT: ${{ vars.ALARMA_SMTP_PORT }}
-          ALARMA_SMTP_USER: ${{ github.event_name != 'push' && secrets.ALARMA_SMTP_USER || '' }}
-          ALARMA_SMTP_PASSWORD: ${{ github.event_name != 'push' && secrets.ALARMA_SMTP_PASSWORD || '' }}
-          ALARMA_EMAIL_FROM: ${{ github.event_name != 'push' && secrets.ALARMA_EMAIL_FROM || '' }}
-          ALARMA_EMAIL_TO: ${{ github.event_name != 'push' && secrets.ALARMA_EMAIL_TO || '' }}
-          CORREO: ${{ github.event_name == 'schedule' && 'avisos' || inputs.correo }}
         run: |
           flags=()
-          case "$CORREO" in
-            avisos) flags+=(--mail-state output/alarma/enviados.json) ;;
-            prueba) flags+=(--test-mail) ;;
-          esac
           if [[ "$ALARMA_DATE" == '2026-12-09' ]]; then
             flags+=(--ordo-snapshot docs/examples/ordo_alarma_2026-12-10_a_12.json)
           fi
@@ -127,18 +110,11 @@ jobs:
             --panel output/alarma/panel.json --out output/alarma/reporte.json \
             "${flags[@]}"
 
-      - name: Save delivery receipts
-        if: ${{ hashFiles('output/alarma/enviados.json') != '' }}
-        uses: actions/cache/save@v4
-        with:
-          path: output/alarma/enviados.json
-          key: alarma-envios-v1-${{ github.run_id }}-${{ github.run_attempt }}
-
       - name: Summarize editorial check
+        id: summary
         if: ${{ !cancelled() }}
         env:
           REPORT_OUTCOME: ${{ steps.report.outcome }}
-          MAIL_STATE: ${{ steps.report.outputs.estado_correo }}
           ORDO_OUTCOME: ${{ steps.ordo.outcome }}
           ACI_OUTCOME: ${{ steps.aci.outcome }}
           PANEL_OUTCOME: ${{ steps.panel.outcome }}
@@ -153,7 +129,7 @@ jobs:
           from pathlib import Path
 
           report = json.loads(Path('output/alarma/reporte.json').read_text(encoding='utf-8'))
-          lines = ['# Alarma editorial', '', f"- Correo · {os.environ['MAIL_STATE'] or 'sin resultado'}"]
+          lines = ['# Alarma editorial', '']
           for label, name in (('Ordo', 'ORDO_OUTCOME'), ('ACI Prensa', 'ACI_OUTCOME'), ('Panel', 'PANEL_OUTCOME')):
               lines.append(f"- {label} · {os.environ[name]}")
           for kind, inventory in report['inventory'].items():
@@ -172,7 +148,61 @@ jobs:
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as output:
               print(summary, file=output)
           problems = {'faltante', 'ambiguo', 'sin_verificar'}
+          public_fields = ('date', 'days_before', 'kind', 'identity', 'key', 'status', 'module_url', 'deadline')
+          notices = [{key: row[key] for key in public_fields} for row in report['items'] if row['status'] in problems]
+          if notices:
+              with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+                  print('avisos=' + json.dumps({'as_of': report['as_of'], 'items': notices}), file=output)
           if os.environ['REPORT_OUTCOME'] != 'success' or any(row['status'] in problems for row in report['items']):
               print('::error::Hay pendientes editoriales, datos sin verificar o un fallo de entrega. Revisa el resumen.')
               raise SystemExit(1)
           PY
+
+  correo:
+    needs: alarma
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (inputs.correo == 'prueba' || ((github.event_name == 'schedule' || inputs.correo == 'avisos') && needs.alarma.outputs.avisos != '')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: alarma-correo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Restore delivery receipts
+        if: ${{ inputs.correo != 'prueba' }}
+        uses: actions/cache/restore@v4
+        with:
+          path: output/alarma/enviados.json
+          key: alarma-envios-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: alarma-envios-v1-
+
+      - name: Send via Gmail
+        env:
+          ALARMA_GMAIL_CLIENT_ID: ${{ vars.ALARMA_GMAIL_CLIENT_ID }}
+          ALARMA_GMAIL_CLIENT_SECRET: ${{ secrets.ALARMA_GMAIL_CLIENT_SECRET }}
+          ALARMA_GMAIL_REFRESH_TOKEN: ${{ secrets.ALARMA_GMAIL_REFRESH_TOKEN }}
+          ALARMA_EMAIL_FROM: ${{ vars.ALARMA_EMAIL_FROM }}
+          ALARMA_EMAIL_TO: ${{ secrets.ALARMA_EMAIL_TO }}
+          CORREO: ${{ inputs.correo }}
+          AVISOS: ${{ needs.alarma.outputs.avisos }}
+        run: |
+          if [[ "$CORREO" == 'prueba' ]]; then
+            python3 scripts/gmail_alarma.py prueba
+          else
+            mkdir -p output/alarma
+            printf '%s\n' "$AVISOS" > output/alarma/avisos.json
+            python3 scripts/alarma_dios_hoy.py --report-input output/alarma/avisos.json \
+              --mail-state output/alarma/enviados.json
+          fi
+
+      - name: Save delivery receipts
+        if: ${{ inputs.correo != 'prueba' && hashFiles('output/alarma/enviados.json') != '' }}
+        uses: actions/cache/save@v4
+        with:
+          path: output/alarma/enviados.json
+          key: alarma-envios-v1-${{ github.run_id }}-${{ github.run_attempt }}

@@ -7,6 +7,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from alarma_dios_hoy import build_report, email_pending, email_test, reference_key
+from gmail_alarma import GmailError, SCOPE
 
 
 AS_OF = "2026-12-09"
@@ -64,29 +65,48 @@ class EditorialAlarmTest(unittest.TestCase):
         self.assertEqual(reference_key("Jn 1, 1-5a"), "jn1,1-5a")
         self.assertEqual(reference_key("Jn 1, 1-5 o 1-9"), "")
 
-    @patch.dict("os.environ", {"ALARMA_SMTP_HOST": "smtp.example.org", "ALARMA_SMTP_USER": "alarma",
-                              "ALARMA_SMTP_PASSWORD": "test", "ALARMA_EMAIL_FROM": "from@example.org",
-                              "ALARMA_EMAIL_TO": "to@example.org", "ALARMA_SMTP_PORT": ""})
-    @patch("alarma_dios_hoy.smtplib.SMTP_SSL")
-    def test_successful_delivery_is_recorded_for_rerun(self, smtp):
+    @patch.dict("os.environ", {"ALARMA_GMAIL_CLIENT_ID": "client", "ALARMA_GMAIL_CLIENT_SECRET": "test",
+                              "ALARMA_GMAIL_REFRESH_TOKEN": "refresh", "ALARMA_EMAIL_FROM": "from@example.org",
+                              "ALARMA_EMAIL_TO": "to@example.org"})
+    @patch("alarma_dios_hoy.send_email")
+    def test_successful_delivery_is_recorded_for_rerun(self, send):
         report = build_report(AS_OF, ORDO, ACI, panel())
         with tempfile.TemporaryDirectory() as tmp:
             state = Path(tmp) / "sent.json"
             self.assertEqual(email_pending(report, state), "enviado")
             self.assertEqual(email_pending(report, state), "sin_avisos_nuevos")
-            smtp.return_value.__enter__.return_value.send_message.assert_called_once()
+            send.assert_called_once()
 
-    @patch("alarma_dios_hoy.smtp_settings", return_value=("host", "recipient", "sender", "user", "password"))
-    @patch("alarma_dios_hoy.send_email")
+    @patch("alarma_dios_hoy.gmail_settings", return_value=("client", "secret", "refresh", "sender", "recipient"))
+    @patch("gmail_alarma.send_email")
     def test_explicit_delivery_test_uses_generic_body(self, send, settings):
         self.assertEqual(email_test(), "prueba_enviada")
         send.assert_called_once()
         self.assertIn("Prueba de correo", send.call_args.args[1])
 
-    @patch("alarma_dios_hoy.smtp_settings", return_value=None)
+    @patch("alarma_dios_hoy.gmail_settings", return_value=None)
     def test_explicit_delivery_test_requires_configuration(self, settings):
-        with self.assertRaisesRegex(ValueError, "Falta configurar SMTP"):
+        with self.assertRaisesRegex(GmailError, "Falta configurar Gmail OAuth"):
             email_test()
+
+    @patch("gmail_alarma.post_json", side_effect=[{"access_token": "short_lived", "scope": SCOPE}, {"id": "message"}])
+    def test_gmail_requests_send_only_scope_and_only_calls_send(self, post):
+        from gmail_alarma import send_email, SEND_URL, TOKEN_URL
+
+        send_email(("id", "secret", "refresh", "from@example.org", "to@example.org"), "Dios Hoy", "Prueba")
+        refresh_request, send_request = [call.args[0] for call in post.call_args_list]
+        self.assertEqual(refresh_request.full_url, TOKEN_URL)
+        self.assertIn(b"gmail.send", refresh_request.data)
+        self.assertEqual(send_request.full_url, SEND_URL)
+        self.assertEqual(send_request.get_header("Authorization"), "Bearer short_lived")
+
+    @patch("gmail_alarma.post_json", return_value={"access_token": "short_lived", "scope": SCOPE + " https://mail.google.com/"})
+    def test_gmail_refuses_an_overly_broad_token(self, post):
+        from gmail_alarma import send_email
+
+        with self.assertRaisesRegex(GmailError, "exclusivo"):
+            send_email(("id", "secret", "refresh", "from@example.org", "to@example.org"), "Alarma", "Prueba")
+        post.assert_called_once()
 
 
 if __name__ == "__main__":

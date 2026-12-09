@@ -4,17 +4,15 @@
 import argparse
 from collections import defaultdict
 from datetime import timedelta
-from email.message import EmailMessage
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
-import smtplib
-import ssl
 import unicodedata
 
 from fase1_santos import parse_iso_date, today_iso
+from gmail_alarma import GmailError, gmail_settings, send_email, send_test
 from validate_artifacts import load_json
 
 
@@ -132,37 +130,10 @@ def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=Non
             "as_of": as_of, "inventory": inventory, "items": rows}
 
 
-def smtp_settings():
-    host = os.getenv("ALARMA_SMTP_HOST")
-    recipient = os.getenv("ALARMA_EMAIL_TO")
-    sender = os.getenv("ALARMA_EMAIL_FROM")
-    user = os.getenv("ALARMA_SMTP_USER")
-    password = os.getenv("ALARMA_SMTP_PASSWORD")
-    settings = (host, recipient, sender, user, password)
-    if not any(settings):
-        return None
-    if not all(settings):
-        raise ValueError("Configuracion SMTP incompleta.")
-    return settings
-
-
-def send_email(settings, subject, body):
-    host, recipient, sender, user, password = settings
-    message = EmailMessage()
-    message["From"] = sender
-    message["To"] = recipient
-    message["Subject"] = subject
-    message.set_content(body)
-    port = int(os.getenv("ALARMA_SMTP_PORT") or "465")
-    with smtplib.SMTP_SSL(host, port, context=ssl.create_default_context(), timeout=30) as smtp:
-        smtp.login(user, password)
-        smtp.send_message(message)
-
-
 def email_pending(report, state_path):
-    settings = smtp_settings()
+    settings = gmail_settings()
     if settings is None:
-        return "sin_configurar"
+        raise GmailError("Falta configurar Gmail OAuth.")
     sent = json.loads(state_path.read_text(encoding="utf-8")) if state_path.is_file() else {}
     sent = {key: date for key, date in sent.items() if date >= report["as_of"]}
     pending = {}
@@ -190,34 +161,41 @@ def email_pending(report, state_path):
 
 
 def email_test():
-    settings = smtp_settings()
-    if settings is None:
-        raise ValueError("Falta configurar SMTP.")
-    send_email(settings, "Dios Hoy | Prueba de correo", "El correo de prueba de la alarma editorial llego al destinatario configurado.")
-    return "prueba_enviada"
+    return send_test(gmail_settings())
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--as-of", default=today_iso())
+    parser.add_argument("--report-input", type=Path, help="Send from a verified report produced by the review job.")
     parser.add_argument("--days", type=int, choices=range(1, 8), default=3, help="Number of days after today to check.")
     parser.add_argument("--ordo-snapshot", type=Path, help="Verified public Ordo citations, used only for dates absent from live results.")
     for name in ("ordo", "santos", "panel"):
-        parser.add_argument(f"--{name}", required=True)
-    parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--mail-state", type=Path, help="Enable SMTP and persist successful notices.")
+        parser.add_argument(f"--{name}")
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--mail-state", type=Path, help="Enable Gmail and persist successful notices.")
     parser.add_argument("--test-mail", action="store_true", help="Send a test message without editorial data.")
     args = parser.parse_args()
-    inputs = [load_json(path) if path.is_file() else {} for path in map(Path, (args.ordo, args.santos, args.panel))]
-    snapshot = load_json(args.ordo_snapshot) if args.ordo_snapshot else None
-    report = build_report(args.as_of, *inputs, window=range(1, args.days + 1), ordo_snapshot=snapshot)
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if args.report_input:
+        if not args.mail_state or args.test_mail:
+            parser.error("--report-input requiere --mail-state.")
+        report = load_json(args.report_input)
+    else:
+        if not all((args.ordo, args.santos, args.panel, args.out)):
+            parser.error("La revision requiere --ordo, --santos, --panel y --out.")
+        inputs = [load_json(path) if path.is_file() else {} for path in map(Path, (args.ordo, args.santos, args.panel))]
+        snapshot = load_json(args.ordo_snapshot) if args.ordo_snapshot else None
+        report = build_report(args.as_of, *inputs, window=range(1, args.days + 1), ordo_snapshot=snapshot)
+        args.out.parent.mkdir(parents=True, exist_ok=True)
+        args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     delivery = "solo_resumen"
     if args.mail_state or args.test_mail:
         try:
             delivery = email_test() if args.test_mail else email_pending(report, args.mail_state)
-        except (OSError, ValueError, smtplib.SMTPException):
+        except GmailError as error:
+            print(error)
+            delivery = "error_de_entrega"
+        except (OSError, ValueError):
             delivery = "error_de_entrega"
     if github_output := os.getenv("GITHUB_OUTPUT"):
         with Path(github_output).open("a", encoding="utf-8") as output:

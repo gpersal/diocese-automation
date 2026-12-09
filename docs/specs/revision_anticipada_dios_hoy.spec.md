@@ -4,6 +4,8 @@ Propuesta del 9 de diciembre de 2026. `D` es la fecha de publicación en `Americ
 
 ## Fase inicial de operación
 
+La ejecución futura y la migración del correo se organizan en el [plan de construcción para el Orquestador](../PLAN_ALARMA_EDITORIAL.md). Hasta validar una corrida completa, el modo de revisión es `solo_resumen`.
+
 El workflow `diocesis-alarma.yml` está preparado para correr a las 07:17 de Bogotá y por demanda. El piloto revisa mañana y los dos días siguientes. En una ejecución manual, `dias` amplía la ventana hasta siete días después de hoy. Usa la primera línea de la sección Evangelio del Ordo como cita, conserva segmentos y sufijos de versículos y consulta todos los candidatos del santoral de ACI. La fase inicial es de lectura y aviso. El próximo hito operativo será crear automáticamente «Dios Hoy» cuando estén completos sus datos y se puedan reutilizar los registros del panel. La generación de contenido faltante queda para después de comprobar ese hito.
 
 - `encontrado` indica una coincidencia por cita exacta normalizada o por nombre normalizado. La revisión de alias de santos y del texto completo queda en la auditoría de catálogo.
@@ -13,7 +15,9 @@ El workflow `diocesis-alarma.yml` está preparado para correr a las 07:17 de Bog
 - El correo agrupa faltantes y pendientes por fecha y etapa. La caché conserva huellas de envíos para evitar repetir el aviso inicial y permite un aviso de vencimiento en D−2. Si se pierde la caché o falla después de que el proveedor acepta el correo, un reintento puede repetirlo.
 - Confirmar en la primera ejecución real los nombres de los controles de paginación y cómo muestra el panel su total por listado. Con cobertura parcial se reportan los registros observados y sus posibles duplicados. Se necesita una ejecución de Actions con acceso a los dos secrets del panel para validar la integración.
 
-### Destinatario y prueba de entrega
+### Configuración anterior del prototipo
+
+Se conserva esta configuración como referencia del prototipo SMTP. Para la puesta en operación se propone [Gmail API con OAuth de solo envío](../PLAN_ALARMA_EDITORIAL.md#configuración-propuesta-de-gmail). El resumen de Actions sirve para diagnosticar el piloto. La confirmación en el buzón es parte de la aceptación de la alarma.
 
 En el repositorio de GitHub, abrir **Settings → Secrets and variables → Actions → Secrets → New repository secret**. Crear los siguientes secrets con datos del proveedor de correo y del equipo editorial.
 
@@ -29,7 +33,7 @@ Para un remitente Gmail o Google Workspace que permita contraseñas de aplicaci�
 
 El workflow ya usa el puerto 465 con TLS implícito. Dejar `ALARMA_SMTP_PORT` sin crear para Gmail. Si otro proveedor especifica un puerto distinto para TLS implícito, guardarlo en la pestaña **Variables**, como variable del repositorio. [Secrets de GitHub Actions](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets)
 
-En **Actions → Dios Hoy - Alarma editorial → Run workflow**, elegir `solo_resumen` para la primera lectura, `prueba` para un correo sin datos editoriales o `avisos` para aplicar la regla diaria. La programación diaria usa `avisos`. El estado `prueba_enviada` indica aceptación por el servidor SMTP. Confirmar recepción en el buzón configurado.
+En **Actions → Dios Hoy - Alarma editorial → Run workflow**, elegir `solo_resumen` para la primera lectura, `prueba` para un correo sin datos editoriales o `avisos` para aplicar la regla diaria. La opción `prueba` ejecuta el job Gmail sin consultar el panel. El estado `prueba_enviada` indica aceptación por Gmail. Confirmar recepción en el buzón configurado.
 
 ## Auditoría del catálogo
 

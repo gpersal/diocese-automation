@@ -1,0 +1,91 @@
+# Plan de construcción de la alarma editorial
+
+## Objetivo y alcance
+
+Revisar los próximos **tres días** en `America/Bogota`, a partir de mañana. Para cada fecha, obtener la cita del evangelio del Ordo y los candidatos del santoral de ACI Prensa. Comparar con los registros del panel de la Diócesis y avisar al responsable por correo cuando deba intervenir. El resumen de GitHub Actions sirve para el piloto y para diagnosticar cada corrida. El correo puede desarrollarse en paralelo con un informe de prueba.
+
+La construcción automática de «Dios Hoy» es la etapa siguiente. Reutilizará el evangelio y el santo confirmados cuando estén completos los datos del día. La generación de textos e imágenes queda para una etapa posterior. El primer guardado automático verificado será el hito de publicación.
+
+## Evidencia del piloto
+
+| Comprobación | Resultado | Implicación |
+| --- | --- | --- |
+| Ordo desde el equipo local | Citas verificadas para el 10, 11 y 12 de diciembre de 2026. | Las citas respaldaron esa corrida. Su uso se limita a esas fechas. |
+| Ordo desde GitHub Actions | HTTP 403. | Confirmar un entorno autorizado que pueda leer el Ordo o una fuente oficial aprobada por fecha. |
+| Panel desde GitHub Actions | La prueba `48340090947` observó siete evangelios y siete santos, con cobertura parcial. La prueba `48375578013` agotó el tiempo durante el login. | Hay que diagnosticar la sesión y validar la búsqueda o paginación real. La causa exacta del fallo de login sigue indeterminada. |
+| ACI Prensa | Respondió y aportó cinco candidatos para el piloto. | Comparar las identidades obtenidas con los resultados del panel. |
+| Cruce de los tres días | El resumen se generó y marcó los ocho registros como `sin_verificar`. | Son registros esperados cuya existencia quedó pendiente de comprobar. |
+
+[Ejecución con catálogo parcial](https://github.com/gpersal/diocese-automation/actions/runs/48340090947) · [Piloto de tres días](https://github.com/gpersal/diocese-automation/actions/runs/48375578013) · [PR en borrador](https://github.com/gpersal/diocese-automation/pull/1)
+
+## Orden de implementación
+
+| Trabajo | Responsable sugerido | Entregable y criterio de aceptación |
+| --- | --- | --- |
+| **1. Diagnosticar el acceso de lectura** | `agente-panel-admin` | Probar el acceso desde una sesión autorizada y comparar la misma ruta en Actions. Registrar si carga el formulario, si el login confirma la sesión y si se abren ambos módulos. Etiquetar el fallo por etapa con códigos HTTP o motivos categorizados. Redactar credenciales, cookies, URLs con parámetros sensibles y contenido del panel. Si el acceso requiere una red específica, pedir al administrador un canal autorizado antes de programarlo allí. |
+| **2. Validar búsquedas del catálogo** | `agente-panel-admin` | Confirmar cómo funcionan la búsqueda y la paginación reales en cada módulo. Buscar por cita completa y por identidad de santo. Probar una coincidencia conocida, una ausencia conocida y una búsqueda ambigua. Acreditar el final de la búsqueda por un cero explícito de la interfaz, un total reconciliado u otra señal de cobertura validada. Si solo se obtiene un listado parcial, distinguir candidatos observados de resultados confirmados. |
+| **3. Asegurar las referencias por fecha** | `agente-evangelio-ordo-cec` y `agente-santoral-aci` | Obtener y registrar citas y candidatos para las tres fechas móviles, con fuente y fecha de consulta. Para Ordo, identificar una vía autorizada desde el entorno elegido. Cuando el Ordo falle, usar el Evangelio diario de la CEC si la fecha y la cita se pueden contrastar con una referencia oficial aplicable a Colombia. Si falta esa evidencia, conservar el caso `sin_verificar`. |
+| **4. Integrar el informe de tres días** | `orquestador-dios-hoy` y `agente-github-actions` | Reutilizar `scripts/alarma_dios_hoy.py` y el contrato `dios_hoy.alarma.v1`. Entregar un resumen por fecha con cita, santos, estado por registro y motivo de bloqueo cuando aplique. Separar los pendientes editoriales de los fallos técnicos en el estado de la ejecución. Mantener los IDs internos y los datos del panel fuera del resumen público. Validar el PR con una corrida real de solo lectura antes de activar la programación. |
+| **5. Añadir correo por API** | `agente-github-actions` | Implementar [Gmail API con OAuth de solo envío](#configuración-propuesta-de-gmail) como primera opción. Preparar la autorización local y probar el envío con un reporte simulado. Guardar el estado del aviso para reintentar fallos y evitar duplicados al repetir la ejecución. Separar el envío de prueba de los avisos reales. Validar con un destinatario autorizado que el mensaje aparece en el buzón. Este trabajo puede avanzar aunque siga el diagnóstico del panel. |
+| **6. Validar y decidir la ampliación** | `agente-qa-auditoria` y `orquestador-dios-hoy` | Repetir la corrida para confirmar que respeta la misma ventana y el estado de avisos. Cubrir éxito, ausencia comprobada, coincidencia ambigua, catálogo parcial, fallo de login, fallo de Ordo, ausencia legítima de santo en ACI y fallo de entrega. Registrar la evidencia y los pendientes en `docs/TODO.md`. Evaluar cinco o siete días después de validar el alcance inicial. |
+
+Para la primera revisión del panel se puede usar el equipo local con una sesión autorizada, sin esperar el correo. Para la operación programada, preferir un entorno que pueda consultar las fuentes de forma autorizada. Si se necesita infraestructura propia, evaluar un entorno aislado o un repositorio privado. El repositorio actual es público. [Guía de GitHub sobre runners propios](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access)
+
+## Decisión sobre el correo
+
+**Avisos al buzón.** Enviar un correo agrupado cuando se confirme un faltante o haya una coincidencia que requiera revisión. Incluir fecha, cita o nombre, estado y enlace al módulo del panel. Si falla una fuente o el acceso, avisar al responsable técnico que la revisión quedó incompleta y conservar el estado `sin_verificar`. Una corrida completa sin pendientes queda registrada en Actions.
+
+**Primera opción: Gmail API.** Autorizar `gmail.send` para una cuenta remitente, idealmente dedicada a avisos. Google limita el token a enviar correo en nombre de esa cuenta. El destinatario se fija en la configuración del workflow. El alcance de Google por sí solo permite enviar a cualquier destinatario. Para una restricción exigible incluso si el token se copia, haría falta un servicio intermediario que custodie la credencial y valide la lista de destinatarios. Si el correo solo debe llegar a Gmail, un proveedor transaccional puede entregarlo allí sin autorizar la cuenta receptora. [Permisos de Gmail API](https://developers.google.com/workspace/gmail/api/auth/scopes)
+
+**Alternativa: correo transaccional.** Usar un proveedor HTTPS aprobado por la Diócesis. Si se evalúa Resend, verificar un dominio o subdominio autorizado y crear una clave restringida a envíos, idealmente limitada a ese dominio. En este caso la credencial sería `ALARMA_EMAIL_API_KEY`. [Permisos de claves](https://resend.com/changelog/new-api-key-permissions) · [Verificación de dominio](https://resend.com/docs/dashboard/domains/introduction)
+
+**Alcance de la contraseña de aplicación.** El prototipo la usa para SMTP. Google permite usar este tipo de contraseña también en clientes de lectura cuando están habilitados los protocolos y la política de la cuenta lo permite. El nombre puesto al crear la contraseña sirve para identificarla y revocarla. No le asigna un permiso de solo envío. Guardarla en GitHub Actions limita su disponibilidad, pero no cambia lo que autoriza en Google. [Contraseñas de aplicación](https://support.google.com/accounts/answer/185833?hl=es) · [Acceso de clientes de correo](https://support.google.com/mail/answer/7126229?hl=en)
+
+### Configuración propuesta de Gmail
+
+1. **Cuenta remitente.** Elegir la cuenta Gmail o Google Workspace que enviará los avisos. En [Google Cloud Console](https://console.cloud.google.com/), crear el proyecto `Dios Hoy - Alarma editorial` y habilitar **Gmail API**. La persona que recibe el correo solo aporta su dirección. [Inicio rápido de Gmail API](https://developers.google.com/workspace/gmail/api/quickstart/python)
+2. **Pantalla de consentimiento.** En **Google Auth Platform → Branding**, poner el nombre de la alarma y un correo de contacto. En **Audience**, usar **Internal** si el proyecto y el remitente pertenecen a la misma organización de Google Workspace. Para una cuenta personal, usar **External**, añadir la cuenta remitente en **Test users** y probar en **Testing**. Para operación diaria, resolver el estado **In production** y las condiciones de consentimiento o verificación aplicables. Google indica que el token de renovación de una app externa en **Testing** con este permiso vence a los siete días. [Pantalla de consentimiento](https://developers.google.com/workspace/guides/configure-oauth-consent) · [Vigencia de tokens](https://developers.google.com/identity/protocols/oauth2)
+3. **Permiso y cliente.** En **Data Access → Add or remove scopes**, añadir solo `https://www.googleapis.com/auth/gmail.send`. En **Clients → Create client**, crear un cliente de tipo **Desktop app** para la autorización inicial desde el equipo local. Descargar su JSON y mantenerlo fuera del repositorio. [Permisos de Gmail API](https://developers.google.com/workspace/gmail/api/auth/scopes) · [Cliente de escritorio](https://developers.google.com/workspace/gmail/api/quickstart/python)
+4. **Autorización inicial.** El comando de abajo abre el consentimiento en el navegador. El dueño del remitente aprueba `gmail.send` y el comando obtiene el token de renovación. Escribe un archivo privado con permisos `0600` y evita imprimir su contenido. `output/` está ignorado por Git. En una renovación, usar una ruta de salida nueva para preservar el archivo anterior hasta verificar la nueva autorización. [OAuth para apps de escritorio](https://developers.google.com/identity/protocols/oauth2/native-app)
+5. **Secrets y variables de Actions.** El job de Gmail usa el entorno `alarma-correo` y se limita a `main`. Crear ese entorno y seleccionar `main` en su política de ramas. Cargar los valores con GitHub CLI o desde la configuración del entorno. [Entornos de Actions](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+
+| Nombre | Dónde se configura | Valor esperado |
+| --- | --- | --- |
+| `ALARMA_GMAIL_CLIENT_ID` | Variable del entorno | ID del cliente OAuth creado en Google Cloud. |
+| `ALARMA_GMAIL_CLIENT_SECRET` | Secret del entorno | Secreto del mismo cliente OAuth. |
+| `ALARMA_GMAIL_REFRESH_TOKEN` | Secret del entorno | Token de renovación obtenido en la autorización local de la cuenta remitente. |
+| `ALARMA_EMAIL_FROM` | Variable del entorno | Dirección de la cuenta que autorizó la app. |
+| `ALARMA_EMAIL_TO` | Secret del entorno | Buzón editorial donde deben llegar los avisos. |
+
+6. **Prueba de entrega.** El job de correo renueva el token y envía por `users.messages.send`. Ejecutar un aviso simulado al buzón autorizado y confirmar que se recibió. Registrar el resultado en Actions. Si se revoca la autorización o falla la renovación, registrar un fallo de entrega. La operación necesita un canal independiente si se quiere avisar de la caída del propio correo. [Método de envío](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send)
+
+Para autorizar desde la raíz del repositorio con el JSON descargado desde Google Cloud:
+
+```bash
+python3 -m venv .venv/gmail-alarma
+.venv/gmail-alarma/bin/python -m pip install google-auth-oauthlib==1.5.0
+mkdir -p output/alarma
+.venv/gmail-alarma/bin/python scripts/gmail_alarma.py autorizar \
+  --cliente /ruta/al/client_secret.json \
+  --salida output/alarma/gmail-oauth.private.json
+```
+
+Para verificar el envío por separado de la lectura del panel, cambiar las direcciones del ejemplo por la cuenta que autorizó el permiso y el buzón autorizado:
+
+```bash
+.venv/gmail-alarma/bin/python scripts/gmail_alarma.py prueba \
+  --credenciales output/alarma/gmail-oauth.private.json \
+  --remitente remitente@ejemplo.org --destinatario editorial@ejemplo.org
+```
+
+Cuando el workflow esté en `main`, `correo: prueba` ejecuta únicamente el job de envío. `prueba_enviada` significa que la API aceptó el mensaje. Confirmar la recepción en el buzón.
+
+**Vigencia.** La caducidad de siete días se aplica a OAuth **External** en **Testing** con permisos como `gmail.send`. Una app **Internal** carece de ese plazo fijo. El token de acceso es de corta duración y el job obtiene uno al enviar. El token de renovación puede quedar inválido si se revoca la autorización, cambia la contraseña del remitente, pasan seis meses sin usar el token, vence un consentimiento temporal o cambian las políticas de Workspace. Si Google devuelve `invalid_grant`, repetir la autorización y sustituir el secret. [Vigencia de tokens de Google](https://developers.google.com/identity/protocols/oauth2#expiration)
+
+## Criterio de cierre
+
+La revisión queda validada cuando una corrida real obtiene un resultado sustentado por fecha y por tipo de registro para los tres días. Una ausencia requiere evidencia de cobertura. Un fallo de origen o acceso queda `sin_verificar` con motivo explícito y mantiene el piloto pendiente de validación. La alarma queda operativa cuando, además, se verifica la recepción del aviso en el buzón designado. El Orquestador reporta ambos estados por separado.
+
+## Encargo para el Orquestador
+
+> Toma la unidad `alarma_dios_hoy` registrada en `docs/agentes/MATRIZ_EJECUCION.md` y usa este plan como alcance. Parte del PR #1 y del resultado del piloto de diciembre. Prioriza el diagnóstico del panel y la verificación de las fuentes para tres fechas móviles. Conserva los resultados parciales y trabaja el canal de entrega con una muestra independiente. Entrega el reporte por fecha, la evidencia redactada del acceso, las pruebas de la clasificación y el siguiente paso concreto por cada bloqueo. Valida primero la operación de solo lectura. Deja el guardado de «Dios Hoy» y la generación de contenido para las etapas siguientes.
