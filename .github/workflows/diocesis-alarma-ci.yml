@@ -13,6 +13,7 @@ on:
       - 'scripts/ordo_lecturas_playwright.mjs'
       - 'scripts/panel_*.mjs'
       - 'scripts/panel_catalog_match.py'
+      - 'scripts/panel_reference_audit.py'
       - 'scripts/prepare_*'
       - 'docs/specs/contratos/alarma_dios_hoy.schema.json'
       - 'docs/specs/contratos/panel_index.schema.json'

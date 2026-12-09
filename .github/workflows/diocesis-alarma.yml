@@ -263,6 +263,8 @@ jobs:
             echo 'No se generó el informe; consulta la primera etapa fallida u omitida.' >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
+          python3 scripts/panel_reference_audit.py output/alarma/panel.json >> "$GITHUB_STEP_SUMMARY" ||
+            echo 'No se pudo generar el diagnóstico agregado de citas.' >> "$GITHUB_STEP_SUMMARY"
           if ! python3 scripts/alarma_dios_hoy.py --github-summary output/alarma/reporte.json; then
             echo 'El informe no pudo validarse; no se habilita el envío de avisos.' >> "$GITHUB_STEP_SUMMARY"
             exit 1
