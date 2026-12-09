@@ -14,6 +14,7 @@ function parseArgs(argv) {
   const out = {
     out: null,
     headed: false,
+    manualLogin: false,
     maxItems: 200,
     fixtureEvangeliosHtml: null,
     fixtureSantosHtml: null,
@@ -24,6 +25,7 @@ function parseArgs(argv) {
     const arg = argv[i];
     if (arg === "--out") out.out = argv[++i];
     else if (arg === "--headed") out.headed = true;
+    else if (arg === "--manual-login") out.manualLogin = true;
     else if (arg === "--max-items") out.maxItems = Number.parseInt(argv[++i], 10);
     else if (arg === "--fixture-evangelios-html") out.fixtureEvangeliosHtml = argv[++i];
     else if (arg === "--fixture-santos-html") out.fixtureSantosHtml = argv[++i];
@@ -50,6 +52,7 @@ function printHelp() {
 Opciones:
   --out FILE                         Ruta JSON de salida. Default: stdout.
   --headed                           Muestra navegador en modo panel.
+  --manual-login                     Abre Chromium y espera el inicio de sesion local.
   --max-items N                      Limite por listado. Default: 200.
   --fixture-evangelios-html FILE     Fixture HTML de evangelios.
   --fixture-santos-html FILE         Fixture HTML de santos.
@@ -199,64 +202,87 @@ function dedupeByAdminId(items) {
 }
 
 export async function extractListFromPage(page, url, kind, maxItems) {
-  const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 90_000 });
-  if (!response?.ok()) throw new Error(`El listado de ${kind} no respondió correctamente.`);
-  await page.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => {});
   const records = new Map();
   let expectedTotal = null;
   let paginationError = null;
-  for (let index = 0; index < maxItems; index += 1) {
-    if (new URL(page.url()).origin !== new URL(url).origin || new URL(page.url()).pathname !== new URL(url).pathname) {
-      throw new Error(`El panel no abrió el listado de ${kind}.`);
+  let readError = null;
+  const target = new URL(url);
+  const isCatalogue = (value) => {
+    const candidate = new URL(value);
+    return candidate.origin === target.origin && candidate.pathname === target.pathname;
+  };
+  const observeNavigation = (response) => {
+    const request = response.request();
+    if (response.status() >= 400 && response.status() <= 599 && request.isNavigationRequest()
+      && request.frame() === page.mainFrame() && isCatalogue(response.url())) {
+      readError = `http_${response.status()}`;
     }
-    const { rows, total } = await readListPage(page, kind);
-    if (total !== null && expectedTotal !== null && total !== expectedTotal) {
-      paginationError = "total_changed_during_read";
-      break;
+  };
+  page.on("response", observeNavigation);
+  try {
+    const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 90_000 });
+    if (!response?.ok()) readError ||= "read_failed";
+    if (!readError) await page.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => {});
+    for (let index = 0; index < maxItems && !readError; index += 1) {
+      if (!isCatalogue(page.url())) {
+        readError = "unexpected_view";
+        break;
+      }
+      const { rows, total } = await readListPage(page, kind);
+      if (total !== null && expectedTotal !== null && total !== expectedTotal) {
+        paginationError = "total_changed_during_read";
+        break;
+      }
+      expectedTotal ??= total;
+      const priorSize = records.size;
+      for (const item of rows) {
+        if (records.size >= maxItems) break;
+        records.set(String(item.admin_id), item);
+      }
+      if (records.size === expectedTotal || records.size >= maxItems) break;
+      if (records.size === priorSize) {
+        paginationError = "no_new_records";
+        break;
+      }
+      const nextLabel = /^(?:(?:ir a (?:la )?)?(?:p[áa]gina )?siguiente(?: p[áa]gina)?|(?:go to )?next(?: page)?)$/i;
+      const next = page.locator('a[rel="next"]').or(
+        page.getByRole("button", { name: nextLabel }),
+      ).or(page.getByRole("link", { name: nextLabel })).filter({ visible: true });
+      if (await next.count() !== 1 || !(await next.isEnabled())) break;
+      const href = await next.getAttribute("href");
+      if (href && !href.startsWith("#") && !isCatalogue(new URL(href, page.url()).href)) break;
+
+      const currentUrl = page.url();
+      const oldIds = rows.map((row) => String(row.admin_id));
+      await next.click({ timeout: 10_000 });
+      if (readError) break;
+      await page.waitForFunction(({ kind, oldIds, currentUrl }) => {
+        const links = [...document.querySelectorAll(`a[href*="/espiritualidad/${kind}/"]`)];
+        const idPattern = new RegExp(`/espiritualidad/${kind}/(\\d+)(?:/|$)`);
+        return links.some((link) => {
+          const id = new URL(link.href).pathname.match(idPattern)?.[1];
+          return id && !oldIds.includes(id);
+        }) || (location.href !== currentUrl && document.readyState === "complete" && links.length === 0);
+      }, { kind, oldIds, currentUrl }, { timeout: 10_000 }).catch(() => { paginationError = "pagination_did_not_advance"; });
+      if (paginationError) break;
     }
-    expectedTotal ??= total;
-    const priorSize = records.size;
-    for (const item of rows) {
-      if (records.size >= maxItems) break;
-      records.set(String(item.admin_id), item);
-    }
-    if (records.size === expectedTotal || records.size >= maxItems) break;
-    if (records.size === priorSize) {
-      paginationError = "no_new_records";
-      break;
-    }
-    const nextLabel = /^(?:(?:ir a (?:la )?)?(?:p[áa]gina )?siguiente(?: p[áa]gina)?|(?:go to )?next(?: page)?)$/i;
-    const next = page.locator('a[rel="next"]').or(
-      page.getByRole("button", { name: nextLabel }),
-    ).or(page.getByRole("link", { name: nextLabel })).filter({ visible: true });
-    if (await next.count() !== 1 || !(await next.isEnabled())) break;
-    const href = await next.getAttribute("href");
-    if (href && !href.startsWith("#")) {
-      const nextUrl = new URL(href, page.url());
-      if (nextUrl.origin !== new URL(url).origin || nextUrl.pathname !== new URL(url).pathname) break;
-    }
-    const currentUrl = page.url();
-    const oldIds = rows.map((row) => String(row.admin_id));
-    await next.click();
-    await page.waitForFunction(({ kind, oldIds, currentUrl }) => {
-      const links = [...document.querySelectorAll(`a[href*="/espiritualidad/${kind}/"]`)];
-      const idPattern = new RegExp(`/espiritualidad/${kind}/(\\d+)(?:/|$)`);
-      return links.some((link) => {
-        const id = new URL(link.href).pathname.match(idPattern)?.[1];
-        return id && !oldIds.includes(id);
-      }) || (location.href !== currentUrl && document.readyState === "complete" && links.length === 0);
-    }, { kind, oldIds, currentUrl }, { timeout: 10_000 }).catch(() => { paginationError = "pagination_did_not_advance"; });
-    if (paginationError) break;
+  } catch (error) {
+    readError ||= error?.name === "TimeoutError" ? "request_timeout" : "read_failed";
+  } finally {
+    page.off("response", observeNavigation);
   }
-  const complete = !paginationError && expectedTotal !== null && records.size === expectedTotal;
+
+  const complete = !readError && !paginationError && expectedTotal !== null && records.size === expectedTotal;
   return {
     items: [...records.values()],
     coverage: {
       complete,
       expected_total: expectedTotal,
-      reason: complete ? "declared_total_matched" : paginationError || "total_not_verified",
+      reason: complete ? "declared_total_matched" : readError || paginationError || "total_not_verified",
     },
+    ...(readError ? { error: readError } : {}),
   };
+
 }
 
 async function readListPage(page, kind) {
@@ -343,7 +369,7 @@ async function dumpDebug(page, debugDir, label) {
   }
 }
 
-function buildPayload({ evangelios, santos, source, coverage }) {
+function buildPayload({ evangelios, santos, source, coverage, errors = [] }) {
   return {
     schema_version: "panel.index.v1",
     generated_at: nowIso(),
@@ -355,9 +381,25 @@ function buildPayload({ evangelios, santos, source, coverage }) {
     summary: {
       evangelios: evangelios.length,
       santos: santos.length,
-      errors: [],
+      errors,
     },
   };
+}
+
+export async function readCatalogues(page, urls, maxItems, onError = () => {}) {
+  const records = {};
+  const coverage = {};
+  const errors = [];
+  for (const kind of ["evangelios", "santos"]) {
+    const result = await extractListFromPage(page, urls[kind], kind, maxItems);
+    records[kind] = result.items;
+    coverage[kind] = result.coverage;
+    if (result.error) {
+      errors.push(`${kind}:${result.error}`);
+      await onError(kind);
+    }
+  }
+  return buildPayload({ ...records, source: "panel-readonly-playwright", coverage, errors });
 }
 
 async function fromFixtures(args) {
@@ -375,10 +417,10 @@ async function fromFixtures(args) {
 }
 
 async function fromPanel(args) {
-  if (!process.env.DIOCESIS_USERNAME || !process.env.DIOCESIS_PASSWORD) {
+  if (!args.manualLogin && (!process.env.DIOCESIS_USERNAME || !process.env.DIOCESIS_PASSWORD)) {
     throw new Error("Faltan variables de entorno: DIOCESIS_USERNAME, DIOCESIS_PASSWORD.");
   }
-  const browser = await chromium.launch({ headless: !args.headed });
+  const browser = await chromium.launch({ headless: !args.headed && !args.manualLogin });
   const context = await browser.newContext({
     locale: "es-CO",
     timezoneId: TIMEZONE,
@@ -389,17 +431,15 @@ async function fromPanel(args) {
   await installReadonlyGuard(context, () => stage === "login" ? "login" : "read");
   const page = await context.newPage();
   try {
-    await loginPanelReadonly(page);
-    stage = "evangelios";
-    const evangelios = await extractListFromPage(page, EVANGELIOS_URL, "evangelios", args.maxItems);
-    stage = "santos";
-    const santos = await extractListFromPage(page, SANTOS_URL, "santos", args.maxItems);
-    return buildPayload({
-      evangelios: evangelios.items,
-      santos: santos.items,
-      source: "panel-readonly-playwright",
-      coverage: { evangelios: evangelios.coverage, santos: santos.coverage },
-    });
+    if (args.manualLogin) {
+      const { waitForManualLogin } = await import("./panel_manifest_probe.mjs");
+      await waitForManualLogin(page);
+    } else {
+      await loginPanelReadonly(page);
+    }
+    stage = "read";
+    return await readCatalogues(page, { evangelios: EVANGELIOS_URL, santos: SANTOS_URL }, args.maxItems,
+      (kind) => args.debug ? dumpDebug(page, args.debugDir, kind).catch(() => {}) : undefined);
   } catch (error) {
     if (args.debug) {
       await dumpDebug(page, args.debugDir, "error");

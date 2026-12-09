@@ -1,0 +1,37 @@
+{
+  "items": [
+    {
+      "date": "2026-12-10",
+      "status": "incomplete",
+      "candidates": [
+        {
+          "name": "Fiesta de la Traslación de la Santa Casa de Loreto"
+        },
+        {
+          "name": "Beato Marco Antonio Durando"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-11",
+      "status": "incomplete",
+      "candidates": [
+        {
+          "name": "SAN DÁMASO I, Papa"
+        },
+        {
+          "name": "Santa Maravillas de Jesús, virgen"
+        }
+      ]
+    },
+    {
+      "date": "2026-12-12",
+      "status": "incomplete",
+      "candidates": [
+        {
+          "name": "Fiesta de Nuestra Señora de Guadalupe"
+        }
+      ]
+    }
+  ]
+}

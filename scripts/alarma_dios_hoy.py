@@ -2,132 +2,188 @@
 """Compare expected readings and saints against a read-only panel inventory."""
 
 import argparse
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import timedelta
 import hashlib
+from html import escape
 import json
 import os
 from pathlib import Path
 import re
-import unicodedata
+from urllib.parse import urlsplit, urlunsplit
 
 from fase1_santos import parse_iso_date, today_iso
 from gmail_alarma import GmailError, gmail_settings, send_email, send_test
-from validate_artifacts import load_json
+from panel_catalog_match import classify, coverage_reason, indexed, reference_key, saint_key
+from validate_artifacts import load_json, validate_value
 
 
 MODULES = {
     kind: f"https://admin.diocesisdeneiva.org/espiritualidad/{kind}"
     for kind in ("evangelios", "santos")
 }
-BOOKS = {"mateo": "mt", "marcos": "mc", "lucas": "lc", "juan": "jn"}
-VERSE = r"\d+[a-z]?(?:-\d+[a-z]?)?"
-REFERENCE = re.compile(
-    rf"(?:san\s+)?(mt|mc|lc|jn|mateo|marcos|lucas|juan)\s*"
-    rf"(\d+),({VERSE}(?:\.{VERSE})*)(?:;(\d+),({VERSE}(?:\.{VERSE})*))*"
-)
+ORDO_OFFICIAL = "https://web-ordo-colombiano.cec.org.co/inicio"
+EDITORIAL_STATUSES = {"faltante", "ambiguo"}
+PUBLIC_NOTICE_FIELDS = ("date", "days_before", "kind", "identity", "key", "status", "module_url", "deadline")
+REPORT_SCHEMA = Path(__file__).resolve().parents[1] / "docs/specs/contratos/alarma_dios_hoy.schema.json"
+PUBLIC_PANEL_DIAGNOSTIC = re.compile(r"http_[45][0-9]{2}|request_timeout|unexpected_view|read_failed|"
+                                    r"total_changed_during_read|no_new_records|pagination_did_not_advance|total_not_verified")
 
 
-def reference_key(value):
+def readings_by_date(payload):
+    rows = defaultdict(list)
+    for item in (payload or {}).get("items", []):
+        if isinstance(item, dict) and isinstance(item.get("date"), str):
+            rows[item["date"]].append(item)
+    return rows
+
+
+def ordo_citation(rows):
+    if len(rows) != 1 or not isinstance(rows[0].get("sections"), dict):
+        return ""
+    section = rows[0]["sections"].get("Evangelio")
+    return section.strip().splitlines()[0].strip() if isinstance(section, str) and section.strip() else ""
+
+
+def cec_article_url(value):
     if not isinstance(value, str):
         return ""
-    value = re.sub(r"\s+", "", value.casefold().replace("–", "-").replace("—", "-"))
-    value = re.sub(r"^san(?=mateo|marcos|lucas|juan)", "", value)
-    match = REFERENCE.fullmatch(value.rstrip("."))
-    if not match:
-        return ""
-    book = match.group(1)
-    return BOOKS.get(book, book) + value.rstrip(".")[len(book):]
+    try:
+        parsed = urlsplit(value)
+        if (parsed.scheme == "https" and parsed.netloc in ("www.cec.org.co", "cec.org.co")
+                and re.fullmatch(r"/evangelio-diario/[a-zA-Z0-9_-]+/?", parsed.path)):
+            return urlunsplit((parsed.scheme, parsed.netloc, parsed.path, "", ""))
+    except ValueError:
+        pass
+    return ""
 
 
-def normalize_text(value):
-    value = unicodedata.normalize("NFKD", value).casefold()
-    value = "".join(char for char in value if not unicodedata.combining(char))
-    return re.sub(r"[^a-z0-9]+", " ", value).strip()
+def gospel_reference(live, backup, cec_rows, cec_source, as_of):
+    if len(live) > 1:
+        return "", "no_verificada", "ordo_fecha_duplicada", None
+    citation = ordo_citation(live)
+    if reference_key(citation):
+        return citation, "ordo", None, None
+
+    official = ordo_citation(backup)
+    official_key = reference_key(official)
+    evidence = {"official_source": ORDO_OFFICIAL, "verified_on": as_of} if official_key else None
+    if not cec_rows:
+        if official_key:
+            return official, "ordo_snapshot", None, evidence
+        return "", "no_verificada", "fuente_no_verificada", None
+    if len(cec_rows) != 1 or cec_source != "cec":
+        return "", "no_verificada", "cec_datos_no_validos", None
+    article = cec_article_url(cec_rows[0].get("link"))
+    citation = cec_rows[0].get("citation_raw")
+    if not article or not reference_key(citation):
+        return "", "no_verificada", "cec_datos_no_validos", None
+    if not official_key:
+        return "", "no_verificada", "cec_sin_referencia_oficial", None
+    if reference_key(citation) != official_key:
+        return "", "no_verificada", "cec_cita_discrepante", None
+    return citation, "cec_corroborada", None, {**evidence, "cec_article": article}
 
 
-def saint_key(value):
-    if not isinstance(value, str):
-        return ""
-    value = re.sub(r"\s*\(\d{4}\s*[-–]\s*\d{4}\)\s*$", "", value)
-    # ACI often appends a role after a comma. Keep all other name qualifiers.
-    if "," in value:
-        name, suffix = value.rsplit(",", 1)
-        roles = {"papa", "martir", "virgen", "obispo", "obispa", "presbitero", "religioso", "religiosa", "abad", "abadesa"}
-        if normalize_text(suffix) in roles:
-            return normalize_text(name)
-    return normalize_text(value)
-
-
-def indexed(items, field, normalize):
-    index = defaultdict(dict)
-    for item in items:
-        key = normalize(item.get(field))
-        if key and item.get("admin_id") not in (None, ""):
-            index[key][str(item["admin_id"])] = item
-    return index
-
-
-def covered(panel, kind, valid_count):
-    records = panel.get(kind, [])
-    coverage = panel.get("coverage", {}).get(kind, {})
-    return (coverage.get("complete") is True
-            and coverage.get("expected_total") == len(records) == valid_count
-            and not panel.get("summary", {}).get("errors"))
-
-
-def classify(index, key, complete):
-    ids = sorted(index.get(key, {}))
-    if len(ids) > 1:
-        return "ambiguo", ids
-    if ids:
-        return "encontrado", ids
-    return ("faltante" if complete else "sin_verificar"), ids
-
-
-def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=None):
+def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=None, cec=None):
     date = parse_iso_date(as_of)
-    ordo_by_date = {item["date"]: item for item in (ordo_snapshot or {}).get("items", [])}
-    ordo_by_date.update({item["date"]: item for item in ordo.get("items", [])})
+    ordo_by_date = readings_by_date(ordo)
+    snapshot = ordo_snapshot or {}
+    verified_backup = snapshot.get("source") == ORDO_OFFICIAL and snapshot.get("verified_on") == as_of
+    backup_by_date = readings_by_date(snapshot) if verified_backup else {}
+    cec_by_date = readings_by_date(cec)
+    cec_source = (cec or {}).get("source")
     santos_by_date = {item["date"]: item for item in santos.get("items", [])}
     evangelios = indexed(panel.get("evangelios", []), "reference", reference_key)
     santoral = indexed(panel.get("santos", []), "name", saint_key)
-    coverage = {
-        kind: covered(panel, kind, sum(map(len, index.values())))
+    reasons = {
+        kind: coverage_reason(panel, kind, index)
         for kind, index in (("evangelios", evangelios), ("santos", santoral))
     }
+    coverage = {kind: reason == "cobertura_verificada" for kind, reason in reasons.items()}
     rows = []
 
-    def add(target, days, kind, identity, key, index):
-        status, ids = classify(index, key, coverage[kind]) if key else ("sin_verificar", [])
+    def add(target, days, kind, identity, key, index, source, optional_missing=False,
+            source_reason=None, evidence=None):
+        status, reason, ids = classify(index, key, coverage[kind])
+        if optional_missing:
+            status, reason = "sin_santo_en_aci", "sin_candidato_en_aci"
         rows.append(dict(date=target, days_before=days, kind=kind, identity=identity,
                          key=key, status=status, admin_ids=ids, module_url=MODULES[kind],
-                         deadline=(parse_iso_date(target) - timedelta(days=2)).isoformat()))
+                         source=source if key or optional_missing else "no_verificada", reason=source_reason or reason,
+                         deadline=(parse_iso_date(target) - timedelta(days=2)).isoformat(),
+                         **({"reference_evidence": evidence} if evidence else {})))
 
     for days in window:
         target = (date + timedelta(days=days)).isoformat()
-        section = ordo_by_date.get(target, {}).get("sections", {}).get("Evangelio", "")
-        citation = section.splitlines()[0].strip() if section.strip() else ""
-        add(target, days, "evangelios", citation, reference_key(citation), evangelios)
-        source = santos_by_date.get(target, {})
+        citation, reference_source, source_reason, evidence = gospel_reference(
+            ordo_by_date.get(target, []), backup_by_date.get(target, []), cec_by_date.get(target, []), cec_source, as_of,
+        )
+        add(target, days, "evangelios", citation, reference_key(citation), evangelios, reference_source,
+            source_reason=source_reason, evidence=evidence)
+        source = {} if santos.get("summary", {}).get("errors") else santos_by_date.get(target, {})
         candidates = {saint_key(item["name"]): item["name"] for item in source.get("candidates", []) if item.get("name")}
         if not candidates:
-            add(target, days, "santos", "", "", santoral)
-            if source.get("status") == "optional_missing" and not santos.get("summary", {}).get("errors"):
-                rows[-1]["status"] = "sin_santo_en_aci"
+            add(target, days, "santos", "", "", santoral, "aci", optional_missing=source.get("status") == "optional_missing")
         for key, name in candidates.items():
-            add(target, days, "santos", name, key, santoral)
+            add(target, days, "santos", name, key, santoral, "aci")
 
     inventory = {}
     for kind, index in (("evangelios", evangelios), ("santos", santoral)):
+        diagnostic = panel.get("coverage", {}).get(kind, {}).get("reason", "")
         inventory[kind] = {
             "observed": len(panel.get(kind, [])),
             "complete": coverage[kind],
+            "reason": reasons[kind],
             "possible_duplicates": [{"key": key, "admin_ids": sorted(ids)}
                                     for key, ids in sorted(index.items()) if len(ids) > 1],
         }
+        if not coverage[kind] and isinstance(diagnostic, str) and PUBLIC_PANEL_DIAGNOSTIC.fullmatch(diagnostic):
+            inventory[kind]["diagnostic"] = diagnostic
+    verified = all(coverage.values()) and all(row["status"] != "sin_verificar" for row in rows)
+    needs_review = any(row["status"] in EDITORIAL_STATUSES for row in rows)
     return {"schema_version": "dios_hoy.alarma.v1", "timezone": "America/Bogota",
-            "as_of": as_of, "inventory": inventory, "items": rows}
+            "as_of": as_of, "inventory": inventory, "items": rows,
+            "summary": {"verification_status": "verified" if verified else "incomplete",
+                        "editorial_status": "needs_review" if needs_review else "no_confirmed_issues"}}
+
+
+def editorial_notices(report):
+    return [{key: row[key] for key in PUBLIC_NOTICE_FIELDS} for row in report["items"]
+            if row["status"] in EDITORIAL_STATUSES]
+
+
+def print_github_summary(report):
+    lines = ["# Alarma editorial", ""]
+    for key, status in report["summary"].items():
+        lines.append(f"- {key}: `{status}`")
+    for kind, inventory in report["inventory"].items():
+        diagnostic = inventory.get("diagnostic", "")
+        detail = f" (`{diagnostic}`)" if isinstance(diagnostic, str) and PUBLIC_PANEL_DIAGNOSTIC.fullmatch(diagnostic) else ""
+        lines.append(f"- {kind}: {inventory['observed']} observados, `{inventory['reason']}`, "
+                     f"{len(inventory['possible_duplicates'])} posibles grupos repetidos{detail}")
+    by_date = defaultdict(list)
+    for row in report["items"]:
+        by_date[row["date"]].append(row)
+    for date, rows in sorted(by_date.items()):
+        counts = Counter(row["status"] for row in rows)
+        lines.append(f"- {date}: " + ", ".join(f"{status}={count}" for status, count in sorted(counts.items())))
+        for row in rows:
+            label = escape(" ".join(row["identity"].split())) if row["source"] != "no_verificada" else ""
+            lines.append(f"  - {row['kind']}: {label or 'Identidad por verificar'}: "
+                         f"`{row['status']}` (`{row['reason']}`, `{row['source']}`)")
+
+    summary = "\n".join(lines)
+    print(summary)
+    if github_summary := os.getenv("GITHUB_STEP_SUMMARY"):
+        with Path(github_summary).open("a", encoding="utf-8") as output:
+            print(summary, file=output)
+    if github_output := os.getenv("GITHUB_OUTPUT"):
+        with Path(github_output).open("a", encoding="utf-8") as output:
+            for key in ("verification_status", "editorial_status"):
+                print(f"{key}={report['summary'][key]}", file=output)
+            if notices := editorial_notices(report):
+                print("avisos=" + json.dumps({"as_of": report["as_of"], "items": notices}), file=output)
 
 
 def email_pending(report, state_path):
@@ -137,9 +193,7 @@ def email_pending(report, state_path):
     sent = json.loads(state_path.read_text(encoding="utf-8")) if state_path.is_file() else {}
     sent = {key: date for key, date in sent.items() if date >= report["as_of"]}
     pending = {}
-    for row in report["items"]:
-        if row["status"] not in ("faltante", "ambiguo", "sin_verificar"):
-            continue
+    for row in editorial_notices(report):
         stage = "vencimiento" if row["days_before"] <= 2 else "inicial"
         key = json.dumps([stage, *[row[k] for k in ("date", "kind", "key", "status")]])
         digest = hashlib.sha256(key.encode()).hexdigest()
@@ -167,15 +221,28 @@ def email_test():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--as-of", default=today_iso())
-    parser.add_argument("--report-input", type=Path, help="Send from a verified report produced by the review job.")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--report-input", type=Path, help="Send the editorial notices prepared by the review job.")
+    modes.add_argument("--github-summary", type=Path, help="Validate report and summarize it without sending mail.")
     parser.add_argument("--days", type=int, choices=range(1, 8), default=3, help="Number of days after today to check.")
-    parser.add_argument("--ordo-snapshot", type=Path, help="Verified public Ordo citations, used only for dates absent from live results.")
+    parser.add_argument("--ordo-snapshot", type=Path, help="Official Ordo citations verified on --as-of.")
+    parser.add_argument("--cec", type=Path, help="Optional CEC JSON; exact citations require the dated Ordo snapshot.")
     for name in ("ordo", "santos", "panel"):
         parser.add_argument(f"--{name}")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--mail-state", type=Path, help="Enable Gmail and persist successful notices.")
     parser.add_argument("--test-mail", action="store_true", help="Send a test message without editorial data.")
     args = parser.parse_args()
+    if args.github_summary:
+        if args.mail_state or args.test_mail:
+            parser.error("--github-summary no envia correo.")
+        schema = load_json(REPORT_SCHEMA)
+        report = load_json(args.github_summary)
+        if validate_value(value=report, schema=schema, root_schema=schema, path="$"):
+            print("El reporte de alarma no cumple el contrato.")
+            return 1
+        print_github_summary(report)
+        return 0
     if args.report_input:
         if not args.mail_state or args.test_mail:
             parser.error("--report-input requiere --mail-state.")
@@ -185,7 +252,8 @@ def main():
             parser.error("La revision requiere --ordo, --santos, --panel y --out.")
         inputs = [load_json(path) if path.is_file() else {} for path in map(Path, (args.ordo, args.santos, args.panel))]
         snapshot = load_json(args.ordo_snapshot) if args.ordo_snapshot else None
-        report = build_report(args.as_of, *inputs, window=range(1, args.days + 1), ordo_snapshot=snapshot)
+        cec = load_json(args.cec) if args.cec and args.cec.is_file() else None
+        report = build_report(args.as_of, *inputs, window=range(1, args.days + 1), ordo_snapshot=snapshot, cec=cec)
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     delivery = "solo_resumen"

@@ -1,0 +1,109 @@
+"""Shared identity and coverage rules for the read-only editorial catalog."""
+
+from collections import defaultdict
+import re
+import unicodedata
+
+
+BOOKS = {"mateo": "mt", "marcos": "mc", "lucas": "lc", "juan": "jn"}
+BOOK_PATTERN = r"mt|mc|lc|jn|mateo|marcos|lucas|juan"
+VERSE = r"\d+[a-z]?(?:-\d+[a-z]?)?"
+PASSAGE = rf"\d+,{VERSE}(?:\.{VERSE})*"
+REFERENCE = re.compile(rf"({BOOK_PATTERN})({PASSAGE}(?:;{PASSAGE})*)")
+
+SPACED_VERSE = r"\d+[a-z]?(?:[ \t]*[-\u2013\u2014][ \t]*\d+[a-z]?)?"
+SPACED_PASSAGE = rf"\d+[ \t]*,[ \t]*{SPACED_VERSE}(?:[ \t]*\.[ \t]*{SPACED_VERSE})*"
+REFERENCE_IN_TEXT = re.compile(
+    rf"\b(?P<book>{BOOK_PATTERN})[ \t]*(?P<citation>{SPACED_PASSAGE}(?:[ \t]*;[ \t]*{SPACED_PASSAGE})*)(?!\w)",
+    re.IGNORECASE,
+)
+UNCONFIRMED_CONTINUATION = re.compile(r"[ \t]*(?:\bo\b|/|[-\u2013\u2014]|;|[,.][ \t]*\d)", re.IGNORECASE)
+
+
+def reference_key(value):
+    if not isinstance(value, str):
+        return ""
+    value = re.sub(r"\s+", "", value.casefold().replace("\u2013", "-").replace("\u2014", "-"))
+    value = re.sub(r"^san(?=mateo|marcos|lucas|juan)", "", value)
+    match = REFERENCE.fullmatch(value.rstrip("."))
+    if not match:
+        return ""
+    book, citation = match.groups()
+    return BOOKS.get(book, book) + citation
+
+
+def find_reference(*texts):
+    for text in texts:
+        if not isinstance(text, str):
+            continue
+        match = REFERENCE_IN_TEXT.search(text)
+        if match is None:
+            continue
+        if UNCONFIRMED_CONTINUATION.match(text, match.end()):
+            return ""
+        book = match.group("book").casefold()
+        return BOOKS.get(book, book).capitalize() + " " + match.group("citation")
+    return ""
+
+
+def normalize_text(value):
+    value = unicodedata.normalize("NFKD", value).casefold()
+    value = "".join(char for char in value if not unicodedata.combining(char))
+    return re.sub(r"[^a-z0-9]+", " ", value).strip()
+
+
+def saint_key(value):
+    if not isinstance(value, str):
+        return ""
+    value = re.sub(r"\s*\(\d{4}\s*[-\u2013]\s*\d{4}\)\s*$", "", value)
+    # Drop known role suffixes, but keep other name qualifiers.
+    if "," in value:
+        name, suffix = value.rsplit(",", 1)
+        roles = {"papa", "martir", "virgen", "obispo", "obispa", "presbitero", "religioso", "religiosa", "abad", "abadesa"}
+        if normalize_text(suffix) in roles:
+            return normalize_text(name)
+    return normalize_text(value)
+
+
+def indexed(items, field, normalize):
+    index = defaultdict(dict)
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        key = normalize(item.get(field))
+        admin_id = item.get("admin_id")
+        if key and type(admin_id) in (int, str) and str(admin_id).strip():
+            index[key][str(admin_id)] = item
+    return index
+
+
+def coverage_reason(panel, kind, index):
+    if kind not in panel:
+        return "lectura_sin_resultado"
+    for error in panel.get("summary", {}).get("errors", []):
+        scope, sep, _ = error.partition(":") if isinstance(error, str) else ("", "", "")
+        if not sep or scope not in ("evangelios", "santos") or scope == kind:
+            return "lectura_con_errores"
+    records = panel[kind]
+    coverage = panel.get("coverage", {}).get(kind, {})
+    if coverage.get("complete") is not True:
+        return "cobertura_no_acreditada"
+    total = coverage.get("expected_total")
+    if type(total) is not int or total != len(records):
+        return "total_no_reconciliado"
+    if len({admin_id for group in index.values() for admin_id in group}) != len(records):
+        return "identidades_no_validas"
+    return "cobertura_verificada"
+
+
+def classify(index, key, complete):
+    if not key:
+        return "sin_verificar", "fuente_no_verificada", []
+    ids = sorted(index.get(key, {}))
+    if len(ids) > 1:
+        return "ambiguo", "varias_coincidencias", ids
+    if not complete:
+        return "sin_verificar", "coincidencia_observada" if ids else "catalogo_incompleto", ids
+    if ids:
+        return "encontrado", "coincidencia_unica", ids
+    return "faltante", "ausencia_confirmada", ids
