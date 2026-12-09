@@ -157,6 +157,8 @@ Para la primera revisión del panel se puede usar el equipo local con una sesió
 
 **Confirmación sin pendientes.** En modo manual `avisos` desde `main`, una revisión exitosa, verificada y sin faltantes ni ambigüedades produce un correo con la ventana de fechas. Se registra una confirmación por fecha base y extensión de la ventana. Si se restaura el recibo, relanzar la misma ventana no vuelve a enviarla. Un informe parcial no genera una confirmación sin pendientes. El modo `solo_resumen` no usa Gmail y sigue siendo el predeterminado. No se activa un horario.
 
+El paso de entrega de Actions utiliza `scripts/alarma_correo.sh`. La prueba de integración ejecuta ese mismo script y el programa real de informes, con un sustituto local del transporte de Gmail. Comprueba la confirmación sin pendientes, el diagnóstico con faltantes confirmados, la deduplicación y el modo sin correo. No prueba la recepción en Gmail ni requiere credenciales.
+
 Para autorizar desde la raíz del repositorio con el JSON descargado desde Google Cloud:
 
 ```bash
