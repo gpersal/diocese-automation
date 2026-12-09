@@ -228,7 +228,8 @@ async function fetchReadingDays({ startDate, daysAhead, headed }, onProgress = a
     );
   }
 
-  const browser = await chromium.launch({ headless: !headed });
+  const browser = await chromium.launch({ headless: !headed,
+    channel: process.env.ALARMA_CHROME_CHANNEL === "chrome" ? "chrome" : undefined });
   const context = await browser.newContext({
     locale: "es-CO",
     timezoneId: TIMEZONE,

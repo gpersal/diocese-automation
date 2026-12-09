@@ -493,7 +493,8 @@ async function fromPanel(args) {
   if (!args.manualLogin && (!process.env.DIOCESIS_USERNAME || !process.env.DIOCESIS_PASSWORD)) {
     throw new Error("Faltan variables de entorno: DIOCESIS_USERNAME, DIOCESIS_PASSWORD.");
   }
-  const browser = await chromium.launch({ headless: !args.headed && !args.manualLogin });
+  const browser = await chromium.launch({ headless: !args.headed && !args.manualLogin,
+    channel: process.env.ALARMA_CHROME_CHANNEL === "chrome" ? "chrome" : undefined });
   const context = await browser.newContext({
     locale: "es-CO",
     timezoneId: TIMEZONE,

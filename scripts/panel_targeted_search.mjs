@@ -113,7 +113,9 @@ async function main() {
     await writeFile(output + ".tmp", JSON.stringify(result), { mode: 0o600 });
     await rename(output + ".tmp", output);
   };
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({
+    channel: process.env.ALARMA_CHROME_CHANNEL === "chrome" ? "chrome" : undefined,
+  });
   let stage = "login";
   try {
     const context = await browser.newContext({

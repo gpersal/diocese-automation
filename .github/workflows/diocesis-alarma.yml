@@ -29,7 +29,9 @@ concurrency:
 jobs:
   alarma:
     if: ${{ inputs.correo != 'prueba' }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    env:
+      ALARMA_CHROME_CHANNEL: chrome
     timeout-minutes: 45
     outputs:
       avisos: ${{ steps.summary.outputs.avisos }}
@@ -49,14 +51,15 @@ jobs:
             echo '::error::El alcance debe ser un entero entre 1 y 7.'
             exit 1
           fi
-          umask 077
-          mkdir -p output/alarma
           echo "ALARMA_DATE=$as_of" >> "$GITHUB_ENV"
           echo "ALARMA_DAYS=$days" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      - name: Create private working directory
+        run: install -d -m 700 output/alarma
 
       - uses: actions/setup-python@v5
         with:
@@ -73,7 +76,11 @@ jobs:
         continue-on-error: true
         run: |
           npm ci
-          npx playwright install --with-deps chromium
+          node --input-type=module - <<'JS'
+          import { chromium } from "playwright";
+          const browser = await chromium.launch({ channel: "chrome", timeout: 20_000 });
+          await browser.close();
+          JS
 
       - name: Read Ordo
         id: ordo
@@ -89,6 +96,7 @@ jobs:
       - name: Prepare dated Ordo evidence
         id: ordo_snapshot
         if: ${{ !cancelled() && steps.ordo.outcome != 'success' }}
+        continue-on-error: true
         env:
           ORDO_SNAPSHOT_JSON: ${{ inputs.ordo_snapshot_json }}
         run: |
