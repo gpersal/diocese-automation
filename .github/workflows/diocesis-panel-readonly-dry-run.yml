@@ -147,6 +147,7 @@ jobs:
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         continue-on-error: true
         env:
+          ALARMA_SEARCH_DIAGNOSTICS: output/alarma/search-diagnostics.md
           DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
           DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
         run: |
@@ -157,6 +158,7 @@ jobs:
           umask 077
           bash scripts/alarma_retry.sh Panel 105s node scripts/panel_targeted_search.mjs \
             output/alarma/preliminary.json output/alarma/panel-search.json
+          if [[ -f output/alarma/search-diagnostics.md ]]; then cat output/alarma/search-diagnostics.md; fi
 
       - name: Build report
         id: report
