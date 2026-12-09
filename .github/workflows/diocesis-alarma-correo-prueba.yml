@@ -8,6 +8,13 @@ on:
         type: boolean
         required: true
         default: false
+      caso:
+        description: "Caso ficticio para el buzón piloto"
+        type: choice
+        default: simple
+        options:
+          - simple
+          - editorial_simulado
 
 permissions:
   contents: read
@@ -26,7 +33,10 @@ jobs:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
-          sparse-checkout: scripts/gmail_alarma.py
+          sparse-checkout: |
+            scripts/gmail_alarma.py
+            scripts/alarma_aviso.py
+            scripts/alarma_correo_piloto.py
           sparse-checkout-cone-mode: false
 
       - name: Enviar un correo de prueba por Gmail
@@ -36,6 +46,11 @@ jobs:
           ALARMA_GMAIL_REFRESH_TOKEN: ${{ secrets.ALARMA_GMAIL_REFRESH_TOKEN }}
           ALARMA_EMAIL_FROM: ${{ secrets.ALARMA_EMAIL_FROM }}
           ALARMA_EMAIL_TO: ${{ secrets.ALARMA_EMAIL_TO }}
+          CASO: ${{ inputs.caso }}
         run: |
-          python3 scripts/gmail_alarma.py prueba
+          case "$CASO" in
+            simple) python3 scripts/gmail_alarma.py prueba ;;
+            editorial_simulado) python3 scripts/alarma_correo_piloto.py --confirmar-envio ;;
+            *) echo 'Caso de prueba no reconocido.' >&2; exit 1 ;;
+          esac
           echo 'Gmail aceptó el correo de prueba. Confirma la recepción en el buzón.' >> "$GITHUB_STEP_SUMMARY"
