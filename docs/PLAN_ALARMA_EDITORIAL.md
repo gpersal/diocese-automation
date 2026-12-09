@@ -33,6 +33,8 @@ La [corrida manual de catálogo](https://github.com/gpersal/diocese-automation/a
 
 La [siguiente prueba](https://github.com/gpersal/diocese-automation/actions/runs/48407141392) esperó la carga del formulario y confirmó la sesión en el primer intento con los mismos secrets. La lectura observó siete registros en cada catálogo, sin reconciliar un total. La mejora confirma el acceso en esa corrida, no la cobertura. No se declararon ausencias ni se enviaron avisos.
 
+Las pruebas posteriores confirmaron un paginador numerado y que la segunda página responde por GET con fichas nuevas. La [lectura extendida](https://github.com/gpersal/diocese-automation/actions/runs/48409805176) observó 22 evangelios y 21 santos, pero detectó IDs compartidos entre páginas y no acreditó el cierre. La variante probada localmente sigue leyendo páginas que aportan IDs nuevos, sin certificar ausencias si hay superposición y no se reconcilia un total declarado. Si el recorrido no acredita cobertura, el siguiente contraste es la búsqueda de cada cita y cada nombre en la interfaz.
+
 ## Orden de implementación
 
 | Trabajo | Responsable sugerido | Entregable y criterio de aceptación |

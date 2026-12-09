@@ -210,6 +210,7 @@ export async function extractListFromPage(page, url, kind, maxItems) {
   let expectedTotal = null;
   let numberedPageCount = null;
   let finishedNumberedPages = false;
+  let repeatedNumberedRecords = false;
   let paginationError = null;
   let readError = null;
   const target = new URL(url);
@@ -260,18 +261,27 @@ export async function extractListFromPage(page, url, kind, maxItems) {
           page.getByRole("link", { name: /^\d+$/ }),
         ).filter({ visible: true });
         const labels = (await numbered.allTextContents()).map((text) => Number(text.trim()));
-        if (labels.length < 2 || !labels.every((value, n) => value === n + 1)
-          || (numberedPageCount !== null && numberedPageCount !== labels.length)) break;
-        numberedPageCount = labels.length;
-        if (records.size - priorSize !== rows.length) {
-          paginationError = "repeated_catalogue_records";
+        if (numberedPageCount === null) {
+          if (index !== 0 || labels.length < 2 || !labels.every((value, n) => value === n + 1)) break;
+          numberedPageCount = labels.length;
+        }
+        if (labels.some((label) => label > numberedPageCount)) {
+          paginationError = "numbered_page_bound_changed";
           break;
+        }
+        if (records.size - priorSize !== rows.length) {
+          repeatedNumberedRecords = true;
         }
         if (index + 1 === numberedPageCount) {
-          finishedNumberedPages = true;
+          finishedNumberedPages = labels.includes(numberedPageCount);
           break;
         }
-        advance = numbered.nth(index + 1);
+        const nextIndex = labels.indexOf(index + 2);
+        if (nextIndex === -1 || labels.lastIndexOf(index + 2) !== nextIndex) {
+          paginationError = "numbered_page_missing";
+          break;
+        }
+        advance = numbered.nth(nextIndex);
         if (!(await advance.isEnabled())) break;
       }
       const href = await advance.getAttribute("href");
@@ -302,14 +312,14 @@ export async function extractListFromPage(page, url, kind, maxItems) {
   }
 
   const complete = !readError && !paginationError &&
-    (expectedTotal !== null ? records.size === expectedTotal : finishedNumberedPages);
+    (expectedTotal !== null ? records.size === expectedTotal : finishedNumberedPages && !repeatedNumberedRecords);
   return {
     items: [...records.values()],
     coverage: {
       complete,
       expected_total: expectedTotal ?? (complete ? records.size : null),
       reason: complete ? (expectedTotal === null ? "numbered_pages_exhausted" : "declared_total_matched")
-        : readError || paginationError || "total_not_verified",
+        : readError || paginationError || (repeatedNumberedRecords ? "repeated_catalogue_records" : "total_not_verified"),
     },
     ...(readError ? { error: readError } : {}),
   };

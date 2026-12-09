@@ -137,14 +137,18 @@ class PanelIndexPlaywrightFixtureTest(unittest.TestCase):
             await page.route("https://panel.example.test/**", route => {
               const q = new URL(route.request().url()).searchParams;
               const n = Number(q.get("page") || 1);
-              const numbered = [1, 2, 3].map(i => `<a href="?page=${i}">${i}</a>`).join("");
-              const id = q.has("repeat") ? 1 : n;
-              const body = `<main><article><h3>Santo ${id}</h3><a href="${url}/${id}/editar">Editar</a></article>${numbered}</main>`;
+              const numbers = n === 1 ? [1, 2, 3] : [2, 3];
+              const overlap = q.has("overlap");
+              const numbered = numbers.map(i => `<a href="?page=${i}${overlap ? '&overlap=1' : ''}">${i}</a>`).join("");
+              const rows = (overlap && n === 2 ? [1, 2] : [n]).map(id =>
+                `<article><h3>Santo ${id}</h3><a href="${url}/${id}/editar">Editar</a></article>`).join("");
+              const body = `<main>${rows}${numbered}</main>`;
               return route.fulfill({ contentType: "text/html", body });
             });
             const full = await extractListFromPage(page, url, "santos", 10);
             const limited = await extractListFromPage(page, url, "santos", 2);
-            console.log(JSON.stringify({ full, limited }));
+            const overlap = await extractListFromPage(page, url + "?overlap=1", "santos", 10);
+            console.log(JSON.stringify({ full, limited, overlap }));
           } finally {
             await browser.close();
           }
@@ -157,6 +161,9 @@ class PanelIndexPlaywrightFixtureTest(unittest.TestCase):
         self.assertEqual(payload["full"]["coverage"], {"complete": True, "expected_total": 3,
                                                        "reason": "numbered_pages_exhausted"})
         self.assertFalse(payload["limited"]["coverage"]["complete"])
+        self.assertEqual(len(payload["overlap"]["items"]), 3)
+        self.assertEqual(payload["overlap"]["coverage"]["reason"], "repeated_catalogue_records")
+        self.assertFalse(payload["overlap"]["coverage"]["complete"])
 
     def test_catalogue_recovers_after_a_transient_response(self) -> None:
         script = '''
