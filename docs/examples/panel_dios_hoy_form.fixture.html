@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8">
+    <title>Dios Hoy fixture</title>
+  </head>
+  <body>
+    <main>
+      <section aria-label="Calendario Dios Hoy">
+        <button type="button">Agregar día</button>
+        <button type="button">Editar día</button>
+        <div role="gridcell">2026-06-15</div>
+      </section>
+
+      <form aria-label="Formulario Dios Hoy">
+        <label for="fecha">Fecha</label>
+        <input id="fecha" name="date" value="2026-06-15">
+
+        <label for="titulo">Título del día</label>
+        <input id="titulo" name="title" value="Lunes de la XI semana del tiempo ordinario">
+
+        <label for="color">Color del día</label>
+        <select id="color" name="color">
+          <option selected>Verde</option>
+        </select>
+
+        <label for="evangelio">Evangelio del día</label>
+        <input id="evangelio" name="gospel" value="42">
+
+        <label for="santo">Santo del día</label>
+        <input id="santo" name="saint" value="7">
+
+        <label for="autor">Autor</label>
+        <input id="autor" name="author" value="Monseñor Ejemplo">
+
+        <label for="reflexion">Reflexión del día</label>
+        <div id="reflexion" contenteditable="true">Reflexión del día:</div>
+
+        <button type="button">Guardar</button>
+      </form>
+    </main>
+  </body>
+</html>

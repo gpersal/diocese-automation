@@ -1,0 +1,91 @@
+name: Dios Hoy - Panel dry-run (solo lectura)
+
+on:
+  workflow_dispatch:
+    inputs:
+      probe_real_panel:
+        description: "Validar el panel real, sin cambios. Desmarcado: solo fixture local."
+        type: boolean
+        default: false
+      sample_date:
+        description: "Fecha visible en el panel (YYYY-MM-DD); por defecto hoy en Bogota."
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  panel-readonly:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+
+      - name: Verify manifest and local fixture
+        run: |
+          npm run panel:manifest:check
+          npm run panel:manifest:probe -- \
+            --fixture-html docs/examples/panel_dios_hoy_form.fixture.html \
+            --sample-date 2026-06-15 \
+            --out output/panel/manifest_probe.json \
+            --strict
+          npm run contracts:validate -- \
+            --schema docs/specs/contratos/panel_manifest_probe.schema.json \
+            --artifact output/panel/manifest_probe.json
+
+      - name: Probe the real panel (read only)
+        if: ${{ inputs.probe_real_panel }}
+        env:
+          DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
+          DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
+          SAMPLE_DATE: ${{ inputs.sample_date }}
+        run: |
+          if [[ -z "$DIOCESIS_USERNAME" || -z "$DIOCESIS_PASSWORD" ]]; then
+            echo "::error::El workflow no recibio ambos secrets DIOCESIS_USERNAME y DIOCESIS_PASSWORD."
+            exit 1
+          fi
+          echo "Ambos secrets del panel estan disponibles para este job."
+
+          sample_date="${SAMPLE_DATE:-$(TZ=America/Bogota date +%F)}"
+          if [[ ! "$sample_date" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || ! date -d "$sample_date" +%F >/dev/null 2>&1; then
+            echo "::error::La fecha de muestra debe ser una fecha valida en formato YYYY-MM-DD."
+            exit 1
+          fi
+
+          # Logs de Actions son visibles en repositorios publicos.
+          if ! npm run panel:manifest:probe -- \
+            --sample-date "$sample_date" \
+            --out output/panel/manifest_probe.real.json >/dev/null 2>&1; then
+            echo "::error::No se pudo completar la lectura. Verifica el acceso al panel y usa la ejecucion local para diagnosticar."
+            exit 1
+          fi
+
+      - name: Report panel selector checks
+        if: ${{ inputs.probe_real_panel }}
+        run: |
+          npm run contracts:validate -- \
+            --schema docs/specs/contratos/panel_manifest_probe.schema.json \
+            --artifact output/panel/manifest_probe.real.json
+
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          probe = json.loads(Path("output/panel/manifest_probe.real.json").read_text(encoding="utf-8"))
+          summary = probe["summary"]
+          print(f"Selectores: {summary['passed']} aprobados, {summary['failed']} fallidos, {summary['manual']} manuales.")
+          for check in probe["checks"]:
+              print(f"- {check['scope']}/{check['name']}: {check['status']} ({check['reason']})")
+          if not summary["selector_checks_passed"]:
+              raise SystemExit(1)
+          PY

@@ -1,0 +1,141 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://diocesisdeneiva.org/schemas/panel_manifest_probe.schema.json",
+  "title": "Panel Manifest Probe",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "generated_at",
+    "timezone",
+    "source",
+    "target_module",
+    "sample_date",
+    "source_artifacts",
+    "checks",
+    "summary"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "panel.manifest_probe.v1"
+    },
+    "generated_at": {
+      "type": "string"
+    },
+    "timezone": {
+      "const": "America/Bogota"
+    },
+    "source": {
+      "enum": ["fixture", "panel-readonly-playwright"]
+    },
+    "target_module": {
+      "const": "dios_hoy"
+    },
+    "sample_date": {
+      "type": "string"
+    },
+    "source_artifacts": {
+      "type": "object",
+      "required": ["manifest"],
+      "properties": {
+        "manifest": {
+          "type": "string"
+        },
+        "fixture_html": {
+          "type": "string"
+        },
+        "redacted_html": {
+          "type": "string"
+        },
+        "screenshot": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "checks": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/check"
+      }
+    },
+    "summary": {
+      "$ref": "#/$defs/summary"
+    }
+  },
+  "additionalProperties": false,
+  "$defs": {
+    "check": {
+      "type": "object",
+      "required": [
+        "name",
+        "scope",
+        "selector_strategy",
+        "selector",
+        "required",
+        "status",
+        "reason",
+        "matches"
+      ],
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "scope": {
+          "enum": ["flow_step", "field"]
+        },
+        "selector_strategy": {
+          "type": "string"
+        },
+        "selector": {
+          "type": "string"
+        },
+        "required": {
+          "type": "boolean"
+        },
+        "status": {
+          "enum": ["passed", "failed", "manual"]
+        },
+        "reason": {
+          "type": "string"
+        },
+        "matches": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "summary": {
+      "type": "object",
+      "required": ["total", "passed", "failed", "manual", "selector_checks_passed", "errors"],
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "manual": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "selector_checks_passed": {
+          "type": "boolean"
+        },
+        "errors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

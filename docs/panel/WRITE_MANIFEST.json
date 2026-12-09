@@ -1,0 +1,142 @@
+{
+  "schema_version": "panel.write_manifest.v1",
+  "generated_at": "2026-06-15T00:00:00+00:00",
+  "timezone": "America/Bogota",
+  "target_module": "dios_hoy",
+  "base_url": "https://admin.diocesisdeneiva.org/espiritualidad/dios-hoy",
+  "write_enabled": false,
+  "selector_status": "draft",
+  "idempotency": {
+    "strategy": "upsert_by_date",
+    "key_field": "form_payload.date",
+    "manual_content_policy": "preserve_manual_reflection"
+  },
+  "guards": {
+    "required_qa_decision": "approved_for_panel_write",
+    "required_confirmation_phrase": "DIOS_HOY_PANEL_WRITE",
+    "required_env": [
+      "DIOCESIS_USERNAME",
+      "DIOCESIS_PASSWORD"
+    ],
+    "preserve_reflection_marker": "Reflexión del día:",
+    "delete_existing_content": false
+  },
+  "flows": [
+    {
+      "name": "upsert_day",
+      "status": "draft",
+      "entry_url": "https://admin.diocesisdeneiva.org/espiritualidad/dios-hoy",
+      "steps": [
+        {
+          "name": "login",
+          "kind": "navigation",
+          "selector_strategy": "url",
+          "selector": "https://admin.diocesisdeneiva.org/auth/login?callbackUrl=%2Fdashboard",
+          "required": true
+        },
+        {
+          "name": "open_day",
+          "kind": "calendar",
+          "selector_strategy": "text_or_role",
+          "selector": "date cell matching form_payload.date",
+          "required": true
+        },
+        {
+          "name": "open_create_or_edit",
+          "kind": "button",
+          "selector_strategy": "text_or_role",
+          "selector": "Agregar día|Editar día",
+          "required": true
+        },
+        {
+          "name": "save_day",
+          "kind": "button",
+          "selector_strategy": "text_or_role",
+          "selector": "Guardar|Agregar día|Actualizar",
+          "required": true
+        }
+      ],
+      "fields": [
+        {
+          "name": "date",
+          "payload_path": "form_payload.date",
+          "required": true,
+          "selector_strategy": "label",
+          "selector": "Fecha",
+          "write_mode": "fill"
+        },
+        {
+          "name": "title",
+          "payload_path": "form_payload.title",
+          "required": true,
+          "selector_strategy": "label",
+          "selector": "Título del día",
+          "write_mode": "fill"
+        },
+        {
+          "name": "color",
+          "payload_path": "form_payload.color",
+          "required": true,
+          "selector_strategy": "label",
+          "selector": "Color del día",
+          "write_mode": "select_by_text"
+        },
+        {
+          "name": "gospel",
+          "payload_path": "form_payload.gospel_admin_id",
+          "required": true,
+          "selector_strategy": "relation_selector",
+          "selector": "Evangelio del día",
+          "write_mode": "select_by_admin_id"
+        },
+        {
+          "name": "saint",
+          "payload_path": "form_payload.saint_admin_id",
+          "required": false,
+          "selector_strategy": "relation_selector",
+          "selector": "Santo del día",
+          "write_mode": "select_by_admin_id"
+        },
+        {
+          "name": "author",
+          "payload_path": "form_payload.author_name",
+          "required": true,
+          "selector_strategy": "label",
+          "selector": "Autor",
+          "write_mode": "fill"
+        },
+        {
+          "name": "reflection_marker",
+          "payload_path": "form_payload.reflection_marker",
+          "required": true,
+          "selector_strategy": "wysiwyg",
+          "selector": "Reflexión del día",
+          "write_mode": "append_if_missing"
+        }
+      ],
+      "post_validations": [
+        {
+          "name": "date_visible",
+          "payload_path": "form_payload.date"
+        },
+        {
+          "name": "gospel_selected",
+          "payload_path": "form_payload.gospel_admin_id"
+        },
+        {
+          "name": "reflection_marker_preserved",
+          "payload_path": "form_payload.reflection_marker"
+        }
+      ]
+    }
+  ],
+  "summary": {
+    "flows": 1,
+    "fields": 7,
+    "required_fields": 6,
+    "blockers": [
+      "manifest.write_enabled_false",
+      "manifest.selectors_not_validated"
+    ]
+  }
+}
