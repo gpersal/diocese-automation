@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { chromium } from "playwright";
-import { appendFile, readFile, writeFile, mkdir } from "node:fs/promises";
+import { readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { installReadonlyGuard, loginPanelReadonly } from "./panel_manifest_probe.mjs";
@@ -277,38 +277,23 @@ export async function extractListFromPage(page, url, kind, maxItems) {
       const href = await advance.getAttribute("href");
       if (href && !href.startsWith("#") && !isCatalogue(new URL(href, page.url()).href)) break;
 
-      const currentUrl = page.url();
-      const oldIds = rows.map((row) => String(row.admin_id));
-      const methods = new Set();
-      const observer = (request) => {
-        if (new URL(request.url()).origin === target.origin) methods.add(request.method());
-      };
-      page.on("request", observer);
-      const before = await advance.evaluate(el => ({
-        tag: el.tagName, hasHref: Boolean(el.getAttribute("href")),
-        insideForm: Boolean(el.closest("form")), current: el.getAttribute("aria-current") === "page",
-      }));
+      const oldIds = new Set(rows.map((row) => row.admin_id));
       await advance.click({ timeout: 10_000 });
       if (readError) break;
-      await page.waitForFunction(({ kind, oldIds, currentUrl }) => {
-        const links = [...document.querySelectorAll(`a[href*="/espiritualidad/${kind}/"]`)];
-        const idPattern = new RegExp(`/espiritualidad/${kind}/(\\d+)(?:/|$)`);
-        return links.some((link) => {
-          const id = new URL(link.href).pathname.match(idPattern)?.[1];
-          return id && !oldIds.includes(id);
-        }) || (location.href !== currentUrl && document.readyState === "complete" && links.length === 0);
-      }, { kind, oldIds, currentUrl }, { timeout: 10_000 }).catch(() => { paginationError = "pagination_did_not_advance"; });
-      page.off("request", observer);
-      const observed = await readListPage(page, kind);
-      if (process.env.CATALOGUE_DIAGNOSTIC_PATH && index === 0) {
-        await appendFile(process.env.CATALOGUE_DIAGNOSTIC_PATH, "PAGINATION_SIGNAL " + kind + " " + JSON.stringify({
-          before, methods: [...methods].filter(method => /^(GET|HEAD|POST|PUT|PATCH|DELETE)$/.test(method)),
-          url_changed: page.url() !== currentUrl,
-          new_rows: observed.rows.filter(row => !oldIds.includes(String(row.admin_id))).length,
-          row_count: observed.rows.length, timeout: Boolean(paginationError),
-        }) + "\n");
+      const deadline = Date.now() + 12_000;
+      let advanced = false;
+      while (!readError && Date.now() < deadline) {
+        const view = await readListPage(page, kind).catch(() => null);
+        if (view?.rows.some((row) => !oldIds.has(row.admin_id))) {
+          advanced = true;
+          break;
+        }
+        await new Promise((resolve) => setTimeout(resolve, 150));
       }
-      if (paginationError) break;
+      if (!advanced) {
+        paginationError = "pagination_did_not_advance";
+        break;
+      }
     }
   } catch (error) {
     readError ||= error?.name === "TimeoutError" ? "request_timeout" : "read_failed";
