@@ -27,7 +27,8 @@ async function search(page, kind, input, button, query) {
   const initial = JSON.stringify((await readListPage(page, kind)).rows);
   await input.fill(query, { timeout: 5000 });
   await button.click({ timeout: 5000 });
-  const deadline = Date.now() + 6000;
+  const started = Date.now();
+  const deadline = started + 6500;
   let last = null;
   let lastChange = Date.now();
   while (Date.now() < deadline) {
@@ -40,7 +41,8 @@ async function search(page, kind, input, button, query) {
       }
       const url = new URL(page.url());
       if (url.origin !== origin || url.pathname !== "/espiritualidad/" + kind) return [];
-      if ((page.url() !== before || signature !== initial) && Date.now() - lastChange >= 500) return view.rows;
+      if ((page.url() !== before || signature !== initial || Date.now() - started >= 3000)
+        && Date.now() - lastChange >= 500) return view.rows;
     }
     await sleep(150);
   }
