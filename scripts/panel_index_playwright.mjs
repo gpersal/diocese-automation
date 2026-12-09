@@ -368,11 +368,8 @@ export async function readListPage(page, kind) {
       for (let ancestor = anchor.parentElement; ancestor && ancestor !== document.body; ancestor = ancestor.parentElement) {
         const ids = new Set([...ancestor.querySelectorAll("a[href]")].map(a => idFromHref(a.href)).filter(id => id !== null));
         if (ids.size > 1) break;
-        if (ancestor.querySelector("h1, h2, h3, h4, h5, h6")) {
-          row = ancestor;
-          break;
-        }
         row = ancestor;
+        if (ancestor.querySelector("h1, h2, h3, h4, h5, h6")) break;
       }
       if (seenElements.has(row)) continue;
       seenElements.add(row);
@@ -383,7 +380,7 @@ export async function readListPage(page, kind) {
         const full = lines.map(line => line.replace(/^cita(?: b[ií]blica)?\s*:\s*/i, "")).find(line =>
           /^(?:(?:San\s+)?(?:Mateo|Marcos|Lucas|Juan)|Mt|Mc|Lc|Jn)\s*\d+\s*[,.:]/i.test(line));
         const bare = lines.map(line => line.replace(/^cita(?: b[ií]blica)?\s*:\s*/i, "")).find(line =>
-          /^\d+\s*[,.:]\s*\d+\w*(?:\s*[-–.][\d\s\w-]+)+$/.test(line));
+          /^\d+\s*,\s*\d+[a-z]?(?:\s*[-–.]\s*\d+[a-z]?)*$/i.test(line));
         const book = lines.find(line => /^(?:evangelio\s+seg[uú]n\s*:?[ ]*)?(?:san\s+)?(?:Mateo|Marcos|Lucas|Juan)$/i.test(line));
         const reference = full || (bare && book ? `${book.replace(/^evangelio\s+seg[uú]n\s*:?[ ]*/i, "")} ${bare}` : "");
         const heading = row.querySelector("h1, h2, h3, h4, h5, h6");

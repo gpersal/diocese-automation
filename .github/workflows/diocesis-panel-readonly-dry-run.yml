@@ -1,4 +1,4 @@
-name: Dios Hoy - Piloto de catálogo (solo lectura)
+name: Dios Hoy - Piloto integrado (solo lectura)
 
 on:
   workflow_dispatch:
@@ -6,44 +6,197 @@ on:
       probe_real_panel:
         type: boolean
         default: false
-      sample_date:
+      dias:
+        description: "Días siguientes a revisar (de 1 a 7)"
+        type: number
+        default: 3
+      ordo_snapshot_json:
+        description: "Opcional: JSON público de citas del Ordo verificadas hoy, sin datos privados"
         type: string
-        required: false
+      correo:
+        description: "Solo resumen, avisos editoriales o correo de prueba"
+        type: choice
+        default: solo_resumen
+        options:
+          - solo_resumen
+          - avisos
+          - prueba
 
 permissions:
   contents: read
 
+concurrency:
+  group: diocesis-alarma-editorial
+  cancel-in-progress: false
+
 jobs:
-  panel-readonly:
-    if: ${{ inputs.probe_real_panel && inputs.sample_date == '2026-12-09' }}
+  alarma:
+    if: ${{ inputs.probe_real_panel }}
     runs-on: ubuntu-latest
-    timeout-minutes: 18
+    timeout-minutes: 45
+    outputs:
+      avisos: ${{ steps.summary.outputs.avisos }}
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: '22'
+          cache: npm
+
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Leer catálogo sin modificarlo
+
+      - name: Set Bogota date
+        env:
+          DAYS: ${{ inputs.dias }}
+        run: |
+          days="${DAYS:-3}"
+          if [[ ! "$days" =~ ^[1-7]$ ]]; then
+            echo '::error::El alcance debe ser un entero entre 1 y 7.'
+            exit 1
+          fi
+          mkdir -p output/alarma
+          echo "ALARMA_DATE=$(TZ=America/Bogota date +%F)" >> "$GITHUB_ENV"
+          echo "ALARMA_DAYS=$days" >> "$GITHUB_ENV"
+
+      - name: Read Ordo
+        id: ordo
+        continue-on-error: true
+        run: |
+          start=$(date -d "$ALARMA_DATE + 1 day" +%F)
+          if ! bash scripts/alarma_retry.sh Ordo 150s node scripts/ordo_lecturas_playwright.mjs --start-date "$start" --days-ahead "$((ALARMA_DAYS - 1))" --out output/alarma/ordo.json; then
+            echo '::warning::No se pudo verificar el Ordo.'
+            exit 1
+          fi
+
+      - name: Prepare dated Ordo evidence
+        id: ordo_snapshot
+        if: ${{ !cancelled() && steps.ordo.outcome == 'failure' }}
+        env:
+          ORDO_SNAPSHOT_JSON: ${{ inputs.ordo_snapshot_json }}
+        run: |
+          if [[ -n "$ORDO_SNAPSHOT_JSON" ]]; then
+            printf '%s\n' "$ORDO_SNAPSHOT_JSON" > output/alarma/ordo-snapshot.json
+          else
+            exit 0
+          fi
+          if python3 -c 'import json, sys; s=json.load(open(sys.argv[1], encoding="utf-8")); sys.exit(not (isinstance(s, dict) and s.get("verified_on") == sys.argv[2] and s.get("source") == "https://web-ordo-colombiano.cec.org.co/inicio" and isinstance(s.get("items"), list)))' output/alarma/ordo-snapshot.json "$ALARMA_DATE" 2>/dev/null; then
+            echo 'validated=true' >> "$GITHUB_OUTPUT"
+          else
+            rm output/alarma/ordo-snapshot.json
+            echo '::warning::El respaldo del Ordo no corresponde a la fecha o tiene formato incorrecto.'
+          fi
+
+      - name: Read CEC for the dated fallback
+        id: cec
+        if: ${{ !cancelled() && steps.ordo.outcome == 'failure' }}
+        continue-on-error: true
+        run: |
+          start=$(date -d "$ALARMA_DATE + 1 day" +%F)
+          if ! bash scripts/alarma_retry.sh CEC 65s python3 scripts/cec_evangelio_scraper.py --start-date "$start" --days-ahead "$((ALARMA_DAYS - 1))" --out output/alarma/cec.json; then
+            echo '::warning::No se pudo consultar la CEC para el respaldo fechado.'
+            exit 1
+          fi
+
+      - name: Read ACI Prensa
+        id: aci
+        continue-on-error: true
+        run: |
+          start=$(date -d "$ALARMA_DATE + 1 day" +%F)
+          if ! bash scripts/alarma_retry.sh ACI 65s python3 scripts/fase1_santos.py --start-date "$start" --days-ahead "$((ALARMA_DAYS - 1))" --dry-run --no-details --out output/alarma/santos.json; then
+            echo '::warning::No se pudo verificar ACI Prensa.'
+            exit 1
+          fi
+
+      - name: Read the panel
         id: panel
         continue-on-error: true
         env:
           DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
           DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
         run: |
-          umask 077
-          mkdir -p output/alarma
-          bash scripts/alarma_retry.sh Panel 200s node scripts/panel_search_pilot.mjs output/alarma/search-diagnostic.json
-      - name: Resumir el cruce con la evidencia de hoy
-        if: ${{ !cancelled() }}
-        run: |
-          umask 077
-          mkdir -p output/alarma
-          if [[ ! -s output/alarma/search-diagnostic.json ]]; then
-            echo 'La búsqueda no produjo evidencia.' >> "$GITHUB_STEP_SUMMARY"
+          if ! bash scripts/alarma_retry.sh Panel 360s node scripts/panel_index_playwright.mjs --no-debug --read-attempts 3 --max-items 10000 --out output/alarma/panel.json; then
+            echo '::warning::No se pudo verificar el panel. Comprueba los secrets y el acceso de lectura.'
             exit 1
           fi
-          tee -a "$GITHUB_STEP_SUMMARY" < output/alarma/search-diagnostic.json
+
+      - name: Prepare catalogue verification
+        id: prepare
+        continue-on-error: true
+        run: |
+          umask 077
+          flags=(--cec output/alarma/cec.json)
+          if [[ -f output/alarma/ordo-snapshot.json ]]; then
+            flags+=(--ordo-snapshot output/alarma/ordo-snapshot.json)
+          fi
+          python3 scripts/alarma_dios_hoy.py --as-of "$ALARMA_DATE" \
+            --days "$ALARMA_DAYS" \
+            --ordo output/alarma/ordo.json --santos output/alarma/santos.json \
+            --panel output/alarma/panel.json --out output/alarma/preliminary.json \
+            "${flags[@]}"
+
+      - name: Search for unverified citations and saints
+        id: panel_search
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        continue-on-error: true
+        env:
+          DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
+          DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
+        run: |
+          if ! python3 -c 'import json,sys; sys.exit(not any(row["status"]=="sin_verificar" and row["identity"] for row in json.load(open(sys.argv[1]))["items"]))' output/alarma/preliminary.json; then
+            echo 'No hay identidades pendientes para buscar.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          umask 077
+          bash scripts/alarma_retry.sh Panel 105s node scripts/panel_targeted_search.mjs \
+            output/alarma/preliminary.json output/alarma/panel-search.json
+
+      - name: Build report
+        id: report
+        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          flags=(--cec output/alarma/cec.json --panel-busqueda output/alarma/panel-search.json)
+          if [[ -f output/alarma/ordo-snapshot.json ]]; then
+            flags+=(--ordo-snapshot output/alarma/ordo-snapshot.json)
+          fi
+          umask 077
+          python3 scripts/alarma_dios_hoy.py --as-of "$ALARMA_DATE" \
+            --days "$ALARMA_DAYS" \
+            --ordo output/alarma/ordo.json --santos output/alarma/santos.json \
+            --panel output/alarma/panel.json --out output/alarma/reporte.json "${flags[@]}"
+
+      - name: Summarize editorial check
+        id: summary
+        if: ${{ !cancelled() }}
+        env:
+          ORDO_OUTCOME: ${{ steps.ordo.outcome }}
+          CEC_OUTCOME: ${{ steps.cec.outcome }}
+          ACI_OUTCOME: ${{ steps.aci.outcome }}
+          PANEL_OUTCOME: ${{ steps.panel.outcome }}
+          SEARCH_OUTCOME: ${{ steps.panel_search.outcome }}
+          REPORT_OUTCOME: ${{ steps.report.outcome }}
+        run: |
+          printf '\n## Resultado de etapas\n\n- Ordo: %s\n- CEC: %s\n- ACI Prensa: %s\n- Panel: %s\n- Búsqueda dirigida: %s\n- Construcción del informe: %s\n\n' \
+            "$ORDO_OUTCOME" "$CEC_OUTCOME" "$ACI_OUTCOME" "$PANEL_OUTCOME" "$SEARCH_OUTCOME" "$REPORT_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$REPORT_OUTCOME" != success ]]; then
+            echo 'No se generó el informe; consulta la primera etapa fallida u omitida.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if ! python3 scripts/alarma_dios_hoy.py --github-summary output/alarma/reporte.json; then
+            echo 'El informe no pudo validarse; no se habilita el envío de avisos.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Require verified source and catalog coverage
+        if: ${{ !cancelled() && steps.summary.outputs.verification_status != 'verified' }}
+        run: |
+          echo '::error::Verificación técnica incompleta. Revisa el resumen de la alarma.'
+          exit 1
