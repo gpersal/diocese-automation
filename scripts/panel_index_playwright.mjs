@@ -15,6 +15,7 @@ function parseArgs(argv) {
     out: null,
     headed: false,
     manualLogin: false,
+    readAttempts: 1,
     maxItems: 200,
     fixtureEvangeliosHtml: null,
     fixtureSantosHtml: null,
@@ -26,6 +27,7 @@ function parseArgs(argv) {
     if (arg === "--out") out.out = argv[++i];
     else if (arg === "--headed") out.headed = true;
     else if (arg === "--manual-login") out.manualLogin = true;
+    else if (arg === "--read-attempts") out.readAttempts = Number(argv[++i]);
     else if (arg === "--max-items") out.maxItems = Number.parseInt(argv[++i], 10);
     else if (arg === "--fixture-evangelios-html") out.fixtureEvangeliosHtml = argv[++i];
     else if (arg === "--fixture-santos-html") out.fixtureSantosHtml = argv[++i];
@@ -41,6 +43,7 @@ function parseArgs(argv) {
   if (!Number.isInteger(out.maxItems) || out.maxItems < 1) {
     throw new Error("--max-items debe ser un entero >= 1.");
   }
+  if (![1, 2, 3].includes(out.readAttempts)) throw new Error("--read-attempts debe estar entre 1 y 3.");
   return out;
 }
 
@@ -53,6 +56,7 @@ Opciones:
   --out FILE                         Ruta JSON de salida. Default: stdout.
   --headed                           Muestra navegador en modo panel.
   --manual-login                     Abre Chromium y espera el inicio de sesion local.
+  --read-attempts N                  Reintentos de lectura por modulo, de 1 a 3 intentos totales.
   --max-items N                      Limite por listado. Default: 200.
   --fixture-evangelios-html FILE     Fixture HTML de evangelios.
   --fixture-santos-html FILE         Fixture HTML de santos.
@@ -386,12 +390,18 @@ function buildPayload({ evangelios, santos, source, coverage, errors = [] }) {
   };
 }
 
-export async function readCatalogues(page, urls, maxItems, onError = () => {}) {
+export async function readCatalogues(page, urls, maxItems, onError = () => {}, attempts = 1) {
   const records = {};
   const coverage = {};
   const errors = [];
   for (const kind of ["evangelios", "santos"]) {
-    const result = await extractListFromPage(page, urls[kind], kind, maxItems);
+    let result;
+    for (let attempt = 1; attempt <= attempts; attempt += 1) {
+      const current = await extractListFromPage(page, urls[kind], kind, maxItems);
+      if (!result || current.coverage.complete || current.items.length >= result.items.length) result = current;
+      if (!/^(?:http_(?:429|5\d\d)|request_timeout|read_failed)$/.test(current.error || "")) break;
+      if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
+    }
     records[kind] = result.items;
     coverage[kind] = result.coverage;
     if (result.error) {
@@ -439,7 +449,8 @@ async function fromPanel(args) {
     }
     stage = "read";
     return await readCatalogues(page, { evangelios: EVANGELIOS_URL, santos: SANTOS_URL }, args.maxItems,
-      (kind) => args.debug ? dumpDebug(page, args.debugDir, kind).catch(() => {}) : undefined);
+      (kind) => args.debug ? dumpDebug(page, args.debugDir, kind).catch(() => {}) : undefined,
+      args.readAttempts);
   } catch (error) {
     if (args.debug) {
       await dumpDebug(page, args.debugDir, "error");

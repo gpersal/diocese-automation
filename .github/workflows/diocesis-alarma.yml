@@ -7,6 +7,9 @@ on:
         description: "Días siguientes a revisar (de 1 a 7)"
         type: number
         default: 3
+      ordo_snapshot_json:
+        description: "Opcional: JSON público de citas del Ordo verificadas hoy, sin datos privados"
+        type: string
       correo:
         description: "Solo resumen, avisos editoriales o correo de prueba"
         type: choice
@@ -27,7 +30,7 @@ jobs:
   alarma:
     if: ${{ inputs.correo != 'prueba' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     outputs:
       avisos: ${{ steps.summary.outputs.avisos }}
     steps:
@@ -65,8 +68,39 @@ jobs:
         continue-on-error: true
         run: |
           start=$(date -d "$ALARMA_DATE + 1 day" +%F)
-          if ! npm run --silent ordo:lecturas:playwright -- --start-date "$start" --days-ahead "$((ALARMA_DAYS - 1))" --out output/alarma/ordo.json; then
+          if ! bash scripts/alarma_retry.sh Ordo 150s node scripts/ordo_lecturas_playwright.mjs --start-date "$start" --days-ahead "$((ALARMA_DAYS - 1))" --out output/alarma/ordo.json; then
             echo '::warning::No se pudo verificar el Ordo.'
+            exit 1
+          fi
+
+      - name: Prepare dated Ordo evidence
+        id: ordo_snapshot
+        if: ${{ !cancelled() && steps.ordo.outcome == 'failure' }}
+        env:
+          ORDO_SNAPSHOT_JSON: ${{ inputs.ordo_snapshot_json }}
+        run: |
+          if [[ -n "$ORDO_SNAPSHOT_JSON" ]]; then
+            printf '%s\n' "$ORDO_SNAPSHOT_JSON" > output/alarma/ordo-snapshot.json
+          elif [[ "$ALARMA_DATE" == '2026-12-09' ]]; then
+            cp docs/examples/ordo_alarma_2026-12-10_a_12.json output/alarma/ordo-snapshot.json
+          else
+            exit 0
+          fi
+          if python3 -c 'import json, sys; s=json.load(open(sys.argv[1], encoding="utf-8")); sys.exit(not (isinstance(s, dict) and s.get("verified_on") == sys.argv[2] and s.get("source") == "https://web-ordo-colombiano.cec.org.co/inicio" and isinstance(s.get("items"), list)))' output/alarma/ordo-snapshot.json "$ALARMA_DATE" 2>/dev/null; then
+            echo 'validated=true' >> "$GITHUB_OUTPUT"
+          else
+            rm output/alarma/ordo-snapshot.json
+            echo '::warning::El respaldo del Ordo no corresponde a la fecha o tiene formato incorrecto.'
+          fi
+
+      - name: Read CEC for the dated fallback
+        id: cec
+        if: ${{ !cancelled() && steps.ordo.outcome == 'failure' }}
+        continue-on-error: true
+        run: |
+          start=$(date -d "$ALARMA_DATE + 1 day" +%F)
+          if ! bash scripts/alarma_retry.sh CEC 65s python3 scripts/cec_evangelio_scraper.py --start-date "$start" --days-ahead "$((ALARMA_DAYS - 1))" --out output/alarma/cec.json; then
+            echo '::warning::No se pudo consultar la CEC para el respaldo fechado.'
             exit 1
           fi
 
@@ -75,7 +109,7 @@ jobs:
         continue-on-error: true
         run: |
           start=$(date -d "$ALARMA_DATE + 1 day" +%F)
-          if ! python3 scripts/fase1_santos.py --start-date "$start" --days-ahead "$((ALARMA_DAYS - 1))" --dry-run --no-details --out output/alarma/santos.json >/dev/null 2>&1; then
+          if ! bash scripts/alarma_retry.sh ACI 65s python3 scripts/fase1_santos.py --start-date "$start" --days-ahead "$((ALARMA_DAYS - 1))" --dry-run --no-details --out output/alarma/santos.json; then
             echo '::warning::No se pudo verificar ACI Prensa.'
             exit 1
           fi
@@ -87,7 +121,7 @@ jobs:
           DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
           DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
         run: |
-          if ! node scripts/panel_index_playwright.mjs --no-debug --max-items 10000 --out output/alarma/panel.json >/dev/null; then
+          if ! bash scripts/alarma_retry.sh Panel 360s node scripts/panel_index_playwright.mjs --no-debug --read-attempts 3 --max-items 10000 --out output/alarma/panel.json; then
             echo '::warning::No se pudo verificar el panel. Comprueba los secrets y el acceso de lectura.'
             exit 1
           fi
@@ -96,9 +130,9 @@ jobs:
         id: report
         continue-on-error: true
         run: |
-          flags=()
-          if [[ "$ALARMA_DATE" == '2026-12-09' ]]; then
-            flags+=(--ordo-snapshot docs/examples/ordo_alarma_2026-12-10_a_12.json)
+          flags=(--cec output/alarma/cec.json)
+          if [[ -f output/alarma/ordo-snapshot.json ]]; then
+            flags+=(--ordo-snapshot output/alarma/ordo-snapshot.json)
           fi
           python3 scripts/alarma_dios_hoy.py --as-of "$ALARMA_DATE" \
             --days "$ALARMA_DAYS" \
@@ -110,49 +144,28 @@ jobs:
         id: summary
         if: ${{ !cancelled() }}
         env:
-          REPORT_OUTCOME: ${{ steps.report.outcome }}
           ORDO_OUTCOME: ${{ steps.ordo.outcome }}
+          CEC_OUTCOME: ${{ steps.cec.outcome }}
           ACI_OUTCOME: ${{ steps.aci.outcome }}
           PANEL_OUTCOME: ${{ steps.panel.outcome }}
+          REPORT_OUTCOME: ${{ steps.report.outcome }}
         run: |
-          python3 scripts/validate_artifacts.py \
-            --schema docs/specs/contratos/alarma_dios_hoy.schema.json \
-            --artifact output/alarma/reporte.json >/dev/null
-          python3 - <<'PY'
-          from collections import Counter
-          import json
-          import os
-          from pathlib import Path
+          printf '\n## Resultado de etapas\n\n- Ordo: %s\n- CEC: %s\n- ACI Prensa: %s\n- Panel: %s\n- Construcción del informe: %s\n\n' \
+            "$ORDO_OUTCOME" "$CEC_OUTCOME" "$ACI_OUTCOME" "$PANEL_OUTCOME" "$REPORT_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$REPORT_OUTCOME" != success ]]; then
+            echo 'No se generó el informe; consulta la primera etapa fallida u omitida.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          if ! python3 scripts/alarma_dios_hoy.py --github-summary output/alarma/reporte.json; then
+            echo 'El informe no pudo validarse; no se habilita el envío de avisos.' >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
 
-          report = json.loads(Path('output/alarma/reporte.json').read_text(encoding='utf-8'))
-          lines = ['# Alarma editorial', '']
-          for label, name in (('Ordo', 'ORDO_OUTCOME'), ('ACI Prensa', 'ACI_OUTCOME'), ('Panel', 'PANEL_OUTCOME')):
-              lines.append(f"- {label} · {os.environ[name]}")
-          for kind, inventory in report['inventory'].items():
-              complete = 'verificada' if inventory['complete'] else 'parcial'
-              lines.append(f"- {kind} · {inventory['observed']} observados · cobertura {complete} · "
-                           f"{len(inventory['possible_duplicates'])} posibles grupos repetidos")
-          for date in sorted({item['date'] for item in report['items']}):
-              counts = Counter(row['status'] for row in report['items'] if row['date'] == date)
-              lines.append(f"- {date} · " + ', '.join(f'{status}={count}' for status, count in sorted(counts.items())))
-              for item in report['items']:
-                  if item['date'] == date:
-                      label = item['identity'] or 'Identidad por verificar'
-                      lines.append(f"  - {item['kind']} · {label} · {item['status']}")
-          summary = '\n'.join(lines)
-          print(summary)
-          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as output:
-              print(summary, file=output)
-          problems = {'faltante', 'ambiguo', 'sin_verificar'}
-          public_fields = ('date', 'days_before', 'kind', 'identity', 'key', 'status', 'module_url', 'deadline')
-          notices = [{key: row[key] for key in public_fields} for row in report['items'] if row['status'] in problems]
-          if notices:
-              with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
-                  print('avisos=' + json.dumps({'as_of': report['as_of'], 'items': notices}), file=output)
-          if os.environ['REPORT_OUTCOME'] != 'success' or any(row['status'] in problems for row in report['items']):
-              print('::error::Hay pendientes editoriales o datos sin verificar. Revisa el resumen.')
-              raise SystemExit(1)
-          PY
+      - name: Require verified source and catalog coverage
+        if: ${{ !cancelled() && steps.summary.outputs.verification_status != 'verified' }}
+        run: |
+          echo '::error::Verificación técnica incompleta. Revisa el resumen de la alarma.'
+          exit 1
 
   correo:
     needs: alarma

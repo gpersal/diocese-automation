@@ -29,6 +29,8 @@ from typing import Optional
 
 import ssl
 
+from panel_catalog_match import find_reference
+
 try:
     import certifi  # type: ignore
 except Exception:  # pragma: no cover
@@ -121,14 +123,8 @@ def _extract_target_date_from_title(title: str, year: int) -> Optional[str]:
 
 
 def _extract_abbr_and_ref(title: str) -> tuple[str, str]:
-    # Try to capture "Mt 5, 13-16" / "Mc 6, 30-34" etc.
-    m = re.search(r"\b(Mt|Mc|Lc|Jn)\s+(\d+,\s*\d+(?:-\d+)?)\b", title)
-    if not m:
-        # Fallback: maybe without space
-        m = re.search(r"\b(Mt|Mc|Lc|Jn)\s*(\d+,\s*\d+(?:-\d+)?)\b", title)
-    if not m:
-        return ("", "")
-    return (m.group(1), f"{m.group(1)} {m.group(2)}")
+    reference = find_reference(title)
+    return (reference.split(" ", 1)[0], reference) if reference else ("", "")
 
 
 def _extract_schema_text_div(html_bytes: bytes) -> str:

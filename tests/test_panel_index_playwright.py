@@ -126,6 +126,79 @@ class PanelIndexPlaywrightFixtureTest(unittest.TestCase):
         self.assertEqual(payload["full"]["items"][0]["reference"], "Mateo 21, 23-27.29a")
         self.assertFalse(payload["partial"]["coverage"]["complete"])
 
+    def test_catalogue_recovers_after_a_transient_response(self) -> None:
+        script = '''
+          import { chromium } from "playwright";
+          import { readCatalogues } from "./scripts/panel_index_playwright.mjs";
+          const origin = "https://panel.example.test";
+          const urls = Object.fromEntries(["evangelios", "santos"].map(k => [k, `${origin}/espiritualidad/${k}`]));
+          const browser = await chromium.launch();
+          let calls = 0;
+          try {
+            const page = await browser.newPage();
+            await page.route(`${origin}/**`, route => {
+              if (route.request().url() === urls.santos && ++calls === 1) return route.fulfill({ status: 503 });
+              return route.fulfill({ contentType: "text/html", body: "<main>Total: 0</main>" });
+            });
+            const report = await readCatalogues(page, urls, 10, undefined, 2);
+            console.log(JSON.stringify({ report, calls }));
+          } finally {
+            await browser.close();
+          }
+        '''
+        result = subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT,
+                                text=True, capture_output=True, timeout=45)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["calls"], 2)
+        self.assertEqual(payload["report"]["summary"]["errors"], [])
+        self.assertTrue(payload["report"]["coverage"]["santos"]["complete"])
+
+    def test_scope_of_http_failures_in_catalogue_read(self) -> None:
+        script = '''
+          import { chromium } from "playwright";
+          import { readCatalogues } from "./scripts/panel_index_playwright.mjs";
+          const browser = await chromium.launch();
+          const origin = "https://panel.example.test";
+          const base = origin + "/espiritualidad/";
+          const urls = { evangelios: base + "evangelios", santos: base + "santos" };
+          let failGospelPage = false;
+          try {
+            const context = await browser.newContext({ serviceWorkers: "block", offline: true });
+            await context.route("**/*", route => {
+              const url = new URL(route.request().url());
+              if (url.origin !== origin || route.request().method() !== "GET") return route.abort();
+              if (url.href === urls.santos || url.searchParams.has("page")) {
+                return route.fulfill({ status: 503, body: "PRIVATE ERROR BODY" });
+              }
+              const next = failGospelPage ? '<a rel="next" href="?page=2">Siguiente</a>' : '';
+              const body = `<main><p>Total: ${failGospelPage ? 2 : 1}</p>
+                <article><h3>Lectura</h3><p>Mateo 21, 23-27.29a</p>
+                <a href="${urls.evangelios}/42/editar">Editar</a></article>${next}</main>`;
+              return route.fulfill({ contentType: "text/html", body });
+            });
+            const page = await context.newPage();
+            const initial = await readCatalogues(page, urls, 10);
+            failGospelPage = true;
+            const pagination = await readCatalogues(page, urls, 10);
+            console.log(JSON.stringify({initial, pagination}));
+          } finally {
+            await browser.close();
+          }
+        '''
+        result = subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT,
+                                text=True, capture_output=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("PRIVATE ERROR BODY", result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["initial"]["summary"]["errors"], ["santos:http_503"])
+        self.assertTrue(payload["initial"]["coverage"]["evangelios"]["complete"])
+        self.assertEqual(payload["initial"]["coverage"]["santos"]["reason"], "http_503")
+        partial = payload["pagination"]
+        self.assertEqual(partial["summary"]["errors"], ["evangelios:http_503", "santos:http_503"])
+        self.assertEqual([row["admin_id"] for row in partial["evangelios"]], [42])
+        self.assertEqual(partial["coverage"]["evangelios"], {"complete": False, "expected_total": 2, "reason": "http_503"})
+
 
 if __name__ == "__main__":
     unittest.main()

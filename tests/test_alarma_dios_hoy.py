@@ -1,18 +1,26 @@
 from datetime import date, timedelta
+import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from contextlib import redirect_stdout
+from io import StringIO
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from alarma_dios_hoy import build_report, email_pending, email_test, reference_key
+from alarma_dios_hoy import build_report, email_pending, email_test, print_github_summary, reference_key
 from gmail_alarma import GmailError, SCOPE
 
 
 AS_OF = "2026-12-09"
 TARGETS = [(date.fromisoformat(AS_OF) + timedelta(days=n)).isoformat() for n in (1, 2, 3)]
 ORDO = {"items": [{"date": day, "sections": {"Evangelio": "Mt 21, 23-27\nTexto"}} for day in TARGETS]}
+ORDO_SNAPSHOT = {"source": "https://web-ordo-colombiano.cec.org.co/inicio", "verified_on": AS_OF, **ORDO}
+CEC = {"source": "cec", "items": [{"date": day, "citation_raw": "Mateo 21,23\u201327",
+                                   "link": "https://www.cec.org.co/evangelio-diario/ejemplo"} for day in TARGETS]}
 ACI = {"items": [{"date": day, "candidates": [{"name": "San Juan de la Cruz"}, {"name": "Santa Ejemplo"}]}
                  for day in TARGETS]}
 
@@ -25,6 +33,24 @@ def panel(evangelios=None, santos=None, complete=True):
 
 
 class EditorialAlarmTest(unittest.TestCase):
+    def test_one_catalogue_error_keeps_the_other_verified_with_public_diagnostic(self):
+        fixture = panel([{"reference": "Mt 21,23-27", "admin_id": 42}])
+        fixture["coverage"]["santos"] = {"complete": False, "expected_total": None, "reason": "http_503"}
+        fixture["summary"] = {"errors": ["santos:http_503"]}
+        report = build_report(AS_OF, ORDO, ACI, fixture)
+        self.assertEqual(report["summary"]["verification_status"], "incomplete")
+        self.assertEqual(report["inventory"]["santos"]["diagnostic"], "http_503")
+        self.assertEqual([row["status"] for row in report["items"][:3]],
+                         ["encontrado", "sin_verificar", "sin_verificar"])
+        for reason in ("http_503", "https://panel.example.test/?private=1"):
+            with self.subTest(reason=reason), patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": "", "GITHUB_OUTPUT": ""}), redirect_stdout(StringIO()) as output:
+                fixture["coverage"]["santos"]["reason"] = reason
+                print_github_summary(build_report(AS_OF, ORDO, ACI, fixture))
+                self.assertEqual("http_503" in output.getvalue(), reason == "http_503")
+                self.assertNotIn("private=1", output.getvalue())
+
+        fixture["summary"]["errors"].append("error global")
+        self.assertFalse(build_report(AS_OF, ORDO, ACI, fixture)["inventory"]["evangelios"]["complete"])
     def test_exact_citation_and_every_saint(self):
         report = build_report(AS_OF, ORDO, ACI, panel(
             [{"reference": "Mateo 21,23–27", "admin_id": 1}],
@@ -36,8 +62,13 @@ class EditorialAlarmTest(unittest.TestCase):
 
     def test_incomplete_inventory_never_claims_absence(self):
         report = build_report(AS_OF, ORDO, ACI, panel([], [{"name": "San Juan de la Cruz", "admin_id": 2}], False))
-        self.assertEqual([r["status"] for r in report["items"][:3]],
-                         ["sin_verificar", "encontrado", "sin_verificar"])
+        self.assertEqual([(r["status"], r["reason"]) for r in report["items"][:3]],
+                         [("sin_verificar", "catalogo_incompleto"),
+                          ("sin_verificar", "coincidencia_observada"),
+                          ("sin_verificar", "catalogo_incompleto")])
+        self.assertEqual(report["items"][1]["admin_ids"], ["2"])
+        self.assertEqual(report["summary"], {"verification_status": "incomplete",
+                                              "editorial_status": "no_confirmed_issues"})
 
     def test_duplicates_and_nonmatching_titles(self):
         report = build_report(AS_OF, ORDO, ACI, panel(
@@ -47,18 +78,134 @@ class EditorialAlarmTest(unittest.TestCase):
         self.assertEqual([r["status"] for r in report["items"][:3]], ["faltante", "ambiguo", "faltante"])
         self.assertEqual(report["inventory"]["santos"]["possible_duplicates"][0]["admin_ids"], ["3", "4"])
 
+    def test_partial_catalogue_can_confirm_ambiguity_but_not_unique_result(self):
+        report = build_report(AS_OF, ORDO, ACI, panel(santos=[
+            {"name": "San Juan de la Cruz", "admin_id": 3}, {"name": "San Juan de la Cruz", "admin_id": 4},
+        ], complete=False))
+        row = report["items"][1]
+        self.assertEqual((row["status"], row["reason"]), ("ambiguo", "varias_coincidencias"))
+        self.assertEqual(report["summary"], {"verification_status": "incomplete", "editorial_status": "needs_review"})
+
+    def test_coverage_counts_unique_ids_even_across_distinct_names(self):
+        report = build_report(AS_OF, ORDO, ACI, panel(santos=[
+            {"name": "San Ejemplo Uno", "admin_id": 3}, {"name": "Santa Ejemplo Dos", "admin_id": "3"},
+        ]))
+        self.assertFalse(report["inventory"]["santos"]["complete"])
+        self.assertEqual(report["inventory"]["santos"]["reason"], "identidades_no_validas")
+        self.assertTrue(all(row["status"] == "sin_verificar" for row in report["items"] if row["kind"] == "santos"))
+
     def test_optional_saint_and_source_failure(self):
         aci = {"items": [{"date": TARGETS[0], "status": "optional_missing", "candidates": []}]}
         report = build_report(AS_OF, {}, aci, panel())
         self.assertEqual([r["status"] for r in report["items"]],
                          ["sin_verificar", "sin_santo_en_aci"] + ["sin_verificar"] * 4)
+        self.assertEqual(report["items"][1]["source"], "aci")
+        self.assertEqual(report["items"][2]["reason"], "fuente_no_verificada")
+        invalid_aci = {**aci, "summary": {"errors": ["acceso"]}}
+        report = build_report(AS_OF, ORDO, invalid_aci, panel())
+        self.assertEqual(report["items"][1]["status"], "sin_verificar")
 
     def test_snapshot_only_fills_dates_missing_from_live_ordo(self):
-        snapshot = {"items": [*ORDO["items"], {"date": "2026-12-13", "sections": {"Evangelio": "Jn 1, 6-8"}}]}
+        snapshot = {**ORDO_SNAPSHOT, "items": [*ORDO["items"], {"date": "2026-12-13", "sections": {"Evangelio": "Jn 1, 6-8"}}]}
         live = {"items": [{"date": TARGETS[0], "sections": {"Evangelio": "Mt 11, 11-15"}}]}
         report = build_report(AS_OF, live, ACI, panel(), ordo_snapshot=snapshot)
         gospels = [(row["date"], row["identity"]) for row in report["items"] if row["kind"] == "evangelios"]
         self.assertEqual(gospels, list(zip(TARGETS, ["Mt 11, 11-15", "Mt 21, 23-27", "Mt 21, 23-27"])))
+        self.assertEqual([r["source"] for r in report["items"] if r["kind"] == "evangelios"],
+                         ["ordo", "ordo_snapshot", "ordo_snapshot"])
+
+    def test_cec_requires_exact_citation_and_evidence_for_the_same_date(self):
+        cec = {**CEC, "items": [CEC["items"][0], {**CEC["items"][1], "citation_raw": "Mt 21,23-27a"}, CEC["items"][2]]}
+        snapshot = {**ORDO_SNAPSHOT, "items": ORDO["items"][:2]}
+        report = build_report(AS_OF, {}, ACI, panel(), ordo_snapshot=snapshot, cec=cec)
+        gospels = [row for row in report["items"] if row["kind"] == "evangelios"]
+        self.assertEqual([(row["source"], row["reason"], row["status"]) for row in gospels], [
+            ("cec_corroborada", "ausencia_confirmada", "faltante"),
+            ("no_verificada", "cec_cita_discrepante", "sin_verificar"),
+            ("no_verificada", "cec_sin_referencia_oficial", "sin_verificar"),
+        ])
+        self.assertEqual(gospels[0]["reference_evidence"], {"official_source": ORDO_SNAPSHOT["source"],
+                         "verified_on": AS_OF, "cec_article": CEC["items"][0]["link"]})
+        self.assertEqual(report["summary"]["verification_status"], "incomplete")
+
+    def test_stale_or_unofficial_snapshot_cannot_verify_cec(self):
+        for snapshot in ({**ORDO_SNAPSHOT, "verified_on": "2026-12-08"},
+                         {**ORDO_SNAPSHOT, "source": "https://example.test"},
+                         {**ORDO_SNAPSHOT, "items": [*ORDO["items"], ORDO["items"][0]]}):
+            with self.subTest(snapshot=snapshot):
+                report = build_report(AS_OF, {}, ACI, panel(), ordo_snapshot=snapshot, cec=CEC)
+                self.assertEqual(report["items"][0]["reason"], "cec_sin_referencia_oficial")
+
+    def test_live_ordo_has_priority_and_bad_cec_data_are_not_trusted(self):
+        cec = {**CEC, "items": [*CEC["items"], CEC["items"][0]]}
+        verified = build_report(AS_OF, ORDO, ACI, panel(), ordo_snapshot=ORDO_SNAPSHOT, cec=cec)
+        self.assertEqual(verified["items"][0]["source"], "ordo")
+        for cec in (cec, {**CEC, "items": [{**CEC["items"][0], "link": "https://example.test/evangelio-diario/ejemplo"}]}):
+            report = build_report(AS_OF, {}, ACI, panel(), ordo_snapshot=ORDO_SNAPSHOT, cec=cec)
+            self.assertEqual(report["items"][0]["reason"], "cec_datos_no_validos")
+
+    def test_cli_workflow_summary_distinguishes_editorial_and_technical_outcomes(self):
+        private_id = 983472192
+        catalogue = panel([{"reference": "Mt 21,23-27", "admin_id": private_id}])
+        for aci, expected_status, expect_notices in [
+            (ACI, "verified", True), ({}, "incomplete", False),
+        ]:
+            with self.subTest(status=expected_status), tempfile.TemporaryDirectory() as tmp:
+                base = Path(tmp)
+                script = Path(__file__).resolve().parents[1] / "scripts" / "alarma_dios_hoy.py"
+                inputs = []
+                for flag, data in [("ordo", ORDO), ("santos", aci), ("panel", catalogue)]:
+                    path = base / f"{flag}.json"
+                    path.write_text(json.dumps(data))
+                    inputs.extend((f"--{flag}", str(path)))
+                report = base / "report.json"
+                process = subprocess.run([sys.executable, str(script), "--as-of", AS_OF, *inputs,
+                                          "--out", str(report)], capture_output=True, text=True)
+                self.assertEqual(process.returncode, 0, process.stderr)
+                summary, output = base / "summary.md", base / "github-output"
+                result = subprocess.run([sys.executable, str(script), "--github-summary", str(report)],
+                                        env={**os.environ, "GITHUB_STEP_SUMMARY": str(summary), "GITHUB_OUTPUT": str(output)},
+                                        capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                public = summary.read_text()
+                for day in TARGETS:
+                    self.assertIn(day, public)
+                self.assertIn(expected_status, public)
+                self.assertNotIn(str(private_id), public)
+                values = dict(line.split("=", 1) for line in output.read_text().splitlines())
+                self.assertEqual(values["verification_status"], expected_status)
+                if expect_notices:
+                    notices = json.loads(values["avisos"])["items"]
+                    self.assertEqual(len(notices), 6)
+                    self.assertTrue(all(row["status"] == "faltante" and "admin_ids" not in row for row in notices))
+                else:
+                    self.assertIn("fuente_no_verificada", public)
+                    self.assertNotIn("avisos", values)
+
+    def test_cli_validates_cec_fallback_and_omits_the_discrepant_date_from_notices(self):
+        with tempfile.TemporaryDirectory() as directory:
+            base = Path(directory)
+            script = Path(__file__).resolve().parents[1] / "scripts" / "alarma_dios_hoy.py"
+            report = base / "report.json"
+            cec = {**CEC, "items": [{**CEC["items"][0], "citation_raw": "Mt 21,23-27a"}, *CEC["items"][1:]]}
+            cmd = [sys.executable, str(script), "--as-of", AS_OF, "--out", str(report)]
+            for key, data in (("ordo", {}), ("santos", ACI), ("panel", panel()),
+                              ("ordo-snapshot", ORDO_SNAPSHOT), ("cec", cec)):
+                path = base / (key + ".json")
+                path.write_text(json.dumps(data))
+                cmd.extend(("--" + key, str(path)))
+            subprocess.run(cmd, check=True, capture_output=True)
+            flags = base / "github-output"
+            result = subprocess.run([sys.executable, str(script), "--github-summary", str(report)],
+                                    env={**os.environ, "GITHUB_OUTPUT": str(flags), "GITHUB_STEP_SUMMARY": ""},
+                                    capture_output=True, text=True, check=True)
+            self.assertIn("cec_cita_discrepante", result.stdout)
+            self.assertIn("cec_corroborada", result.stdout)
+            self.assertNotIn("https://www.cec.org.co/evangelio-diario/ejemplo", result.stdout)
+            outputs = dict(line.split("=", 1) for line in flags.read_text().splitlines())
+            self.assertEqual(outputs["verification_status"], "incomplete")
+            notices = json.loads(outputs["avisos"])["items"]
+            self.assertEqual([row["date"] for row in notices if row["kind"] == "evangelios"], TARGETS[1:])
 
     def test_reference_cannot_match_truncated_prefix(self):
         self.assertEqual(reference_key("Jn 1, 1-5.9-14"), "jn1,1-5.9-14")
@@ -76,6 +223,20 @@ class EditorialAlarmTest(unittest.TestCase):
             self.assertEqual(email_pending(report, state), "enviado")
             self.assertEqual(email_pending(report, state), "sin_avisos_nuevos")
             send.assert_called_once()
+
+    @patch("alarma_dios_hoy.gmail_settings", return_value=("client", "secret", "refresh", "sender", "recipient"))
+    @patch("alarma_dios_hoy.send_email", side_effect=[GmailError("Proveedor no disponible"), None])
+    def test_failed_delivery_can_be_retried_and_skips_technical_failures(self, send, settings):
+        report = build_report(AS_OF, {}, ACI, panel())
+        with tempfile.TemporaryDirectory() as tmp:
+            state = Path(tmp) / "sent.json"
+            with self.assertRaises(GmailError):
+                email_pending(report, state)
+            self.assertFalse(state.exists())
+            self.assertEqual(email_pending(report, state), "enviado")
+            self.assertEqual(email_pending(report, state), "sin_avisos_nuevos")
+            self.assertEqual(send.call_args_list[0], send.call_args_list[1])
+            self.assertNotIn("sin_verificar", send.call_args.args[2])
 
     @patch("alarma_dios_hoy.gmail_settings", return_value=("client", "secret", "refresh", "sender", "recipient"))
     @patch("gmail_alarma.send_email")
