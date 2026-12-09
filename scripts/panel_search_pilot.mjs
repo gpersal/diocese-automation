@@ -10,7 +10,8 @@ const normalize = value => String(value || "").normalize("NFD").replace(/\p{Diac
   .toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 const citation = value => normalize(value).replace(/^(san )?mateo\b/, "mt")
   .replace(/^(san )?lucas\b/, "lc").replace(/^(san )?marcos\b/, "mc").replace(/^(san )?juan\b/, "jn");
-const saint = value => normalize(String(value || "").replace(/,\s*(?:papa|virgen)\s*$/i, ""));
+const saint = value => normalize(String(value || "").replace(/,\s*(?:papa|virgen)\s*$/i, ""))
+  .replace(/^fiesta de (?:la )?/, "");
 const terms = {
   evangelios: [
     ["Mt 11, 11-15", ["11, 11-15", "11,11-15", "11-15"]],
@@ -39,7 +40,7 @@ async function settle(page, kind, initial) {
     const signals = await page.evaluate(() => {
       const root = document.querySelector("main") || document.body;
       return {
-        empty: /(?:no se encontraron|no hay|sin)\s+(?:ning[uú]n\s+)?(?:resultados|registros|evangelios|santos)|ning[uú]n resultado|no encontramos/i.test(root.innerText),
+        empty: /no se encontr(?:aron|ó|o)|(?:no hay|sin)\s+(?:ning[uú]n\s+)?(?:resultados|registros|evangelios|santos)|ning[uú]n resultado|no encontramos|no existen/i.test(root.innerText),
         busy: Boolean(root.querySelector('[aria-busy="true"],[role="progressbar"]')),
         pages: root.querySelectorAll('a[href*="page="],button[aria-current="page"]').length,
       };
@@ -102,7 +103,9 @@ async function probe(page, kind) {
     else await input.press("Enter", { timeout: 3000 });
     return settle(page, kind, initial);
   }
-  const positiveTerm = kind === "evangelios" ? known[identity] : known[identity].split(/\s+/).filter(part => part.length > 4).at(-1) || known[identity];
+  const positiveTerm = kind === "evangelios"
+    ? known[identity]?.match(/\d[\d\s,.:–-]+/)?.[0]?.trim() || known.title
+    : known[identity].split(/\s+/).filter(part => part.length > 4).at(-1) || known[identity];
   const positive = await search(positiveTerm || known.title);
   const negative = await search("zzzdioshoysincoincidenciazzzz");
   const checks = {
@@ -126,7 +129,13 @@ async function probe(page, kind) {
       for (const row of view.rows) {
         if (canonical(row[identity]) === canonical(name)) { exact++; matches.add(row.admin_id); }
       }
-      evidence.push({ rows: view.rows.length, exact, empty: view.empty, pages: view.pages });
+      const related = view.rows.filter(row => {
+        const key = canonical(row[identity]);
+        return key && canonical(name) !== key &&
+          (canonical(name).endsWith(" " + key) || key.endsWith(" " + canonical(name)));
+      }).length;
+      evidence.push({ rows: view.rows.length, identified: view.rows.filter(row => row[identity]).length,
+        exact, related, empty: view.empty, pages: view.pages });
       if (exact) break;
     }
     candidates.push({ candidate: name, exact_observed: matches.size, evidence });
