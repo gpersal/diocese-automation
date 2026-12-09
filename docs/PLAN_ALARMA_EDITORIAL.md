@@ -39,6 +39,8 @@ La [prueba del buscador](https://github.com/gpersal/diocese-automation/actions/r
 
 La [corrida integrada sin respaldo fijo](https://github.com/gpersal/diocese-automation/actions/runs/48412390609) recibió HTTP 403 del Ordo. La CEC respondió pero no suministró citas para la ventana. ACI aportó el santoral y el panel respondió con cobertura parcial. Actions publicó un resumen incompleto y luego marcó el job como fallido. Esta corrida demuestra el manejo del fallo, no la disponibilidad diaria de las fuentes ni la validación integral de las búsquedas. Hace falta una vía de lectura del Ordo autorizada para el runner o un respaldo oficial con cobertura anticipada.
 
+Para una prueba manual con acceso autorizado al Ordo desde el equipo local, extraer la ventana con `scripts/ordo_lecturas_playwright.mjs` y generar el respaldo con `python3 scripts/prepare_ordo_snapshot.py <exportación> --days 3`. El comando exige una exportación del mismo día en Bogotá y una cita por cada fecha. Emite solo las referencias, sin el texto bíblico. Pasar el JSON a la entrada `ordo_snapshot_json` del disparador manual y usar el modo `solo_resumen` cuando se ejecute la alarma. No se usa una muestra fija del repositorio como respaldo automático. Este procedimiento manual no acredita una fuente disponible para la operación diaria.
+
 ## Orden de implementación
 
 | Trabajo | Responsable sugerido | Entregable y criterio de aceptación |

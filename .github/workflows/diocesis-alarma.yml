@@ -81,8 +81,6 @@ jobs:
         run: |
           if [[ -n "$ORDO_SNAPSHOT_JSON" ]]; then
             printf '%s\n' "$ORDO_SNAPSHOT_JSON" > output/alarma/ordo-snapshot.json
-          elif [[ "$ALARMA_DATE" == '2026-12-09' ]]; then
-            cp docs/examples/ordo_alarma_2026-12-10_a_12.json output/alarma/ordo-snapshot.json
           else
             exit 0
           fi
