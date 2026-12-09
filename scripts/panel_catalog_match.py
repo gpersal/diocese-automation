@@ -10,6 +10,11 @@ BOOK_PATTERN = r"mt|mc|lc|jn|mateo|marcos|lucas|juan"
 VERSE = r"\d+[a-z]?(?:-\d+[a-z]?)?"
 PASSAGE = rf"\d+,{VERSE}(?:\.{VERSE})*"
 REFERENCE = re.compile(rf"({BOOK_PATTERN})({PASSAGE}(?:;{PASSAGE})*)")
+CROSS_CHAPTER = re.compile(rf"(?P<book>{BOOK_PATTERN})(?P<chapter>\d+),(?P<first>\d+[a-z]?)"
+                           rf"-(?P<end_chapter>\d+),(?P<last>{VERSE}(?:\.{VERSE})*)")
+CATALOGUE_COMPACT_RANGES = {
+    "juan18,1-19,42", "marcos14,1-15,47",
+}
 
 SPACED_VERSE = r"\d+[a-z]?(?:[ \t]*[-\u2013\u2014][ \t]*\d+[a-z]?)?"
 SPACED_PASSAGE = rf"\d+[ \t]*,[ \t]*{SPACED_VERSE}(?:[ \t]*\.[ \t]*{SPACED_VERSE})*"
@@ -18,7 +23,8 @@ REFERENCE_IN_TEXT = re.compile(
     re.IGNORECASE,
 )
 UNCONFIRMED_CONTINUATION = re.compile(r"[ \t]*(?:\bo\b|/|[-\u2013\u2014]|;|[,.][ \t]*\d)", re.IGNORECASE)
-PANEL_REFERENCE_SUFFIX = re.compile(r"[ \t]+[-\u2013\u2014][ \t]+adviento[ \t]*\.?$", re.IGNORECASE)
+PANEL_REFERENCE_SUFFIX = re.compile(
+    r"[ \t]+[-\u2013\u2014][ \t]+(?:adviento|cuaresma|tiempo ordinario)[ \t]*\.?$", re.IGNORECASE)
 # ACI and the diocese name the same observance differently on December 10.
 SAINT_ALIASES = {"fiesta de la traslacion de la santa casa de loreto": "la santa casa de loreto",
                  "traslacion de la santa casa de loreto": "la santa casa de loreto"}
@@ -27,11 +33,12 @@ SAINT_ALIASES = {"fiesta de la traslacion de la santa casa de loreto": "la santa
 def reference_key(value):
     if not isinstance(value, str):
         return ""
+    original = value
     value = re.sub(r"\s+", "", value.casefold().replace("\u2013", "-").replace("\u2014", "-"))
     value = re.sub(r"^san(?=mateo|marcos|lucas|juan)", "", value)
     match = REFERENCE.fullmatch(value.rstrip("."))
     if not match:
-        return ""
+        return cross_chapter_key(original)
     book, citation = match.groups()
     return BOOKS.get(book, book) + citation
 
@@ -39,7 +46,32 @@ def reference_key(value):
 def panel_reference_key(value):
     if not isinstance(value, str):
         return ""
-    return reference_key(PANEL_REFERENCE_SUFFIX.sub("", value))
+    value = PANEL_REFERENCE_SUFFIX.sub("", value.strip())
+    value = re.sub(rf"^((?:san\s+)?(?:{BOOK_PATTERN}))\s*,\s*(?=\d)", r"\1 ", value, flags=re.I)
+    if key := reference_key(value):
+        return key
+    if key := cross_chapter_key(value, allow_catalogue_compact=True):
+        return key
+    # A comma after an already completed verse segment denotes another segment here.
+    if match := re.fullmatch(rf"({BOOK_PATTERN})\s*(\d+)\s*,\s*({VERSE}(?:\s*,\s*{VERSE}){{2,}})",
+                             value.casefold()):
+        book, chapter, verses = match.groups()
+        return reference_key(f"{book}{chapter}," + re.sub(r"\s*,\s*", ".", verses))
+    return ""
+
+
+def cross_chapter_key(value, allow_catalogue_compact=False):
+    text = value.strip().casefold().replace("\u2013", "-").replace("\u2014", "-")
+    compact = re.sub(r"\s+", "", text).rstrip(".")
+    match = CROSS_CHAPTER.fullmatch(compact)
+    if not match or int(match["chapter"]) >= int(match["end_chapter"]):
+        return ""
+    if not re.search(r"[a-z0-9]\s+-\s*[0-9]|[a-z0-9]\s*-\s+[0-9]", text):
+        if not allow_catalogue_compact or compact not in CATALOGUE_COMPACT_RANGES:
+            return ""
+    book = match["book"]
+    return (BOOKS.get(book, book) + match["chapter"] + "," + match["first"] + "-"
+            + match["end_chapter"] + "," + match["last"])
 
 
 def find_reference(*texts):
