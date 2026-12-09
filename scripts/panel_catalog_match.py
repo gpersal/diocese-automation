@@ -18,6 +18,10 @@ REFERENCE_IN_TEXT = re.compile(
     re.IGNORECASE,
 )
 UNCONFIRMED_CONTINUATION = re.compile(r"[ \t]*(?:\bo\b|/|[-\u2013\u2014]|;|[,.][ \t]*\d)", re.IGNORECASE)
+PANEL_REFERENCE_SUFFIX = re.compile(r"[ \t]+[-\u2013\u2014][ \t]+adviento[ \t]*\.?$", re.IGNORECASE)
+# ACI and the diocese name the same observance differently on December 10.
+SAINT_ALIASES = {"fiesta de la traslacion de la santa casa de loreto": "la santa casa de loreto",
+                 "traslacion de la santa casa de loreto": "la santa casa de loreto"}
 
 
 def reference_key(value):
@@ -30,6 +34,12 @@ def reference_key(value):
         return ""
     book, citation = match.groups()
     return BOOKS.get(book, book) + citation
+
+
+def panel_reference_key(value):
+    if not isinstance(value, str):
+        return ""
+    return reference_key(PANEL_REFERENCE_SUFFIX.sub("", value))
 
 
 def find_reference(*texts):
@@ -62,7 +72,8 @@ def saint_key(value):
         roles = {"papa", "martir", "virgen", "obispo", "obispa", "presbitero", "religioso", "religiosa", "abad", "abadesa"}
         if normalize_text(suffix) in roles:
             return normalize_text(name)
-    return normalize_text(value)
+    key = normalize_text(value)
+    return SAINT_ALIASES.get(key, key)
 
 
 def indexed(items, field, normalize):

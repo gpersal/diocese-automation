@@ -14,7 +14,7 @@ from cec_evangelio_scraper import article_url as cec_article_url
 
 from fase1_santos import parse_iso_date, today_iso
 from gmail_alarma import GmailError, gmail_settings, send_email, send_test
-from panel_catalog_match import classify, coverage_reason, indexed, reference_key, saint_key
+from panel_catalog_match import classify, coverage_reason, indexed, panel_reference_key, reference_key, saint_key
 from validate_artifacts import load_json, validate_value
 
 
@@ -84,7 +84,7 @@ def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=Non
     cec_by_date = readings_by_date(cec)
     cec_source = (cec or {}).get("source")
     santos_by_date = {item["date"]: item for item in santos.get("items", [])}
-    evangelios = indexed(panel.get("evangelios", []), "reference", reference_key)
+    evangelios = indexed(panel.get("evangelios", []), "reference", panel_reference_key)
     santoral = indexed(panel.get("santos", []), "name", saint_key)
     reasons = {
         kind: coverage_reason(panel, kind, index)
@@ -93,7 +93,7 @@ def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=Non
     coverage = {kind: reason == "cobertura_verificada" for kind, reason in reasons.items()}
     targeted = targeted or {}
     search_indexes = {
-        "evangelios": indexed(targeted.get("evangelios", []), "reference", reference_key),
+        "evangelios": indexed(targeted.get("evangelios", []), "reference", panel_reference_key),
         "santos": indexed(targeted.get("santos", []), "name", saint_key),
     }
     rows = []
