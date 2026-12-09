@@ -54,14 +54,15 @@ jobs:
             echo '::error::El alcance debe ser un entero entre 1 y 7.'
             exit 1
           fi
-          umask 077
-          mkdir -p output/alarma
           echo "ALARMA_DATE=$as_of" >> "$GITHUB_ENV"
           echo "ALARMA_DAYS=$days" >> "$GITHUB_ENV"
 
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      - name: Create private working directory
+        run: install -d -m 700 output/alarma
 
       - uses: actions/setup-python@v5
         with:
@@ -98,6 +99,7 @@ jobs:
       - name: Prepare dated Ordo evidence
         id: ordo_snapshot
         if: ${{ !cancelled() && steps.ordo.outcome != 'success' }}
+        continue-on-error: true
         env:
           ORDO_SNAPSHOT_JSON: ${{ inputs.ordo_snapshot_json }}
         run: |
