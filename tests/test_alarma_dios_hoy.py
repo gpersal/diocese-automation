@@ -83,6 +83,19 @@ class EditorialAlarmTest(unittest.TestCase):
         self.assertEqual(report["summary"]["verification_status"], "incomplete")
         self.assertEqual(report["summary"]["editorial_status"], "no_confirmed_issues")
 
+    def test_targeted_saint_search_allows_liturgical_prefix_not_partial_names(self):
+        candidates = {"items": [{"date": TARGETS[0], "candidates": [
+            {"name": "Fiesta de Nuestra Señora de Guadalupe"},
+            {"name": "Fiesta de la Traslación de la Santa Casa de Loreto"},
+        ]}]}
+        rows = {"santos": [
+            {"name": "Nuestra Señora de Guadalupe", "admin_id": 105},
+            {"name": "Nuestra Señora de Loreto", "admin_id": 106},
+        ]}
+        report = build_report(AS_OF, ORDO, candidates, panel(complete=False), targeted=rows)
+        self.assertEqual([r["status"] for r in report["items"][1:3]],
+                         ["presente_sin_unicidad", "sin_verificar"])
+
     def test_duplicates_and_nonmatching_titles(self):
         report = build_report(AS_OF, ORDO, ACI, panel(
             [{"reference": "Mt 21, 23-27.29", "admin_id": 1}, {"reference": "Mt 21, 23-28", "admin_id": 2}],

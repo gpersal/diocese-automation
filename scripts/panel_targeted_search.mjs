@@ -2,6 +2,7 @@
 
 import { chromium } from "playwright";
 import { readFile, rename, writeFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
 import { installReadonlyGuard, loginPanelReadonly } from "./panel_manifest_probe.mjs";
 import { readListPage } from "./panel_index_playwright.mjs";
 
@@ -15,9 +16,10 @@ export function searchTerms(kind, value) {
     const standard = passage.replace(/[–—]/g, "-").replace(/\s*,\s*/g, ", ");
     return [...new Set([standard, standard.replace(/\s/g, ""), standard.split(", ").at(-1)])];
   }
-  return [...new Set(value.match(/[\p{L}]+/gu)?.filter(word =>
+  const words = value.match(/[\p{L}]+/gu)?.filter(word =>
     word.length > 4 && !/^(santa|santo|beato|beata|fiesta|señora|virgen)$/i.test(word),
-  ).slice(-2).reverse() || [])];
+  ).slice(-2).reverse() || [];
+  return [...new Set(words.flatMap(word => [word, word.normalize("NFD").replace(/\p{Diacritic}/gu, "")]))];
 }
 
 async function search(page, kind, input, button, query) {
@@ -45,7 +47,7 @@ async function search(page, kind, input, button, query) {
   return [];
 }
 
-async function collect(page, kind, items) {
+async function collect(page, kind, items, onProgress) {
   const results = new Map();
   const url = origin + "/espiritualidad/" + kind;
   const response = await page.goto(url, { waitUntil: "load", timeout: 25_000 });
@@ -55,7 +57,13 @@ async function collect(page, kind, items) {
   if (await input.count() !== 1 || await button.count() !== 1) return [];
   const queries = new Set(items.flatMap(item => searchTerms(kind, item.identity)));
   for (const query of queries) {
-    for (const row of await search(page, kind, input, button, query)) results.set(row.admin_id, row);
+    try {
+      for (const row of await search(page, kind, input, button, query)) results.set(row.admin_id, row);
+    } catch {
+      console.error(`Panel: búsqueda de ${kind} incompleta.`);
+      break;
+    }
+    await onProgress([...results.values()]);
   }
   return [...results.values()];
 }
@@ -68,6 +76,10 @@ async function main() {
   if (!input || !output) throw new Error("La búsqueda necesita un informe de entrada y una salida privada.");
   const report = JSON.parse(await readFile(input, "utf8"));
   const result = { evangelios: [], santos: [] };
+  const save = async () => {
+    await writeFile(output + ".tmp", JSON.stringify(result), { mode: 0o600 });
+    await rename(output + ".tmp", output);
+  };
   const browser = await chromium.launch();
   let stage = "login";
   try {
@@ -83,12 +95,14 @@ async function main() {
       try {
         const items = report.items.filter(item => item.kind === kind && item.identity &&
           item.status === "sin_verificar");
-        if (items.length) result[kind] = await collect(page, kind, items);
+        if (items.length) result[kind] = await collect(page, kind, items, async (rows) => {
+          result[kind] = rows;
+          await save();
+        });
       } catch {
         console.error(`Panel: búsqueda de ${kind} incompleta.`);
       }
-      await writeFile(output + ".tmp", JSON.stringify(result), { mode: 0o600 });
-      await rename(output + ".tmp", output);
+      await save();
     }
   } catch (error) {
     throw new Error(`Panel: ${stage} (${error?.name === "TimeoutError" ? "tiempo_agotado" : "error_de_lectura"}).`);
@@ -97,4 +111,6 @@ async function main() {
   }
 }
 
-main().catch(error => { console.error(error.message); process.exitCode = 1; });
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main().catch(error => { console.error(error.message); process.exitCode = 1; });
+}
