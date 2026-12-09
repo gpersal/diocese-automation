@@ -39,7 +39,7 @@ Ruta recomendada:
   - `https://admin.diocesisdeneiva.org/espiritualidad/santos`
 - Los IDs se derivan de URLs de edicion/detalle cuando existan.
 - El lector real conserva la cita visible del listado. La alarma compara la cita completa normalizada.
-- El lector real agrega `coverage` por listado. Se considera completo cuando los IDs leidos coinciden con el total visible. Los errores de paginacion, los listados que carecen de total y el limite de items pueden dejar cobertura parcial.
+- El lector real agrega `coverage` por listado. Se considera completo cuando los IDs leidos coinciden con el total visible, o al agotar una secuencia estable de controles numerados consecutivos desde 1 sin repetir IDs entre paginas. Si cambia el paginador, una pagina no avanza, se alcanza el limite o no existe evidencia de cierre, conservar solo los resultados observados y no confirmar ausencias.
 - `--no-debug` desactiva capturas y HTML de fallos. La alarma usa esta opcion porque el repositorio es publico.
 
 ## Criterios de aceptacion
