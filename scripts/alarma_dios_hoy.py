@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import re
 from zoneinfo import ZoneInfo
+from alarma_aviso import MODULES, PUBLIC_PANEL_DIAGNOSTIC, render_notice
 from cec_evangelio_scraper import article_url as cec_article_url
 
 from fase1_santos import parse_iso_date, today_iso
@@ -22,44 +23,10 @@ from panel_catalog_match import (
 from validate_artifacts import load_json, validate_value
 
 
-MODULES = {
-    kind: f"https://admin.diocesisdeneiva.org/espiritualidad/{kind}"
-    for kind in ("evangelios", "santos")
-}
 ORDO_OFFICIAL = "https://web-ordo-colombiano.cec.org.co/inicio"
 EDITORIAL_STATUSES = {"faltante", "ambiguo"}
 PUBLIC_NOTICE_FIELDS = ("date", "days_before", "kind", "identity", "key", "status", "module_url", "deadline")
-TECHNICAL_STAGES = ("Navegador", "Ordo", "Respaldo Ordo", "CEC", "ACI Prensa", "Panel", "Busqueda dirigida", "Informe")
-STAGE_LABELS = {"success": "completado", "failure": "fallo", "cancelled": "cancelado",
-                "skipped": "omitido", "unknown": "sin resultado"}
-RETRY_REASON = re.compile(r"ok|tiempo_agotado|secrets_no_disponibles|http_[45][0-9]{2}|error_de_lectura|"
-                          r"inicio_sesion_no_confirmado(?::[a-z0-9_,]+)?")
-ROW_TECHNICAL_LABELS = {
-    "fuente_no_verificada": "fuente sin datos verificados para la fecha",
-    "cec_sin_referencia_oficial": "la cita de la CEC no tiene cotejo oficial",
-    "cec_cita_discrepante": "la cita de la CEC no coincide con la referencia oficial",
-    "cec_datos_no_validos": "la cita de la CEC no es valida",
-    "ordo_fecha_duplicada": "el Ordo devolvio mas de una lectura para la fecha",
-    "catalogo_incompleto": "catalogo sin cobertura acreditada",
-    "coincidencia_observada": "presencia observada; falta verificar unicidad",
-    "coincidencia_por_busqueda": "presencia confirmada por busqueda; falta verificar unicidad",
-    "ficha_relacionada": "posible variante de nombre; requiere revision editorial",
-    "inventario_discrepante": "la busqueda encontro una ficha que no aparece en el inventario",
-}
-CATALOG_TECHNICAL_LABELS = {
-    "lectura_sin_resultado": "sin resultado de lectura",
-    "cobertura_no_acreditada": "cobertura no acreditada",
-    "total_no_reconciliado": "el total no coincide con el inventario",
-    "lectura_con_errores": "lectura con errores",
-    "identidades_no_validas": "identidades no validas",
-}
 REPORT_SCHEMA = Path(__file__).resolve().parents[1] / "docs/specs/contratos/alarma_dios_hoy.schema.json"
-PUBLIC_PANEL_DIAGNOSTIC = re.compile(r"http_[45][0-9]{2}|request_timeout|unexpected_view|read_failed|"
-                                    r"total_changed_during_read|no_new_records|pagination_did_not_advance|total_not_verified|"
-                                    r"numbered_page_bound_changed|numbered_page_missing|repeated_catalogue_records|"
-                                    r"exportacion_desactualizada")
-
-
 def readings_by_date(payload):
     rows = defaultdict(list)
     for item in (payload or {}).get("items", []):
@@ -254,48 +221,6 @@ def technical_details(report):
     }
 
 
-def technical_lines(technical, as_of):
-    stages = technical.get("stages", {})
-    lines = ["La revision quedo incompleta. Los registros sin verificar no se declaran faltantes."]
-    base = parse_iso_date(as_of)
-    days = technical.get("days")
-    window = [(base + timedelta(days=i)).isoformat()
-              for i in range(1, (days if type(days) is int and 1 <= days <= 7 else 3) + 1)]
-    lines.append(f"Ventana solicitada (Bogota): {window[0]} a {window[-1]}.")
-    for stage in TECHNICAL_STAGES:
-        result = stages.get(stage, {})
-        if not isinstance(result, dict):
-            result = {"outcome": result}
-        outcome = result.get("outcome")
-        label = STAGE_LABELS.get(outcome, "sin resultado") if isinstance(outcome, str) else "sin resultado"
-        reason = result.get("reason", "")
-        attempts = result.get("attempts")
-        detail = ""
-        if type(attempts) is int and 1 <= attempts <= 3 and isinstance(reason, str) and RETRY_REASON.fullmatch(reason):
-            # Login signals can carry environment-specific detail; do not put it in mail.
-            detail = f" ({attempts}/3 intentos; {reason.split(':', 1)[0]})"
-        lines.append(f"- {stage}: {label}{detail}")
-    details = technical.get("details") or {}
-    if details.get("window") == window:
-        for kind, data in details.get("catalogues", {}).items():
-            label = CATALOG_TECHNICAL_LABELS.get(data.get("reason")) if kind in MODULES else None
-            if label:
-                diagnostic = data.get("diagnostic", "")
-                extra = f" ({diagnostic})" if isinstance(diagnostic, str) and PUBLIC_PANEL_DIAGNOSTIC.fullmatch(diagnostic) else ""
-                lines.append(f"- Catalogo de {kind}: {label}{extra}.")
-        for row in details.get("unresolved", []):
-            date, kind, count = row.get("date"), row.get("kind"), row.get("count")
-            label = ROW_TECHNICAL_LABELS.get(row.get("reason"))
-            if date in window and kind in MODULES and type(count) is int and count > 0 and label:
-                lines.append(f"- {date} | {kind}: {count} por revisar ({label}).")
-    else:
-        lines.append("No se pudo validar el detalle por fecha; esta corrida no permite confirmar ausencias.")
-    run_url = technical.get("run_url", "")
-    if re.fullmatch(r"https://github\.com/[\w.-]+/[\w.-]+/actions/runs/[0-9]+", run_url):
-        lines.append(f"Resumen y motivos: {run_url}")
-    return lines
-
-
 def email_pending(report, state_path, technical=None, clear_days=None):
     settings = gmail_settings()
     if settings is None:
@@ -327,27 +252,16 @@ def email_pending(report, state_path, technical=None, clear_days=None):
             raise GmailError(review_mail)
         return "sin_avisos_nuevos"
 
-    lines = []
-    for row in pending.values():
-        label = row["identity"] or "Identidad pendiente de confirmar"
-        lines.append(f"{row['date']} (D-{row['days_before']}) | {row['kind']} | {row['status']} | {label}\n"
-                     f"Fecha de seguimiento: {row['deadline']} (Bogota) | {row['module_url']}")
-    if send_diagnostic:
-        lines.insert(0, "\n".join(technical_lines(technical, report["as_of"])))
-    subject = "Revision incompleta" if send_diagnostic else "Revision editorial"
+    subject, body = render_notice(report["as_of"], pending.values(), technical if send_diagnostic else None,
+                                  clear_days if send_clear else None)
     attempted = {key: row["date"] for key, row in pending.items()}
     if send_diagnostic:
         attempted[diagnostic_key] = report["as_of"]
     if send_clear:
-        base = parse_iso_date(report["as_of"])
-        first, last = base + timedelta(days=1), base + timedelta(days=clear_days)
-        subject = "Revision sin pendientes"
-        lines.append(f"Ventana verificada (Bogota): {first.isoformat()} a {last.isoformat()}.\n"
-                     "No se confirmaron faltantes ni coincidencias ambiguas en esa ventana.")
         attempted[clear_key] = report["as_of"]
     state_path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        send_email(settings, f"Dios Hoy | {subject} del {report['as_of']}", "\n\n".join(lines))
+        send_email(settings, subject, body)
     except GmailError as error:
         if error.unconfirmed:
             sent.update({f"unconfirmed:{key}": date for key, date in attempted.items()})
