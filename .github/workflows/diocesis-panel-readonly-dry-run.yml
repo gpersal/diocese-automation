@@ -10,6 +10,10 @@ on:
         description: "Comprobar los próximos tres Evangelios, sin consultas al panel ni correo"
         type: boolean
         default: false
+      diagnostico_ordo:
+        description: "Observar una sola carga de Ordo /inicio, sin panel, correo ni reintentos"
+        type: boolean
+        default: false
       dias:
         description: "Días siguientes a revisar (de 1 a 7)"
         type: number
@@ -34,8 +38,28 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  diagnostico_ordo:
+    if: ${{ inputs.diagnostico_ordo }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      ALARMA_CHROME_CHANNEL: chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Observe the Ordo entry point
+        run: |
+          set -o pipefail
+          node scripts/ordo_access_probe.mjs | tee -a "$GITHUB_STEP_SUMMARY"
+
   fuentes:
-    if: ${{ inputs.solo_fuentes }}
+    if: ${{ inputs.solo_fuentes && !inputs.diagnostico_ordo }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     env:
@@ -69,19 +93,14 @@ jobs:
         run: |
           bash scripts/alarma_retry.sh Ordo 150s node scripts/ordo_lecturas_playwright.mjs \
             --start-date "$ALARMA_START" --days-ahead 2 --out output/fuentes/ordo.json
-      - name: Read CEC
-        continue-on-error: true
-        run: |
-          bash scripts/alarma_retry.sh CEC 65s python3 scripts/cec_evangelio_scraper.py \
-            --citation-only --start-date "$ALARMA_START" --days-ahead 2 --out output/fuentes/cec.json
       - name: Verify automatic coverage
         if: ${{ !cancelled() && env.ALARMA_DATE != '' }}
         run: |
           python3 scripts/alarma_fuentes_probe.py --as-of "$ALARMA_DATE" \
-            --ordo output/fuentes/ordo.json --cec output/fuentes/cec.json
+            --ordo output/fuentes/ordo.json
 
   alarma:
-    if: ${{ inputs.probe_real_panel && !inputs.solo_fuentes }}
+    if: ${{ inputs.probe_real_panel && !inputs.solo_fuentes && !inputs.diagnostico_ordo }}
     runs-on: ubuntu-24.04
     env:
       ALARMA_CHROME_CHANNEL: chrome

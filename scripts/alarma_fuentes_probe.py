@@ -41,10 +41,10 @@ def run():
     parser.add_argument("--as-of", required=True, type=date.fromisoformat)
     parser.add_argument("--days", type=int, default=3, choices=range(1, 8))
     parser.add_argument("--ordo", required=True, type=Path)
-    parser.add_argument("--cec", required=True, type=Path)
+    parser.add_argument("--cec", type=Path)
     args = parser.parse_args()
     ordo, ordo_status = load_source(args.ordo, "ordo-ui-playwright")
-    cec, cec_status = load_source(args.cec, "cec")
+    cec, cec_status = load_source(args.cec, "cec") if args.cec else ({}, "no consultada")
     rows = check_window(args.as_of, args.days, ordo, cec)
     verified = sum(bool(citation) for _, citation, _, _, _ in rows)
     lines = [
