@@ -7,7 +7,8 @@ import json
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
-from alarma_dios_hoy import ORDO_OFFICIAL, ordo_citation, readings_by_date, reference_key
+from alarma_fuentes import ORDO_OFFICIAL, ordo_citation, readings_by_date
+from panel_catalog_match import reference_key
 
 
 BOGOTA = ZoneInfo("America/Bogota")
