@@ -35,13 +35,13 @@
           "identity": {"type": "string"},
           "key": {"type": "string"},
           "status": {"enum": ["encontrado", "faltante", "ambiguo", "sin_verificar", "sin_santo_en_aci", "presente_sin_unicidad"]},
-          "source": {"enum": ["ordo", "ordo_snapshot", "cec_corroborada", "aci", "no_verificada"]},
+          "source": {"enum": ["ordo", "ordo_snapshot", "cec_corroborada", "cec_oficial", "aci", "no_verificada"]},
           "reason": {"enum": ["fuente_no_verificada", "cec_sin_referencia_oficial", "cec_cita_discrepante", "cec_datos_no_validos", "ordo_fecha_duplicada", "catalogo_incompleto", "coincidencia_observada", "coincidencia_unica", "varias_coincidencias", "ausencia_confirmada", "sin_candidato_en_aci", "coincidencia_por_busqueda", "ficha_relacionada", "inventario_discrepante"]},
           "reference_evidence": {
             "type": "object",
             "required": ["official_source", "verified_on"],
             "properties": {
-              "official_source": {"const": "https://web-ordo-colombiano.cec.org.co/inicio"},
+              "official_source": {"enum": ["https://web-ordo-colombiano.cec.org.co/inicio", "https://www.cec.org.co/taxonomy/term/8097/feed"]},
               "verified_on": {"type": "string", "format": "date"},
               "cec_article": {"type": "string"}
             },

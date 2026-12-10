@@ -12,7 +12,7 @@ from pathlib import Path
 import re
 from zoneinfo import ZoneInfo
 from alarma_aviso import MODULES, PUBLIC_PANEL_DIAGNOSTIC, render_notice
-from cec_evangelio_scraper import article_url as cec_article_url
+from cec_evangelio_scraper import CEC_RSS_URL, article_url as cec_article_url, verify_dated_citation
 
 from fase1_santos import parse_iso_date, today_iso
 from gmail_alarma import GmailError, gmail_settings, send_email, send_test
@@ -42,12 +42,13 @@ def ordo_citation(rows):
     return section.strip().splitlines()[0].strip() if isinstance(section, str) and section.strip() else ""
 
 
-def gospel_reference(live, backup, cec_rows, cec_source, as_of):
+def gospel_reference(live, backup, cec_rows, cec_source, cec_feed, as_of):
     if len(live) > 1:
         return "", "no_verificada", "ordo_fecha_duplicada", None
     citation = ordo_citation(live)
     if reference_key(citation):
         return citation, "ordo", None, None
+    has_unparsed_live_reference = bool(citation)
 
     official = ordo_citation(backup)
     official_key = reference_key(official)
@@ -63,6 +64,10 @@ def gospel_reference(live, backup, cec_rows, cec_source, as_of):
     if not article or not reference_key(citation):
         return "", "no_verificada", "cec_datos_no_validos", None
     if not official_key:
+        if not backup and not has_unparsed_live_reference and cec_feed == CEC_RSS_URL and verify_dated_citation(cec_rows[0]):
+            return citation, "cec_oficial", None, {
+                "official_source": CEC_RSS_URL, "verified_on": as_of, "cec_article": article,
+            }
         return "", "no_verificada", "cec_sin_referencia_oficial", None
     if reference_key(citation) != official_key:
         return "", "no_verificada", "cec_cita_discrepante", None
@@ -85,6 +90,7 @@ def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=Non
     backup_by_date = readings_by_date(snapshot) if verified_backup else {}
     cec_by_date = readings_by_date(cec)
     cec_source = (cec or {}).get("source")
+    cec_feed = (cec or {}).get("rss")
     santos_by_date = {item["date"]: item for item in santos.get("items", [])}
     evangelios = indexed(panel.get("evangelios", []), "reference", panel_reference_key)
     santoral = indexed(panel.get("santos", []), "name", saint_key)
@@ -134,7 +140,8 @@ def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=Non
     for days in window:
         target = (date + timedelta(days=days)).isoformat()
         citation, reference_source, source_reason, evidence = gospel_reference(
-            ordo_by_date.get(target, []), backup_by_date.get(target, []), cec_by_date.get(target, []), cec_source, as_of,
+            ordo_by_date.get(target, []), backup_by_date.get(target, []), cec_by_date.get(target, []),
+            cec_source, cec_feed, as_of,
         )
         add(target, days, "evangelios", citation, reference_key(citation), evangelios, reference_source,
             source_reason=source_reason, evidence=evidence)
@@ -286,7 +293,7 @@ def main():
     modes.add_argument("--github-summary", type=Path, help="Validate report and summarize it without sending mail.")
     parser.add_argument("--days", type=int, choices=range(1, 8), default=3, help="Number of days after today to check.")
     parser.add_argument("--ordo-snapshot", type=Path, help="Official Ordo citations verified on --as-of.")
-    parser.add_argument("--cec", type=Path, help="Optional CEC JSON; exact citations require the dated Ordo snapshot.")
+    parser.add_argument("--cec", type=Path, help="Optional dated citations from the official CEC daily feed.")
     parser.add_argument("--panel-busqueda", type=Path, help="Private catalogue rows observed via targeted UI searches.")
     for name in ("ordo", "santos", "panel"):
         parser.add_argument(f"--{name}")

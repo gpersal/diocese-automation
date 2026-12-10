@@ -12,6 +12,7 @@ from io import StringIO
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from alarma_dios_hoy import build_report, editorial_notices, email_pending, email_test, print_github_summary, reference_key
+from cec_evangelio_scraper import CEC_RSS_URL
 from gmail_alarma import GmailError, SCOPE
 from panel_catalog_match import panel_reference_key
 
@@ -194,6 +195,52 @@ class EditorialAlarmTest(unittest.TestCase):
         for cec in (cec, {**CEC, "items": [{**CEC["items"][0], "link": "https://example.test/evangelio-diario/ejemplo"}]}):
             report = build_report(AS_OF, {}, ACI, panel(), ordo_snapshot=ORDO_SNAPSHOT, cec=cec)
             self.assertEqual(report["items"][0]["reason"], "cec_datos_no_validos")
+
+    def test_official_cec_entry_can_verify_a_date_without_manual_ordo(self):
+        row = {**CEC["items"][0],
+               "title": "10 de Diciembre del 2026| Lectura del santo Evangelio según San Mateo Mt 21, 23-27"}
+        payload = {"source": "cec", "rss": CEC_RSS_URL, "items": [row]}
+        report = build_report(AS_OF, {}, ACI, panel(), window=(1,), cec=payload)
+        gospel = report["items"][0]
+        self.assertEqual((gospel["source"], gospel["status"]), ("cec_oficial", "faltante"))
+        self.assertEqual(gospel["reference_evidence"], {"official_source": CEC_RSS_URL, "verified_on": AS_OF,
+                                                       "cec_article": row["link"]})
+        self.assertEqual(report["summary"]["verification_status"], "verified")
+        self.assertEqual(editorial_notices(report)[0]["identity"], row["citation_raw"])
+
+        for title in (row["title"].replace("del 2026", ""), row["title"].replace("10 de", "09 de"),
+                      row["title"].replace("San Mateo", "San Lucas"), row["title"] + " / Mt 21, 28-32",
+                      row["title"] + ".29"):
+            with self.subTest(title=title):
+                invalid = {**payload, "items": [{**row, "title": title}]}
+                denied = build_report(AS_OF, {}, ACI, panel(), window=(1,), cec=invalid)["items"][0]
+                self.assertEqual((denied["source"], denied["status"]), ("no_verificada", "sin_verificar"))
+
+        for invalid in ({**payload, "rss": "https://example.test/feed"}, {**payload, "items": [row, row]}):
+            denied = build_report(AS_OF, {}, ACI, panel(), window=(1,), cec=invalid)["items"][0]
+            self.assertEqual(denied["status"], "sin_verificar")
+
+        different = {**ORDO_SNAPSHOT, "items": [{"date": TARGETS[0], "sections": {"Evangelio": "Lc 1, 39-47"}}]}
+        disputed = build_report(AS_OF, {}, ACI, panel(), window=(1,), cec=payload, ordo_snapshot=different)
+        self.assertEqual(disputed["items"][0]["reason"], "cec_cita_discrepante")
+        unresolved_ordo = {"items": [{"date": TARGETS[0], "sections": {"Evangelio": "Dos formas de la lectura"}}]}
+        disputed = build_report(AS_OF, unresolved_ordo, ACI, panel(), window=(1,), cec=payload)
+        self.assertEqual(disputed["items"][0]["status"], "sin_verificar")
+
+    def test_summary_schema_accepts_official_cec_provenance(self):
+        row = {**CEC["items"][0],
+               "title": "10 de Diciembre del 2026| Lectura del santo Evangelio según San Mateo Mt 21, 23-27"}
+        report = build_report(AS_OF, {}, ACI, panel(), window=(1,),
+                              cec={"source": "cec", "rss": CEC_RSS_URL, "items": [row]})
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "report.json"
+            path.write_text(json.dumps(report), encoding="utf-8")
+            script = Path(__file__).resolve().parents[1] / "scripts" / "alarma_dios_hoy.py"
+            result = subprocess.run([sys.executable, str(script),
+                                     "--github-summary", str(path)],
+                                    capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("cec_oficial", result.stdout)
 
     def test_cli_workflow_summary_distinguishes_editorial_and_technical_outcomes(self):
         private_id = 983472192
