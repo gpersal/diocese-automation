@@ -104,7 +104,7 @@ jobs:
         run: |
           if ! python3 scripts/alarma_fuentes_probe.py --as-of "$ALARMA_DATE" --days "$ALARMA_DAYS" \
               --ordo output/alarma/ordo.json; then
-            echo '::warning::Ordo no acredita toda la ventana; se intentará el respaldo.'
+            echo '::warning::Ordo no acredita toda la ventana; solo se admite un respaldo fechado del mismo Ordo en el piloto.'
             exit 1
           fi
 
@@ -129,19 +129,6 @@ jobs:
             echo 'resultado=respaldo_no_valido' >> "$GITHUB_OUTPUT"
             echo '::warning::El respaldo del Ordo no es válido para todas las fechas solicitadas.'
           fi
-
-      - name: Read CEC for the dated fallback
-        id: cec
-        if: ${{ !cancelled() && steps.fecha.outcome == 'success' && steps.ordo_coverage.outcome != 'success' }}
-        continue-on-error: true
-        run: |
-          start=$(date -d "$ALARMA_DATE + 1 day" +%F)
-          if ! bash scripts/alarma_retry.sh CEC 65s python3 scripts/cec_evangelio_scraper.py --citation-only --start-date "$start" --days-ahead "$((ALARMA_DAYS - 1))" --out output/alarma/cec.json; then
-            echo '::warning::No se pudo consultar la CEC para el respaldo fechado.'
-            exit 1
-          fi
-          python3 scripts/alarma_cec_cobertura.py output/alarma/cec.json \
-            --as-of "$ALARMA_DATE" --days "$ALARMA_DAYS"
 
       - name: Read ACI Prensa
         id: aci
@@ -171,7 +158,7 @@ jobs:
         continue-on-error: true
         run: |
           umask 077
-          flags=(--cec output/alarma/cec.json)
+          flags=()
           if [[ -f output/alarma/ordo-snapshot.json ]]; then
             flags+=(--ordo-snapshot output/alarma/ordo-snapshot.json)
           fi
@@ -208,7 +195,7 @@ jobs:
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         continue-on-error: true
         run: |
-          flags=(--cec output/alarma/cec.json --panel-busqueda output/alarma/panel-search.json)
+          flags=(--panel-busqueda output/alarma/panel-search.json)
           if [[ -f output/alarma/ordo-snapshot.json ]]; then
             flags+=(--ordo-snapshot output/alarma/ordo-snapshot.json)
           fi
@@ -228,10 +215,7 @@ jobs:
           ORDO_REASON: ${{ steps.ordo.outputs.ultimo_motivo }}
           SNAPSHOT_OUTCOME: ${{ steps.ordo_snapshot.outcome }}
           SNAPSHOT_RESULT: ${{ steps.ordo_snapshot.outputs.resultado }}
-          CEC_OUTCOME: ${{ steps.cec.outcome }}
-          CEC_ATTEMPTS: ${{ steps.cec.outputs.intentos }}
-          CEC_REASON: ${{ steps.cec.outputs.ultimo_motivo }}
-          CEC_CANDIDATE_DAYS: ${{ steps.cec.outputs.fechas_candidatas }}
+          CEC_OUTCOME: skipped
           ACI_OUTCOME: ${{ steps.aci.outcome }}
           ACI_ATTEMPTS: ${{ steps.aci.outputs.intentos }}
           ACI_REASON: ${{ steps.aci.outputs.ultimo_motivo }}
@@ -245,8 +229,8 @@ jobs:
           REPORT_OUTCOME: ${{ steps.report.outcome }}
         run: |
           if [[ "$SEARCH_RESULT" == sin_acceso ]]; then export SEARCH_OUTCOME=skipped; fi
-          printf '\n## Resultado de etapas\n\n- Navegador: %s\n- Ordo: %s\n- CEC: %s\n- ACI Prensa: %s\n- Panel: %s\n- Búsqueda dirigida: %s\n- Construcción del informe: %s\n\n' \
-            "$BROWSER_OUTCOME" "$ORDO_OUTCOME" "$CEC_OUTCOME" "$ACI_OUTCOME" "$PANEL_OUTCOME" "$SEARCH_OUTCOME" "$REPORT_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
+          printf '\n## Resultado de etapas\n\n- Navegador: %s\n- Ordo: %s\n- RSS de la CEC: no se usa para fechas futuras\n- ACI Prensa: %s\n- Panel: %s\n- Búsqueda dirigida: %s\n- Construcción del informe: %s\n\n' \
+            "$BROWSER_OUTCOME" "$ORDO_OUTCOME" "$ACI_OUTCOME" "$PANEL_OUTCOME" "$SEARCH_OUTCOME" "$REPORT_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
           python3 - <<'PY'
           import json
           import os
@@ -262,9 +246,6 @@ jobs:
           snapshot_result = os.environ["SNAPSHOT_RESULT"]
           if snapshot_result in ("sin_respaldo", "respaldo_no_valido"):
               stages["Respaldo Ordo"]["outcome"] = "skipped" if snapshot_result == "sin_respaldo" else "failure"
-          cec_days = os.environ["CEC_CANDIDATE_DAYS"]
-          if cec_days in tuple("01234567") and stages["CEC"]["outcome"] == "success":
-              stages["CEC"]["candidate_days"] = int(cec_days)
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
               print("etapas=" + json.dumps(stages), file=out)
           PY

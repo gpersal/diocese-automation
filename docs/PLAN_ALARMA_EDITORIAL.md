@@ -1,5 +1,13 @@
 # Plan de construcción de la alarma editorial
 
+## Decisión vigente: Ordo como única fuente de evangelios anticipados
+
+**10 de diciembre de 2026.** El RSS y el listado de «Evangelio diario» de la CEC no son respaldo para la ventana futura de la alarma. El RSS devolvió la entrada del día 10, pero ninguna para el 11, 12 o 13 (Bogotá). Las entradas se identifican por fecha civil, no por una clave de semana, ciclo y celebración litúrgica. No se extrapola desde años anteriores ni desde otro calendario. Los apartados sobre la CEC que siguen registran pruebas anteriores a esta decisión. ACI Prensa sigue siendo la fuente del santoral.
+
+**Diagnóstico del Ordo.** La misma navegación normal a `/inicio` respondió HTTP 200 sin redirección ni desafío en el equipo local (17:38:37 Bogotá). En [GitHub Actions](https://github.com/gpersal/diocese-automation/actions/runs/48664420199) pasó por un 307 en el mismo host y terminó con HTTP 403 y `cf-mitigated: challenge` (17:38:49 Bogotá, Ray ID `a67fbe3e4db1a096-PDX`). El desafío ocurre antes de escoger la fecha; no es un problema del selector ni de la cobertura litúrgica. El encabezado confirma una [página de desafío de Cloudflare](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/), pero no identifica su regla ni prueba un bloqueo general de GitHub. No se intentó resolver ni eludir el desafío.
+
+**Siguiente paso.** Pedir al administrador del Ordo que correlacione el [Ray ID](https://developers.cloudflare.com/fundamentals/reference/cloudflare-ray-id/) con sus eventos y habilite una vía autorizada para una lectura automatizada de los próximos tres días. La solicitud no se ha enviado. Una copia manual comprobada y fechada del mismo Ordo sirve para el piloto, no para acreditar una operación automática. Si no hay cita del Ordo, se mantiene `sin_verificar`; el RSS o el histórico no llenan el vacío.
+
 ## Objetivo y alcance
 
 Revisar los próximos **tres días** en `America/Bogota`, a partir de mañana. Para cada fecha, obtener la cita del evangelio del Ordo y los candidatos del santoral de ACI Prensa. Comparar con los registros del panel de la Diócesis y avisar al responsable por correo cuando deba intervenir. El resumen de GitHub Actions sirve para el piloto y para diagnosticar cada corrida. El correo puede desarrollarse en paralelo con un informe de prueba.
