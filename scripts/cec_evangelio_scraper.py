@@ -30,7 +30,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import ssl
 
-from panel_catalog_match import find_reference
+from panel_catalog_match import find_reference, reference_key
 
 try:
     import certifi  # type: ignore
@@ -186,6 +186,23 @@ def article_url(value: object) -> str:
             or not re.fullmatch(r"/evangelio-diario/[a-zA-Z0-9_-]+/?", url.path)):
         return ""
     return urlunsplit((url.scheme, url.netloc, url.path, "", ""))
+
+
+def verify_dated_citation(row: dict) -> bool:
+    """Accept only a complete reference in a dated, unambiguous daily-feed title."""
+    title = row.get("title")
+    if not isinstance(title, str) or not article_url(row.get("link")):
+        return False
+    match = re.fullmatch(
+        r"\s*(\d{1,2}\s+de\s+\w+\s+(?:del?\s+)?\d{4})\s*\|\s*"
+        r"Lectura del santo Evangelio seg[uú]n San (Mateo|Marcos|Lucas|Juan)\s+(.+?)\s*",
+        title, re.IGNORECASE,
+    )
+    if not match or _extract_target_date_from_title(match[1], 0) != row.get("date"):
+        return False
+    key = reference_key(match[3])
+    book = next(code for code, (name, _) in BOOK_ABBR.items() if name.casefold() == match[2].casefold())
+    return key.startswith(book) and key == reference_key(row.get("citation_raw"))
 
 
 def fetch_cec_items(start_iso: str, days_ahead: int, *, citation_only=False) -> list[CECItem]:

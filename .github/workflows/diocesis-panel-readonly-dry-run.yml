@@ -6,6 +6,10 @@ on:
       probe_real_panel:
         type: boolean
         default: false
+      solo_fuentes:
+        description: "Comprobar los próximos tres Evangelios, sin consultas al panel ni correo"
+        type: boolean
+        default: false
       dias:
         description: "Días siguientes a revisar (de 1 a 7)"
         type: number
@@ -30,8 +34,54 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  fuentes:
+    if: ${{ inputs.solo_fuentes }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      ALARMA_CHROME_CHANNEL: chrome
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Set Bogota date
+        run: |
+          as_of=$(TZ=America/Bogota date +%F)
+          echo "ALARMA_DATE=$as_of" >> "$GITHUB_ENV"
+          echo "ALARMA_START=$(date -d "$as_of + 1 day" +%F)" >> "$GITHUB_ENV"
+          mkdir -p output/fuentes
+          printf '## Fuentes públicas, sin panel ni correo\n\n' >> "$GITHUB_STEP_SUMMARY"
+      - name: Prepare browser
+        id: fuentes_browser
+        timeout-minutes: 5
+        continue-on-error: true
+        run: npm ci
+      - name: Read Ordo
+        if: ${{ steps.fuentes_browser.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          bash scripts/alarma_retry.sh Ordo 150s node scripts/ordo_lecturas_playwright.mjs \
+            --start-date "$ALARMA_START" --days-ahead 2 --out output/fuentes/ordo.json
+      - name: Read CEC
+        continue-on-error: true
+        run: |
+          bash scripts/alarma_retry.sh CEC 65s python3 scripts/cec_evangelio_scraper.py \
+            --citation-only --start-date "$ALARMA_START" --days-ahead 2 --out output/fuentes/cec.json
+      - name: Verify automatic coverage
+        if: ${{ !cancelled() && env.ALARMA_DATE != '' }}
+        run: |
+          python3 scripts/alarma_fuentes_probe.py --as-of "$ALARMA_DATE" \
+            --ordo output/fuentes/ordo.json --cec output/fuentes/cec.json
+
   alarma:
-    if: ${{ inputs.probe_real_panel }}
+    if: ${{ inputs.probe_real_panel && !inputs.solo_fuentes }}
     runs-on: ubuntu-24.04
     env:
       ALARMA_CHROME_CHANNEL: chrome
