@@ -97,9 +97,20 @@ jobs:
             exit 1
           fi
 
+      - name: Verify dated Ordo coverage
+        id: ordo_coverage
+        if: ${{ !cancelled() && steps.fecha.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          if ! python3 scripts/alarma_fuentes_probe.py --as-of "$ALARMA_DATE" --days "$ALARMA_DAYS" \
+              --ordo output/alarma/ordo.json; then
+            echo '::warning::Ordo no acredita toda la ventana; se intentará el respaldo.'
+            exit 1
+          fi
+
       - name: Prepare dated Ordo evidence
         id: ordo_snapshot
-        if: ${{ !cancelled() && steps.ordo.outcome != 'success' }}
+        if: ${{ !cancelled() && steps.fecha.outcome == 'success' && steps.ordo_coverage.outcome != 'success' }}
         continue-on-error: true
         env:
           ORDO_SNAPSHOT_JSON: ${{ inputs.ordo_snapshot_json }}
@@ -121,7 +132,7 @@ jobs:
 
       - name: Read CEC for the dated fallback
         id: cec
-        if: ${{ !cancelled() && steps.ordo.outcome != 'success' }}
+        if: ${{ !cancelled() && steps.fecha.outcome == 'success' && steps.ordo_coverage.outcome != 'success' }}
         continue-on-error: true
         run: |
           start=$(date -d "$ALARMA_DATE + 1 day" +%F)

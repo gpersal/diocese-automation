@@ -157,6 +157,46 @@ class EditorialAlarmTest(unittest.TestCase):
         report = build_report(AS_OF, ORDO, invalid_aci, panel())
         self.assertEqual(report["items"][1]["status"], "sin_verificar")
 
+    def test_bad_aci_date_does_not_affect_other_dates(self):
+        first, second, third = ACI["items"]
+        invalid = {"items": [
+            first, first,
+            {**second, "candidates": [None], "status": "optional_missing"},
+            third, {"candidates": []},
+        ]}
+        report = build_report(AS_OF, ORDO, invalid, panel())
+        self.assertEqual([(row["date"], row["status"]) for row in report["items"] if row["kind"] == "santos"],
+                         [(TARGETS[0], "sin_verificar"), (TARGETS[1], "sin_verificar"),
+                          (TARGETS[2], "faltante"), (TARGETS[2], "faltante")])
+
+    def test_cli_builds_partial_report_with_bad_inputs_without_leaking_them(self):
+        with tempfile.TemporaryDirectory() as root:
+            base = Path(root)
+            script = Path(__file__).resolve().parents[1] / "scripts" / "alarma_dios_hoy.py"
+            report = base / "report.json"
+            flags = ["--as-of", AS_OF, "--out", str(report)]
+            catalogue = panel([{"reference": "Mt 21,23-27", "admin_id": 21}])
+            catalogue["santos"] = [None]
+            for key, content in (
+                ("ordo", json.dumps(ORDO)), ("santos", json.dumps(ACI)), ("panel", json.dumps(catalogue)),
+                ("cec", "{private detail which must not appear"), ("panel-busqueda", "[]"),
+            ):
+                path = base / (key + ".json")
+                path.write_text(content)
+                flags.extend([f"--{key}", str(path)])
+            result = subprocess.run([sys.executable, str(script), *flags], capture_output=True, text=True)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("CEC: evidencia JSON ilegible", result.stdout)
+            self.assertIn("Panel: lista santos no valida", result.stdout)
+            self.assertNotIn("private detail", result.stdout + result.stderr)
+            data = json.loads(report.read_text())
+            self.assertEqual(data["summary"]["verification_status"], "incomplete")
+            self.assertTrue(all(row["status"] == "encontrado" for row in data["items"] if row["kind"] == "evangelios"))
+            self.assertTrue(all(row["status"] == "sin_verificar" for row in data["items"] if row["kind"] == "santos"))
+            check = subprocess.run([sys.executable, str(script), "--github-summary", str(report)],
+                                   capture_output=True, text=True)
+            self.assertEqual(check.returncode, 0, check.stdout + check.stderr)
+
     def test_snapshot_only_fills_dates_missing_from_live_ordo(self):
         snapshot = {**ORDO_SNAPSHOT, "items": [*ORDO["items"], {"date": "2026-12-13", "sections": {"Evangelio": "Jn 1, 6-8"}}]}
         live = {"items": [{"date": TARGETS[0], "sections": {"Evangelio": "Mt 11, 11-15"}}]}

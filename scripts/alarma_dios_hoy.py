@@ -28,6 +28,36 @@ PUBLIC_NOTICE_FIELDS = ("date", "days_before", "kind", "identity", "key", "statu
 REPORT_SCHEMA = Path(__file__).resolve().parents[1] / "docs/specs/contratos/alarma_dios_hoy.schema.json"
 
 
+def read_evidence(path, label, lists, *, catalogue=False):
+    if not path:
+        return {}
+    try:
+        data = load_json(Path(path))
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        print(f"::warning::{label}: evidencia JSON ilegible; se conservan las demas fuentes.")
+        return {}
+    if not isinstance(data, dict):
+        print(f"::warning::{label}: evidencia JSON no valida; se conservan las demas fuentes.")
+        return {}
+    for key in lists:
+        if key in data and (not isinstance(data[key], list) or any(not isinstance(row, dict) for row in data[key])):
+            print(f"::warning::{label}: lista {key} no valida; se conserva el resto de la evidencia.")
+            del data[key]
+    if "summary" in data:
+        summary = data["summary"]
+        if not isinstance(summary, dict) or not isinstance(summary.get("errors", []), list):
+            print(f"::warning::{label}: resumen de errores no valido; no se acredita su cobertura.")
+            data["summary"] = {"errors": ["resumen_no_valido"]}
+    if catalogue:
+        coverage = data.get("coverage")
+        if not isinstance(coverage, dict):
+            coverage = {}
+        data["coverage"] = {kind: value for kind, value in coverage.items() if isinstance(value, dict)}
+    return data
+
+
 def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=None, cec=None, targeted=None):
     date = parse_iso_date(as_of)
     if panel.get("source") == "panel_export_authorized":
@@ -45,7 +75,7 @@ def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=Non
     cec_by_date = readings_by_date(cec)
     cec_source = (cec or {}).get("source")
     cec_feed = (cec or {}).get("rss")
-    santos_by_date = {item["date"]: item for item in santos.get("items", [])}
+    santos_by_date = readings_by_date(santos)
     evangelios = indexed(panel.get("evangelios", []), "reference", panel_reference_key)
     santoral = indexed(panel.get("santos", []), "name", saint_key)
     reasons = {
@@ -99,10 +129,14 @@ def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=Non
         )
         add(target, days, "evangelios", citation, reference_key(citation), evangelios, reference_source,
             source_reason=source_reason, evidence=evidence)
-        source = {} if santos.get("summary", {}).get("errors") else santos_by_date.get(target, {})
-        candidates = {saint_key(item["name"]): item["name"] for item in source.get("candidates", []) if item.get("name")}
+        aci_rows = santos_by_date.get(target, [])
+        source = aci_rows[0] if len(aci_rows) == 1 and not santos.get("summary", {}).get("errors") else {}
+        raw = source.get("candidates")
+        valid = isinstance(raw, list) and all(isinstance(item, dict) and saint_key(item.get("name")) for item in raw)
+        candidates = {saint_key(item["name"]): item["name"] for item in raw} if valid else {}
         if not candidates:
-            add(target, days, "santos", "", "", santoral, "aci", optional_missing=source.get("status") == "optional_missing")
+            add(target, days, "santos", "", "", santoral, "aci",
+                optional_missing=valid and source.get("status") == "optional_missing")
         for key, name in candidates.items():
             add(target, days, "santos", name, key, santoral, "aci")
 
@@ -279,11 +313,14 @@ def main():
     else:
         if not all((args.ordo, args.santos, args.panel, args.out)):
             parser.error("La revision requiere --ordo, --santos, --panel y --out.")
-        inputs = [load_json(path) if path.is_file() else {} for path in map(Path, (args.ordo, args.santos, args.panel))]
-        snapshot = load_json(args.ordo_snapshot) if args.ordo_snapshot else None
-        cec = load_json(args.cec) if args.cec and args.cec.is_file() else None
-        targeted = load_json(args.panel_busqueda) if args.panel_busqueda and args.panel_busqueda.is_file() else None
-        report = build_report(args.as_of, *inputs, window=range(1, args.days + 1), ordo_snapshot=snapshot, cec=cec, targeted=targeted)
+        ordo = read_evidence(args.ordo, "Ordo", ("items",))
+        santos = read_evidence(args.santos, "ACI Prensa", ("items",))
+        panel = read_evidence(args.panel, "Panel", MODULES, catalogue=True)
+        snapshot = read_evidence(args.ordo_snapshot, "Respaldo Ordo", ("items",))
+        cec = read_evidence(args.cec, "CEC", ("items",))
+        targeted = read_evidence(args.panel_busqueda, "Busqueda dirigida", MODULES)
+        report = build_report(args.as_of, ordo, santos, panel, window=range(1, args.days + 1),
+                              ordo_snapshot=snapshot, cec=cec, targeted=targeted)
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     delivery = "solo_resumen"

@@ -59,3 +59,20 @@ class SourceProbeTest(unittest.TestCase):
             self.assertEqual(complete.returncode, 0, complete.stderr)
             self.assertIn("3/3 fechas verificadas", complete.stdout)
             self.assertEqual(complete.stdout.count("cec_oficial"), 3)
+
+    def test_successful_read_without_complete_citations_needs_fallback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            ordo = Path(tmp) / "ordo.json"
+            command = [sys.executable, str(SCRIPTS / "alarma_fuentes_probe.py"), "--as-of", BASE.isoformat(),
+                       "--days", "2", "--ordo", str(ordo)]
+            entry = {"date": "2026-12-10", "sections": {"Evangelio": "Mt 11, 11-15"}}
+            items = [entry, {"date": "2026-12-11", "sections": {"Evangelio": "Ver lecturas"}}]
+            ordo.write_text(json.dumps({"source": "ordo-ui-playwright", "items": items}), encoding="utf-8")
+            partial = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(partial.returncode, 1, partial.stderr)
+            self.assertIn("1/2 fechas verificadas", partial.stdout)
+            items[1]["sections"]["Evangelio"] = "Mt 11, 16-19"
+            ordo.write_text(json.dumps({"source": "ordo-ui-playwright", "items": items}), encoding="utf-8")
+            complete = subprocess.run(command, capture_output=True, text=True)
+            self.assertEqual(complete.returncode, 0, complete.stderr)
+            self.assertIn("2/2 fechas verificadas", complete.stdout)
