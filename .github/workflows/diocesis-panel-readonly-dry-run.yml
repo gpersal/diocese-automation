@@ -185,34 +185,6 @@ jobs:
             echo '::warning::El respaldo del Ordo no es válido para todas las fechas solicitadas.'
           fi
 
-      - name: Read CEC for the dated fallback
-        id: cec
-        if: ${{ !cancelled() && steps.ordo.outcome != 'success' }}
-        continue-on-error: true
-        run: |
-          start=$(date -d "$ALARMA_DATE + 1 day" +%F)
-          if ! bash scripts/alarma_retry.sh CEC 65s python3 scripts/cec_evangelio_scraper.py --citation-only --start-date "$start" --days-ahead "$((ALARMA_DAYS - 1))" --out output/alarma/cec.json; then
-            echo '::warning::No se pudo consultar la CEC para el respaldo fechado.'
-            exit 1
-          fi
-          python3 - <<'PY'
-          from pathlib import Path
-          from datetime import date, timedelta
-          import json, os
-          import sys
-          sys.path.insert(0, "scripts")
-          from panel_catalog_match import reference_key
-
-          base = date.fromisoformat(os.environ["ALARMA_DATE"])
-          total = int(os.environ["ALARMA_DAYS"])
-          window = {(base + timedelta(days=i)).isoformat() for i in range(1, total + 1)}
-          payload = json.loads(Path("output/alarma/cec.json").read_text())
-          dates = {row["date"] for row in payload["items"]
-                   if row.get("date") in window and reference_key(row.get("citation_raw"))}
-          with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a") as summary:
-              print(f"- CEC: citas candidatas para {len(dates)} de {total} fechas; sujetas a cotejo.", file=summary)
-          PY
-
       - name: Read ACI Prensa
         id: aci
         continue-on-error: true
@@ -241,7 +213,7 @@ jobs:
         continue-on-error: true
         run: |
           umask 077
-          flags=(--cec output/alarma/cec.json)
+          flags=()
           if [[ -f output/alarma/ordo-snapshot.json ]]; then
             flags+=(--ordo-snapshot output/alarma/ordo-snapshot.json)
           fi
@@ -278,7 +250,7 @@ jobs:
         if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
         continue-on-error: true
         run: |
-          flags=(--cec output/alarma/cec.json --panel-busqueda output/alarma/panel-search.json)
+          flags=(--panel-busqueda output/alarma/panel-search.json)
           if [[ -f output/alarma/ordo-snapshot.json ]]; then
             flags+=(--ordo-snapshot output/alarma/ordo-snapshot.json)
           fi
@@ -294,7 +266,7 @@ jobs:
         env:
           BROWSER_OUTCOME: ${{ steps.browser.outcome }}
           ORDO_OUTCOME: ${{ steps.ordo.outcome }}
-          CEC_OUTCOME: ${{ steps.cec.outcome }}
+          CEC_OUTCOME: skipped
           ACI_OUTCOME: ${{ steps.aci.outcome }}
           PANEL_OUTCOME: ${{ steps.panel.outcome }}
           SEARCH_OUTCOME: ${{ steps.panel_search.outcome }}
