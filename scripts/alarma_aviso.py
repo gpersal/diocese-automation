@@ -58,6 +58,9 @@ def technical_lines(technical, as_of):
         if type(attempts) is int and 1 <= attempts <= 3 and isinstance(reason, str) and RETRY_REASON.fullmatch(reason):
             # Login signals can carry environment-specific detail; do not put it in mail.
             detail = f" ({attempts}/3 intentos; {reason.split(':', 1)[0]})"
+        candidate_days = result.get("candidate_days")
+        if stage == "CEC" and outcome == "success" and type(candidate_days) is int and 0 <= candidate_days <= len(window):
+            detail += f"; {candidate_days} de {len(window)} fechas con cita candidata (requiere cotejo)"
         lines.append(f"- {stage}: {label}{detail}")
     details = technical.get("details") or {}
     if details.get("window") == window:

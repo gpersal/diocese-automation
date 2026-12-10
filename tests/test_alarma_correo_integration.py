@@ -70,11 +70,13 @@ class MailIntegrationTest(unittest.TestCase):
                    "module_url": "https://admin.diocesisdeneiva.org/espiritualidad/santos"}
         result = self.run_job(REVISION="failure", VERIFICACION="incomplete",
                               AVISOS=json.dumps({"as_of": "2026-12-09", "items": [missing]}),
-                              ETAPAS='{"Ordo":{"outcome":"failure","attempts":1,"reason":"http_403"}}')
+                              ETAPAS='{"Ordo":{"outcome":"failure","attempts":1,"reason":"http_403"},'
+                                     '"CEC":{"outcome":"success","attempts":1,"reason":"ok","candidate_days":0}}')
         self.assertEqual(result.returncode, 0, result.stderr)
         message, = self.messages()
         self.assertIn("Revision incompleta", message["subject"])
         self.assertIn("http_403", message["body"])
+        self.assertIn("CEC: completado (1/3 intentos; ok); 0 de 3 fechas con cita candidata", message["body"])
         self.assertIn("San Ejemplo", message["body"])
         self.assertIn("https://github.com/example/diocese/actions/runs/12", message["body"])
 
