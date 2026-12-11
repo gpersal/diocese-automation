@@ -1,0 +1,98 @@
+import importlib.util
+import logging
+import os
+import unittest
+from datetime import date
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+from selenium.common.exceptions import TimeoutException
+from urllib3.exceptions import ReadTimeoutError
+
+
+spec = importlib.util.spec_from_file_location("dios_hoy", Path(__file__).resolve().parents[1] / "import os.py")
+app = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(app)
+
+
+def video(title, url):
+    return SimpleNamespace(title=title, link=url)
+
+
+class VideoSelectionTests(unittest.TestCase):
+    def test_selects_edition_by_title_not_feed_order(self):
+        expected = "https://www.youtube.com/watch?v=pKTuYhdAoJk"
+        feed = SimpleNamespace(bozo=False, entries=[
+            video("Gotitas de esperanza | 10 de diciembre 2026", "yesterday"),
+            video("Otro video | 11 de diciembre 2026", "other-series"),
+            video("Gotitas de esperanza | 11 de diciembre 2025", "prior-year"),
+            video("\U0001d406\U0001d40e\U0001d413\U0001d408\U0001d413\U0001d400\U0001d412 de esperanza | 11 de diciembre 2026", expected),
+        ])
+        with patch.object(app.feedparser, "parse", return_value=feed), patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(app.get_latest_video_url(date(2026, 12, 11)), expected)
+
+    def test_does_not_fall_back_to_yesterday(self):
+        feed = SimpleNamespace(bozo=False, entries=[
+            video("Gotitas de esperanza | 10 de diciembre 2026", "yesterday"),
+        ])
+        with patch.object(app.feedparser, "parse", return_value=feed), patch.dict(os.environ, {}, clear=True):
+            with self.assertRaisesRegex(RuntimeError, "video_del_dia_no_disponible"):
+                app.get_latest_video_url(date(2026, 12, 11))
+
+
+class LoginTests(unittest.TestCase):
+    def test_restarts_chrome_after_transport_timeout(self):
+        logger = logging.getLogger("test_dios_hoy")
+        sessions = [Mock(), Mock()]
+        for session in sessions:
+            session.command_executor.client_config.timeout = 120
+
+        def login(driver, _logger):
+            self.assertEqual(driver.command_executor.client_config.timeout, 20)
+            if driver is sessions[0]:
+                raise ReadTimeoutError(None, None, "ChromeDriver unresponsive")
+
+        with patch.object(app.webdriver, "Chrome", side_effect=sessions) as start, patch.object(app, "do_login", side_effect=login):
+            self.assertIs(app.open_authenticated_browser(Mock(), logger), sessions[1])
+        self.assertEqual(start.call_count, 2)
+        sessions[0].quit.assert_called_once_with()
+        sessions[1].quit.assert_not_called()
+        self.assertEqual(sessions[1].command_executor.client_config.timeout, 120)
+
+    def test_timeout_waiting_for_form_does_not_submit(self):
+        driver = Mock()
+        driver.current_url = app.LOGIN_URL
+        driver.execute_script.return_value = "interactive"
+        wait = Mock()
+
+        def check_form(predicate):
+            self.assertFalse(predicate(driver))
+            raise TimeoutException()
+
+        wait.until.side_effect = check_form
+        with patch.object(app, "WebDriverWait", return_value=wait):
+            with self.assertRaises(TimeoutException):
+                app.do_login(driver, logging.getLogger("test_dios_hoy"))
+        driver.find_element.assert_not_called()
+
+    def test_unsafe_login_is_not_retried(self):
+        driver = Mock()
+        with patch.object(app.webdriver, "Chrome", return_value=driver) as start, patch.object(
+            app, "do_login", side_effect=RuntimeError("login_envio_inseguro_detectado")
+        ):
+            with self.assertRaisesRegex(RuntimeError, "login_envio_inseguro_detectado"):
+                app.open_authenticated_browser(Mock(), logging.getLogger("test_dios_hoy"))
+        start.assert_called_once()
+        driver.quit.assert_called_once()
+
+    def test_two_transport_failures_stop_and_close_both_browsers(self):
+        sessions = [Mock(), Mock()]
+        with patch.object(app.webdriver, "Chrome", side_effect=sessions) as start, patch.object(
+            app, "do_login", side_effect=ReadTimeoutError(None, None, "ChromeDriver unresponsive")
+        ):
+            with self.assertRaisesRegex(RuntimeError, "login_no_confirmado"):
+                app.open_authenticated_browser(Mock(), logging.getLogger("test_dios_hoy"))
+        self.assertEqual(start.call_count, 2)
+        for session in sessions:
+            session.quit.assert_called_once_with()

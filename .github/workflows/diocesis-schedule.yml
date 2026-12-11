@@ -1,7 +1,4 @@
 name: diocesis-dios-hoy
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
-
 on:
   schedule:
     - cron: "7 7,9 * * *" # 02:07 and 04:07 Colombia; Cloudflare backup at 06:15
@@ -35,17 +32,19 @@ jobs:
       DIOCESIS_STDOUT_LOG: "1"
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Setup Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.11"
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install feedparser selenium certifi
+          python -m pip install feedparser selenium==4.55.0 certifi
 
       - name: Run script
         run: |
@@ -63,7 +62,7 @@ jobs:
 
       - name: Upload logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: diocesis-logs
           path: logs/

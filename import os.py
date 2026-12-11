@@ -8,6 +8,7 @@ import logging
 from logging.handlers import TimedRotatingFileHandler
 from datetime import datetime
 from urllib.parse import parse_qs, quote, quote_plus, urlparse, urljoin, urlsplit, urlunsplit
+from zoneinfo import ZoneInfo
 import sys
 import unicodedata
 from selenium import webdriver
@@ -30,6 +31,9 @@ PAGE_LOAD_STRATEGY = os.getenv("DIOCESIS_PAGE_LOAD_STRATEGY", "eager").strip().l
 GET_RETRIES = int(os.getenv("DIOCESIS_GET_RETRIES", "2"))
 GET_RETRY_WAIT = float(os.getenv("DIOCESIS_GET_RETRY_WAIT", "3"))
 LOGIN_TIMEOUT = int(os.getenv("DIOCESIS_LOGIN_TIMEOUT", "45"))
+LOGIN_COMMAND_TIMEOUT = 20
+PANEL_TZ = ZoneInfo("America/Bogota")
+VIDEO_MONTHS = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
 EVANGELIO_TIMEOUT = int(os.getenv("DIOCESIS_EVANGELIO_TIMEOUT", "45"))
 EVANGELIO_RETRIES = int(os.getenv("DIOCESIS_EVANGELIO_RETRIES", "1"))
 EVANGELIO_DIRECT_URL = os.getenv(
@@ -49,11 +53,9 @@ NAVIGATION_RETRY_EXCEPTIONS = (TimeoutException, WebDriverException, ReadTimeout
 VALID_PAGE_LOAD_STRATEGIES = {"normal", "eager", "none"}
 SENSITIVE_QUERY_KEYS = {"email", "password", "userEmail", "userPassword"}
 
-def get_latest_video_url():
-    """Devuelve la URL del vídeo más reciente del feed.
-
-    Si hay un patrón de título, intenta elegir el último que coincida.
-    """
+def get_latest_video_url(day=None):
+    """Devuelve el video mas reciente de la serie para la fecha solicitada."""
+    day = day or datetime.now(PANEL_TZ).date()
     ssl._create_default_https_context = lambda: ssl.create_default_context(cafile=certifi.where())
     feed = feedparser.parse(YOUTUBE_FEED)
     if feed.bozo:
@@ -95,7 +97,7 @@ def get_latest_video_url():
                     pass
         return None
 
-    title_pattern = os.getenv("DIOCESIS_VIDEO_TITLE_REGEX", r"gotitas\\s+de\\s+esperanza")
+    title_pattern = os.getenv("DIOCESIS_VIDEO_TITLE_REGEX", r"gotitas\s+de\s+esperanza")
     try:
         title_re = re.compile(title_pattern, re.IGNORECASE)
     except re.error as exc:
@@ -106,6 +108,8 @@ def get_latest_video_url():
     # - DIOCESIS_VIDEO_TITLE_FORBID: CSV tokens that must NOT be present.
     required_tokens = _parse_csv_tokens(os.getenv("DIOCESIS_VIDEO_TITLE_REQUIRE", ""))
     forbidden_tokens = _parse_csv_tokens(os.getenv("DIOCESIS_VIDEO_TITLE_FORBID", ""))
+    month = VIDEO_MONTHS[day.month - 1]
+    date_in_title = re.compile(rf"\b0?{day.day}\s+de\s+{month}(?:\s+(?:de\s+)?(\d{{4}}))?\b")
 
     logger = logging.getLogger("diocesis")
     chosen = None
@@ -120,6 +124,9 @@ def get_latest_video_url():
     for entry in sorted_entries:
         title = getattr(entry, "title", "") or ""
         normalized = _norm(title)
+        date_match = date_in_title.search(normalized)
+        if not date_match or (date_match[1] and int(date_match[1]) != day.year):
+            continue
         if required_tokens and not all(tok in normalized for tok in required_tokens):
             continue
         if forbidden_tokens and any(tok in normalized for tok in forbidden_tokens):
@@ -135,15 +142,7 @@ def get_latest_video_url():
             )
             break
     if chosen is None:
-        chosen = sorted_entries[0]
-        title = getattr(chosen, "title", "") or ""
-        logger.info(
-            "video_seleccionado_fallback titulo=%s require=%s forbid=%s regex=%s",
-            title,
-            required_tokens,
-            forbidden_tokens,
-            title_pattern,
-        )
+        raise RuntimeError(f"video_del_dia_no_disponible fecha={day.isoformat()}")
 
     if not getattr(chosen, "link", None):
         raise RuntimeError("La entrada mas reciente no tiene enlace.")
@@ -341,65 +340,75 @@ def safe_click(driver, element):
     except WebDriverException:
         driver.execute_script("arguments[0].click();", element)
 
-def wait_for_document_ready(driver, timeout=30):
-    WebDriverWait(driver, timeout).until(
-        lambda d: d.execute_script("return document.readyState") == "complete"
-    )
+def do_login(driver, logger):
+    target = urlsplit(LOGIN_URL)
 
-def do_login(driver, wait, logger):
-    login_wait = WebDriverWait(driver, LOGIN_TIMEOUT)
-    max_attempts = 2
-    last_error = None
-    for attempt in range(1, max_attempts + 1):
-        safe_get(driver, LOGIN_URL, logger, f"login_{attempt}")
-        try:
-            wait_for_document_ready(driver, min(LOGIN_TIMEOUT, 30))
-        except TimeoutException:
-            logger.warning("login_document_ready_timeout intento=%s", attempt)
-
-        email = wait.until(EC.visibility_of_element_located((By.ID, "email")))
-        password = driver.find_element(By.ID, "password")
-        email.clear()
-        email.send_keys(USERNAME)
-        password.clear()
-        password.send_keys(PASSWORD)
-        safe_click(driver, driver.find_element(By.CSS_SELECTOR, "button[type='submit']"))
-
-        def login_result(d):
-            current = d.current_url
-            if url_has_sensitive_query(current):
-                return "credential_query"
-            if "/dashboard" in current:
-                return "ok"
-            if d.find_elements(By.CSS_SELECTOR, "a[href*='/espiritualidad']"):
-                return "ok"
+    def login_form(d):
+        current = urlsplit(d.current_url)
+        if (current.scheme, current.netloc, current.path) != (target.scheme, target.netloc, target.path):
             return False
+        if d.execute_script("return document.readyState") != "complete":
+            return False
+        fields = [EC.element_to_be_clickable(locator)(d) for locator in (
+            (By.ID, "email"), (By.ID, "password"), (By.CSS_SELECTOR, "button[type='submit']"),
+        )]
+        return fields if all(fields) else False
 
-        try:
-            result = login_wait.until(login_result)
-            if result == "ok":
-                return
-            logger.warning(
-                "login_form_envio_get_detectado intento=%s url=%s",
-                attempt,
-                safe_log_url(driver.current_url),
+    def authenticated(d):
+        url = d.current_url
+        if url_has_sensitive_query(url):
+            raise RuntimeError("login_envio_inseguro_detectado; revisar el formulario y rotar credenciales")
+        current = urlsplit(url)
+        return (current.scheme, current.netloc) == (target.scheme, target.netloc) and (
+            current.path == "/dashboard" or current.path.startswith("/dashboard/") or (
+                current.path != target.path and bool(d.find_elements(By.CSS_SELECTOR, "a[href*='/espiritualidad']"))
             )
-        except TimeoutException as exc:
-            last_error = exc
-            current_url = driver.current_url
-            page_lower = (driver.page_source or "").lower()
-            if "captcha" in page_lower or "recaptcha" in page_lower:
-                logger.warning("posible_captcha_detectado url=%s", safe_log_url(current_url))
-            if attempt >= max_attempts:
-                dump_debug_artifacts(driver, logger, "login_timeout")
-                raise RuntimeError(
-                    f"No se pudo iniciar sesion en el panel. url={safe_log_url(current_url)}"
-                ) from exc
+        )
 
-    dump_debug_artifacts(driver, logger, "login_get_fallback")
-    raise RuntimeError(
-        f"No se pudo iniciar sesion en el panel. url={safe_log_url(driver.current_url)}"
-    ) from last_error
+    logger.info("login_paso=navegar")
+    driver.get(LOGIN_URL)
+    logger.info("login_paso=esperar_formulario")
+    login_wait = WebDriverWait(driver, LOGIN_TIMEOUT)
+    email, password, submit = login_wait.until(login_form)
+    logger.info("login_paso=enviar_formulario")
+    email.clear()
+    email.send_keys(USERNAME)
+    password.clear()
+    password.send_keys(PASSWORD)
+    # Avoid a second click in the same session if the submit timed out.
+    submit.click()
+    logger.info("login_paso=confirmar_sesion")
+    login_wait.until(authenticated)
+
+def close_driver(driver, logger):
+    try:
+        driver.quit()
+    except NAVIGATION_RETRY_EXCEPTIONS as exc:
+        logger.warning("chrome_cierre_fallo tipo=%s", type(exc).__name__)
+
+def open_authenticated_browser(options, logger):
+    for attempt in (1, 2):
+        driver = None
+        authenticated = False
+        try:
+            logger.info("login_intento=%s", attempt)
+            driver = webdriver.Chrome(options=options)
+            config = driver.command_executor.client_config
+            old_timeout = config.timeout
+            config.timeout = LOGIN_COMMAND_TIMEOUT
+            driver.set_page_load_timeout(min(PAGE_LOAD_TIMEOUT, LOGIN_COMMAND_TIMEOUT - 5))
+            do_login(driver, logger)
+            config.timeout = old_timeout
+            driver.set_page_load_timeout(PAGE_LOAD_TIMEOUT)
+            authenticated = True
+            return driver
+        except NAVIGATION_RETRY_EXCEPTIONS as exc:
+            logger.warning("login_fallo intento=%s tipo=%s", attempt, type(exc).__name__)
+            if attempt == 2:
+                raise RuntimeError("login_no_confirmado tras dos sesiones de Chrome") from None
+        finally:
+            if driver is not None and not authenticated:
+                close_driver(driver, logger)
 
 def find_day_button(driver, wait, day):
     buttons = wait.until(
@@ -991,13 +1000,7 @@ def main():
             "DIOCESIS_PAGE_LOAD_STRATEGY debe ser normal, eager o none."
         )
 
-    # 2. Obtener el video mas reciente
-    log_phase(logger, "obtener_video")
-    video_url = get_latest_video_url()
-    video_id = extract_video_id(video_url)
-    logger.info("video_url=%s", video_url)
-
-    # 3. Lanzar el navegador (asegurate de tener chromedriver instalado y en PATH)
+    publication_date = datetime.now(PANEL_TZ).date()
     options = webdriver.ChromeOptions()
     options.add_argument("--headless=new")
     options.add_argument("--no-sandbox")
@@ -1011,21 +1014,25 @@ def main():
         PAGE_LOAD_TIMEOUT,
         GET_RETRIES,
     )
-    driver = webdriver.Chrome(options=options)
-    driver.set_page_load_timeout(PAGE_LOAD_TIMEOUT)
-    wait = WebDriverWait(driver, DEFAULT_TIMEOUT)
-
+    driver = None
     try:
-        # 4. Iniciar sesión en el panel
+        log_phase(logger, "obtener_video")
+        video_url = get_latest_video_url(publication_date)
+        video_id = extract_video_id(video_url)
+        logger.info("video_url=%s", video_url)
+
         log_phase(logger, "login")
-        do_login(driver, wait, logger)
+        driver = open_authenticated_browser(options, logger)
+        wait = WebDriverWait(driver, DEFAULT_TIMEOUT)
 
         # 5. Navegar a Dios Hoy
         log_phase(logger, "navegar_dios_hoy")
         safe_get(driver, DIOS_HOY_URL, logger, "dios_hoy")
 
         # 6. Seleccionar la fecha actual
-        today = datetime.now().day
+        if datetime.now(PANEL_TZ).date() != publication_date:
+            raise RuntimeError("La fecha de Colombia cambio durante la ejecucion")
+        today = publication_date.day
         # Esperar hasta que cargue el calendario y hacer clic en el día actual
         log_phase(logger, "seleccionar_dia")
         day_button = find_day_button(driver, wait, today)
@@ -1088,7 +1095,8 @@ def main():
         logger.exception("fin_ejecucion error")
         raise
     finally:
-        driver.quit()
+        if driver is not None:
+            close_driver(driver, logger)
 
 if __name__ == "__main__":
     main()
