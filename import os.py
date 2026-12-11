@@ -32,6 +32,7 @@ GET_RETRIES = int(os.getenv("DIOCESIS_GET_RETRIES", "2"))
 GET_RETRY_WAIT = float(os.getenv("DIOCESIS_GET_RETRY_WAIT", "3"))
 LOGIN_TIMEOUT = int(os.getenv("DIOCESIS_LOGIN_TIMEOUT", "45"))
 LOGIN_COMMAND_TIMEOUT = 20
+LOGIN_MAX_ATTEMPTS = 3
 PANEL_TZ = ZoneInfo("America/Bogota")
 VIDEO_MONTHS = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
 EVANGELIO_TIMEOUT = int(os.getenv("DIOCESIS_EVANGELIO_TIMEOUT", "45"))
@@ -387,11 +388,12 @@ def close_driver(driver, logger):
         logger.warning("chrome_cierre_fallo tipo=%s", type(exc).__name__)
 
 def open_authenticated_browser(options, logger):
-    for attempt in (1, 2):
+    failures = []
+    for attempt in range(1, LOGIN_MAX_ATTEMPTS + 1):
         driver = None
         authenticated = False
         try:
-            logger.info("login_intento=%s", attempt)
+            logger.info("login_intento=%s/%s", attempt, LOGIN_MAX_ATTEMPTS)
             driver = webdriver.Chrome(options=options)
             config = driver.command_executor.client_config
             old_timeout = config.timeout
@@ -401,11 +403,16 @@ def open_authenticated_browser(options, logger):
             config.timeout = old_timeout
             driver.set_page_load_timeout(PAGE_LOAD_TIMEOUT)
             authenticated = True
+            logger.info("login_ok intento=%s/%s", attempt, LOGIN_MAX_ATTEMPTS)
             return driver
         except NAVIGATION_RETRY_EXCEPTIONS as exc:
-            logger.warning("login_fallo intento=%s tipo=%s", attempt, type(exc).__name__)
-            if attempt == 2:
-                raise RuntimeError("login_no_confirmado tras dos sesiones de Chrome") from None
+            error_type = type(exc).__name__
+            failures.append(error_type)
+            logger.warning("login_fallo intento=%s/%s tipo=%s", attempt, LOGIN_MAX_ATTEMPTS, error_type)
+            if attempt == LOGIN_MAX_ATTEMPTS:
+                raise RuntimeError(
+                    f"login_no_confirmado intentos_realizados={attempt} tipos={','.join(failures)}"
+                ) from None
         finally:
             if driver is not None and not authenticated:
                 close_driver(driver, logger)

@@ -86,13 +86,36 @@ class LoginTests(unittest.TestCase):
         start.assert_called_once()
         driver.quit.assert_called_once()
 
-    def test_two_transport_failures_stop_and_close_both_browsers(self):
-        sessions = [Mock(), Mock()]
+    def test_two_transient_failures_can_recover_on_the_third_session(self):
+        sessions = [Mock(), Mock(), Mock()]
+        logger = logging.getLogger("test_dios_hoy")
         with patch.object(app.webdriver, "Chrome", side_effect=sessions) as start, patch.object(
-            app, "do_login", side_effect=ReadTimeoutError(None, None, "ChromeDriver unresponsive")
-        ):
-            with self.assertRaisesRegex(RuntimeError, "login_no_confirmado"):
-                app.open_authenticated_browser(Mock(), logging.getLogger("test_dios_hoy"))
-        self.assertEqual(start.call_count, 2)
+            app, "do_login", side_effect=[TimeoutException(), ReadTimeoutError(None, None, "timeout"), None]
+        ), self.assertLogs(logger, level="INFO") as logs:
+            self.assertIs(app.open_authenticated_browser(Mock(), logger), sessions[2])
+        self.assertEqual(start.call_count, 3)
+        for session in sessions[:2]:
+            session.quit.assert_called_once_with()
+        sessions[2].quit.assert_not_called()
+        self.assertIn("INFO:test_dios_hoy:login_ok intento=3/3", logs.output)
+
+    def test_three_failures_report_all_attempts_and_close_all_browsers(self):
+        sessions = [Mock(), Mock(), Mock()]
+        logger = logging.getLogger("test_dios_hoy")
+        failures = [ReadTimeoutError(None, None, "details omitted"), TimeoutException(), ReadTimeoutError(None, None, "timeout")]
+        with patch.object(app.webdriver, "Chrome", side_effect=sessions) as start, patch.object(
+            app, "do_login", side_effect=failures
+        ), self.assertLogs(logger, level="WARNING") as logs:
+            with self.assertRaisesRegex(
+                RuntimeError,
+                r"login_no_confirmado intentos_realizados=3 tipos=ReadTimeoutError,TimeoutException,ReadTimeoutError",
+            ):
+                app.open_authenticated_browser(Mock(), logger)
+        self.assertEqual(start.call_count, 3)
+        self.assertEqual(logs.output, [
+            "WARNING:test_dios_hoy:login_fallo intento=1/3 tipo=ReadTimeoutError",
+            "WARNING:test_dios_hoy:login_fallo intento=2/3 tipo=TimeoutException",
+            "WARNING:test_dios_hoy:login_fallo intento=3/3 tipo=ReadTimeoutError",
+        ])
         for session in sessions:
             session.quit.assert_called_once_with()
