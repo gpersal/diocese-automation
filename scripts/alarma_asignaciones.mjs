@@ -248,14 +248,18 @@ async function main(output, dates) {
     const loginEvents = new Set();
     await installReadonlyGuard(context, () => phase, event => loginEvents.add(event));
     let loginStage = "abrir_formulario";
+    let loginAttempts = 1;
     try {
-      await loginPanelReadonly(page, stage => { loginStage = stage; });
+      await loginPanelReadonly(page, stage => {
+        if (stage.startsWith("reintento_formulario_")) loginAttempts++;
+        else loginStage = stage;
+      });
     } catch (error) {
       const code = error.message?.match(/^Formulario HTTP (\d{3})$/)?.[1];
       const observed = [...loginEvents].find(event => /^http_[45]\d\d$/.test(event));
       const reason = "login_" + loginStage + "_" + (code ? "http_" + code : observed ||
         (error.name === "TimeoutError" ? "tiempo_agotado" : "no_confirmado"));
-      for (const date of dates) items.push({ date, status: "sin_verificar", reason, attempts: 1 });
+      for (const date of dates) items.push({ date, status: "sin_verificar", reason, attempts: loginAttempts });
       return save();
     }
     phase = "read";

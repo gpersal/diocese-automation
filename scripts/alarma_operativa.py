@@ -129,6 +129,10 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
             names = {}
             issue("aci", target, saint_day, "aci_fecha_sin_cobertura")
         expectations = ([compare(target, "evangelios", citation, reference_key(citation))] if citation else [])
+        if origin == "secundario_atribuido" and expectations and expectations[0]["status"] in EDITORIAL:
+            expectations[0]["observacion_provisional"] = expectations[0]["status"]
+            expectations[0]["status"] = "sin_verificar"
+            expectations[0]["reason"] = "fuente_publica_sin_confirmacion_directa"
         expectations += [compare(target, "santos", name, key) for key, name in names.items()]
         for kind in KINDS:
             scoped = [item for item in expectations if item["kind"] == kind and
@@ -193,7 +197,7 @@ def sections(report):
         for item in day["catalogue"]:
             if item["status"] in EDITORIAL and (item["kind"] != "evangelios" or day["ordo"]["status"] != "atribuido"):
                 editorial.append(f"{day['date']} | {item['kind']} | {item['identity']} | {item['status']}")
-        if day["status"] == "ambiguo" and day["ordo"]["status"] != "atribuido":
+        if day["status"] == "ambiguo" and (day["assignment"]["status"] == "ambiguo" or day["ordo"]["status"] != "atribuido"):
             editorial.append(f"{day['date']} | discrepancia o duplicidad en asignaciones")
         if day["status"] == "listo_para_armar":
             ready.append(day["date"])

@@ -3,6 +3,7 @@ import test from "node:test";
 import { chromium } from "playwright";
 import { citationFromMisa, collect, edition } from "../scripts/alarma_ordo_calendario.mjs";
 import { readDay, readWithRetry } from "../scripts/alarma_asignaciones.mjs";
+import { loadLoginForm } from "../scripts/panel_manifest_probe.mjs";
 
 test("el calendario conserva puntuacion y rechaza variantes sin resolver", () => {
   assert.equal(citationFromMisa("Misa\nIs 7,1 / Sal 1,4 / Jn 1,6-8.19-28."), "Jn 1,6-8.19-28");
@@ -35,6 +36,17 @@ test("un fallo de selector conserva una sola fecha y el evangelio verificado", a
   });
   assert.equal(attempts, 1);
   assert.deepEqual(result, { date: "2026-12-13", status: "sin_verificar", reason: "santo_asignado_selector_no_confirmado", attempts: 1, ...evidence });
+});
+
+test("la carga del login reintenta GET transitorio pero no un rechazo", async () => {
+  const events = [];
+  const statuses = [503, 200];
+  const page = { goto: async () => ({ status: () => statuses.shift() }) };
+  assert.equal(await (await loadLoginForm(page, value => events.push(value), async () => {})).status(), 200);
+  assert.deepEqual(events, ["reintento_formulario_1", "abrir_formulario"]);
+  statuses.push(403, 200);
+  assert.equal((await loadLoginForm(page, () => {}, async () => {})).status(), 403);
+  assert.deepEqual(statuses, [200]);
 });
 
 test("el lector del panel confirma alta disponible, asociación y vacío sin evidencia sin tocar formularios", async () => {

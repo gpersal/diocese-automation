@@ -295,7 +295,7 @@ export async function loginPanelReadonly(page, onProgress = () => {}) {
   const username = process.env.DIOCESIS_USERNAME;
   const password = process.env.DIOCESIS_PASSWORD;
   onProgress("abrir_formulario");
-  const response = await page.goto(LOGIN_URL, { waitUntil: "domcontentloaded", timeout: 45_000 });
+  const response = await loadLoginForm(page, onProgress);
   if (response && response.status() >= 400) throw new Error(`Formulario HTTP ${response.status()}`);
   const loginPage = new URL(page.url());
   if (loginPage.origin !== PANEL_ORIGIN || loginPage.pathname !== "/auth/login") {
@@ -318,6 +318,21 @@ export async function loginPanelReadonly(page, onProgress = () => {}) {
   onProgress("esperar_sesion");
   await page.waitForURL((url) => url.origin === PANEL_ORIGIN &&
     /^\/(?:dashboard|espiritualidad)(?:\/|$)/.test(url.pathname), { timeout: 45_000, waitUntil: "domcontentloaded" });
+}
+
+export async function loadLoginForm(page, onProgress = () => {}, wait = ms => new Promise(resolve => setTimeout(resolve, ms))) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const response = await page.goto(LOGIN_URL, { waitUntil: "domcontentloaded", timeout: 20_000 });
+      if (!response || ![408, 500, 502, 503, 504].includes(response.status()) || attempt === 3) return response;
+    } catch (error) {
+      if (attempt === 3 || (error.name !== "TimeoutError" &&
+          !/\bERR_(?:CONNECTION_RESET|CONNECTION_CLOSED|TIMED_OUT)\b/.test(error.message))) throw error;
+    }
+    onProgress("reintento_formulario_" + attempt);
+    await wait(attempt * 1500);
+    onProgress("abrir_formulario");
+  }
 }
 
 async function collectPageText(args, manifest) {
