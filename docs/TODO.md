@@ -2,6 +2,13 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-12: entrega del Ordo y asignaciones
+
+- [x] El exportador local del Ordo produjo y validó 7/7 citas del 13 al 19. El [piloto en Actions](https://github.com/gpersal/diocese-automation/actions/runs/48989789760) produjo las siete filas, pero Cloudflare bloqueó 7/7 antes de escoger fecha. No se intentó eludirlo ni se subieron las citas.
+- [x] ACI verificó las siete fechas y devolvió 12 candidatos en el listado mensual original. La migración de marca a EWTN no impidió esta consulta, pero no valida su nuevo santoral ni las biografías.
+- [x] Se corrigió el alcance del selector de asignaciones, la conservación de evidencia parcial y la duplicación de fechas tras fallos. El [diagnóstico aislado](https://github.com/gpersal/diocese-automation/actions/runs/48991324362) confirmó el 13: evangelio observado y santo asignado por el control de quitar, identidad no acreditada; el 14: una cita y un santo observados. En el piloto, del 15 al 19 no existía el día. Esto no prueba ausencia de fichas.
+- [ ] [Canal autorizado del Ordo](fuentes/ORDO_TABLA_ANUAL.md#canal-de-entrega-para-actions): acordar una fuente con la CEC o un productor autorizado, configurar `ORDO_REFERENCIAS_URL` y repetir una ventana móvil completa. Verificar la identidad del santo pendiente y cotejar catálogo y asignaciones con las citas reales. La aceptación técnica sigue abierta. No se escribió en el panel ni se enviaron correos.
+
 ## 2026-12-11: fase 2 operativa, alarma editorial
 
 - [x] Recibir el encargo de Planeación. El PR #1 implementa la alarma, no el video ni la creación de fichas o días.
