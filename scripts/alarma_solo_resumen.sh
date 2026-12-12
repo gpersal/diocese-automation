@@ -53,6 +53,11 @@ else
   silently catalogo 330s node scripts/panel_index_playwright.mjs --no-debug --read-attempts 2 \
     --max-items 10000 --out "$dir/catalogue.json"
   silently asignaciones 290s node scripts/alarma_asignaciones.mjs "$dir/assignments.json" "${dates[@]}"
+  if [[ ${GITHUB_ACTIONS:-} == true ]]; then
+    printf '## Lectura de asignaciones (diagnóstico saneado)\n\n'
+    sed -nE '/^[0-9]{4}-[0-9]{2}-[0-9]{2} (presente|faltante|ambiguo|sin_verificar) [0-9]+ [a-z0-9_]+$/s/^/- /p' "$dir/asignaciones.log"
+    printf '\n'
+  fi
   python3 scripts/alarma_operativa.py --as-of "$date_of_run" --directory "$dir" --preliminary
   if [[ -s "$dir/catalogue.json" ]] && python3 -c 'import json,sys; sys.exit(not json.load(open(sys.argv[1]))["items"])' "$dir/preliminary.json"; then
     silently busqueda 170s node scripts/panel_targeted_search.mjs "$dir/preliminary.json" "$dir/targeted.json"

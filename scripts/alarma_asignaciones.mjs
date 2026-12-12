@@ -100,13 +100,20 @@ export async function readDay(page, date) {
   const edit = await link(calendar, "Editar d\u00eda", url => editPath.test(url.pathname) && !url.search);
   const editCount = await visible(calendar.getByRole("link", { name: "Editar d\u00eda", exact: true })).count();
   const createCount = await visible(calendar.getByRole("link", { name: "Agregar d\u00eda", exact: true })).count();
-  if (editCount > 1 || createCount > 1 || (create && edit)) return { status: "ambiguo" };
-  if (create && !editCount && !await visible(calendar.getByRole("link", { name: "Evangelio y santo", exact: true })).count()) {
+  const relationCount = await visible(calendar.getByRole("link", { name: "Evangelio y santo", exact: true })).count();
+  if (editCount > 1 || createCount > 1 || relationCount > 1 || (create && (editCount || relationCount))) {
+    return { status: "ambiguo" };
+  }
+  if (create && !editCount && !relationCount) {
     return { status: "faltante", gospel: [], saint: [] };
   }
-  if (!edit || createCount) throw new Error("registro_del_dia_no_acreditado");
-  const relations = base + "/" + editPath.exec(edit.pathname)[1] + "/evangelios-y-santo";
-  const gospelUrl = await link(calendar, "Evangelio y santo", url => url.pathname === relations + "/evangelium" && !url.search);
+  const relationLink = new RegExp("^" + base + "/(" + id + ")/evangelios-y-santo/evangelium$");
+  const gospelUrl = await link(calendar, "Evangelio y santo", url => relationLink.test(url.pathname) && !url.search);
+  if (createCount || (!edit && !gospelUrl)) throw new Error("registro_del_dia_no_acreditado");
+  const editId = edit && editPath.exec(edit.pathname)[1];
+  const relationId = gospelUrl && relationLink.exec(gospelUrl.pathname)[1];
+  if (editId && relationId && editId !== relationId) return { status: "ambiguo" };
+  const relations = base + "/" + (editId || relationId) + "/evangelios-y-santo";
   let gospel = [];
   let stage = "evangelio";
   try {
@@ -166,6 +173,10 @@ async function main(output, dates) {
             : /^[a-z_0-9]+$/.test(error.message) ? error.message : "error_de_lectura";
           items.push({ date, status: "sin_verificar", attempts, reason, ...error.evidence });
         }
+      }
+      const result = items.at(-1);
+      if (process.env.GITHUB_ACTIONS === "true") {
+        console.log([date, result.status, result.attempts, result.reason || "lectura_confirmada"].join(" "));
       }
       await save();
     }

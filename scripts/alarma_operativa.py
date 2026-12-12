@@ -135,7 +135,9 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None)
                       "day_observed": assigned.get("day_observed") is True or day_status == "presente"}
         state = "sin_verificar"
         if day_status == "sin_verificar":
-            issue("asignaciones", target, assigned, "asignacion_no_acreditada")
+            reason = ("asignacion_fecha_duplicada" if len(assignments_by_day[target]) > 1
+                      else "asignacion_estado_no_acreditado" if assigned else "asignacion_sin_evidencia")
+            issue("asignaciones", target, assigned, reason)
         elif day_status == "ambiguo":
             state = "ambiguo"
         elif citation and aci_status != "sin_verificar":

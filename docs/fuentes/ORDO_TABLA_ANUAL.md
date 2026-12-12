@@ -56,3 +56,20 @@ El resumen se verificó en el navegador integrado y las tres secciones con texto
 6. **Cambio de edición.** Detectar y validar automáticamente la vigencia de la nueva edición y probar una ventana que cruce el cambio de Adviento. Si la siguiente edición aún no está disponible por el canal autorizado, reportar las fechas afectadas sin reutilizar filas de un año anterior. Versionar las correcciones y excepciones editoriales con evidencia.
 
 Para la fase 2, lo inmediato es probar la entrega automática a GitHub de siete citas consecutivas del Ordo vigente. No cargar un bloque a mano para dar por aprobada esa prueba. No se compró el libro, no se enviaron correos y no se activaron avisos.
+
+## Canal de entrega para Actions
+
+El [Departamento de Liturgia de la CEC](https://www.cec.org.co/sites/default/files/2023-02/Notas%20ACTUALIDAD%20LIT%C3%9ARGICA%20No.%2083_0.pdf#page=52) dirige el Ordo. Solicitar a `liturgia@cec.org.co` un canal HTTPS documentado para recibir citas anticipadas del Ordo vigente, o autorización para ejecutar y alojar un productor diocesano. Pedir solo fecha, ámbito, celebración, variante, edición, vigencia y referencia; no textos completos. El boletín de octubre de 2026 menciona una API de la plataforma, pero no documenta acceso para integraciones externas. No descubrir rutas internas ni resolver desafíos para usarla. No se ha enviado ninguna solicitud.
+
+Actions consume `ordo.referencias.v1` cuando existe la variable de repositorio `ORDO_REFERENCIAS_URL`. Debe apuntar a una URL HTTPS aprobada en el dominio de la CEC o de la Diócesis, sin autenticación embebida, sin parámetros ni redirección. El productor puede ser la CEC o un servicio diocesano previamente autorizado; el informe guarda la procedencia del Ordo y marca el modo de adquisición. La variable es configuración única, no un argumento editorial por ejecución.
+
+El JSON contiene `schema_version`, `generated_at` (ISO 8601 con zona) e `items`. Cada fila contiene `date`, `citation`, `scope` (`Colombia`), `edition` (p. ej. `Ordo 2027`), `valid_from`, `valid_to`, `celebration`, `variant` (`misa_unica` o `pasion_del_senor`), `extracted_at` (con zona), `source` (vista anual) y `detail` (vista de la fecha). Una extracción sin evidencia puede entregar `status: sin_verificar` y `reason`, sin simular una referencia. El consumidor rechaza un archivo de más de ocho días, una fila duplicada o fuera de vigencia, o una cita incompleta. Las demás fechas se conservan.
+
+Cuando el titular autorice la extracción y el alojamiento, el productor diocesano puede generar este esquema de forma atómica con:
+
+```bash
+read -r -a fechas <<< "$(python3 scripts/alarma_operativa.py --dates)"
+node scripts/alarma_ordo_calendario.mjs /ruta/autorizada/ordo-referencias.json --export "${fechas[@]}"
+```
+
+El comando no despliega servicios, no crea horarios ni configura GitHub. No usarlo como relevo para esquivar Cloudflare. Falta que la CEC o la Diócesis confirmen el origen autorizado y cómo alojar la salida. Hasta configurar y probar la URL real, una prueba local o con fixture no acredita la aceptación.
