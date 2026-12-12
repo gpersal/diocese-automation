@@ -40,6 +40,20 @@ elif [[ ${ALARMA_BROWSER_READY:-1} == 1 ]]; then
 else
   record ordo 0 navegador_no_disponible
 fi
+if python3 - "$dir/ordo.json" "$date_of_run" <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, "scripts")
+from alarma_operativa import by_date, load, window
+from alarma_ordo import reading
+
+rows = by_date(load(Path(sys.argv[1])))
+sys.exit(not any(not reading(rows[day], day)[0] for day in window(sys.argv[2])))
+PY
+then
+  silently ordo_publico 115s env -u DIOCESIS_USERNAME -u DIOCESIS_PASSWORD python3 \
+    scripts/alarma_ordo_publico.py "$dir/ordo-publico.json" --as-of "$date_of_run"
+fi
 silently aci 135s env -u DIOCESIS_USERNAME -u DIOCESIS_PASSWORD python3 \
   scripts/alarma_aci.py "$dir/aci.json" "${dates[@]}"
 

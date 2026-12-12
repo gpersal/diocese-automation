@@ -67,6 +67,23 @@ async function assigned(page, type, labels, empty) {
     const removeControls = options.type === "saint" ? [...scope.querySelectorAll('button,[role="button"]')].filter(el =>
       shown(el) && /^(?:eliminar|quitar|desasignar)(?: el)? santo[.!]?$/i.test(text(el))) : [];
     if (!rows.length && removeControls.length === 1 && !explicitlyEmpty) {
+      // Only catalog links or a selected option within this same assignment are evidence.
+      const form = removeControls[0].closest("form");
+      const owner = form && scope.contains(form) ? form.parentElement : removeControls[0].parentElement;
+      const probes = owner && scope.contains(owner) ? [...owner.querySelectorAll("a[href],select,[role=combobox]")] : [];
+      const identities = new Set();
+      for (const el of probes) {
+        if (!shown(el)) continue;
+        if (el.matches("a[href]") && el.origin === location.origin &&
+            /^\/espiritualidad\/santos\/(?:\d+|[a-f0-9-]{36})(?:\/(?:editar|ver))?$/i.test(el.pathname)) {
+          if (text(el)) identities.add(text(el));
+        } else if (el.matches("select") && el.selectedOptions.length === 1 && el.value && text(el.selectedOptions[0])) {
+          identities.add(text(el.selectedOptions[0]));
+        }
+      }
+      if (identities.size === 1) rows.push([...identities][0]);
+    }
+    if (!rows.length && removeControls.length === 1 && !explicitlyEmpty) {
       // A remove control proves association, but its nearby label must establish identity.
       for (let card = removeControls[0].parentElement; card; card = card.parentElement) {
         const labels = new Set([...card.querySelectorAll("p,h3,h4,strong,span")].filter(el => {
@@ -99,6 +116,11 @@ async function assigned(page, type, labels, empty) {
       if (scope.querySelector("form")) signals.push("formulario");
       if (scope.querySelector('a[href*="/espiritualidad/santos/"]')) signals.push("enlace_de_ficha");
       if (scope.querySelector("p,span")) signals.push("elementos_de_texto");
+      if (scope.querySelector("strong,h5,h6")) signals.push("rotulo_alterno");
+      if (scope.querySelector("[role=combobox],select")) signals.push("combobox_asignado");
+      if (scope.querySelector('input[type="hidden"]')) signals.push("hay_campos_ocultos_no_leidos");
+      if (scope.querySelector("[data-testid]")) signals.push("hay_testid");
+      if (scope.querySelector("a")) signals.push("hay_enlaces");
       for (const el of scope.querySelectorAll("button, [role=combobox], input, p, span")) {
         const value = text(el);
         if (!shown(el) || !value || value.length > 110) continue;
@@ -202,13 +224,19 @@ async function main(output, dates) {
   try {
     const context = await browser.newContext({ locale: "es-CO", timezoneId: "America/Bogota", serviceWorkers: "block" });
     let phase = "login";
-    await installReadonlyGuard(context, () => phase);
     const page = await context.newPage();
     page.setDefaultTimeout(7000);
+    const loginEvents = new Set();
+    await installReadonlyGuard(context, () => phase, event => loginEvents.add(event));
+    let loginStage = "abrir_formulario";
     try {
-      await loginPanelReadonly(page);
-    } catch {
-      for (const date of dates) items.push({ date, status: "sin_verificar", reason: "inicio_sesion_no_confirmado", attempts: 1 });
+      await loginPanelReadonly(page, stage => { loginStage = stage; });
+    } catch (error) {
+      const code = error.message?.match(/^Formulario HTTP (\d{3})$/)?.[1];
+      const observed = [...loginEvents].find(event => /^http_[45]\d\d$/.test(event));
+      const reason = "login_" + loginStage + "_" + (code ? "http_" + code : observed ||
+        (error.name === "TimeoutError" ? "tiempo_agotado" : "no_confirmado"));
+      for (const date of dates) items.push({ date, status: "sin_verificar", reason, attempts: 1 });
       return save();
     }
     phase = "read";

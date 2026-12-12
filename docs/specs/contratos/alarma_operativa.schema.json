@@ -14,7 +14,7 @@
         "required": ["date", "status", "ordo", "aci", "catalogue", "assignment"],
         "properties": {
           "date": {"type": "string", "format": "date"},
-          "status": {"enum": ["ya_asignado", "listo_para_armar", "pendiente_editorial", "ambiguo", "sin_verificar"]},
+          "status": {"enum": ["ya_asignado", "listo_para_armar", "pendiente_editorial", "ambiguo", "sin_verificar", "cotejo_provisional"]},
           "ordo": {"type": "object", "required": ["status", "citation", "reason", "provenance"]},
           "aci": {"type": "object", "required": ["status", "source", "candidates"]},
           "catalogue": {"type": "array"},
@@ -30,7 +30,7 @@
         "type": "object",
         "required": ["stage", "attempts", "reason", "dates"],
         "properties": {
-          "stage": {"enum": ["ordo", "aci", "catalogo", "busqueda", "asignaciones"]},
+          "stage": {"enum": ["ordo", "ordo_publico", "aci", "catalogo", "busqueda", "asignaciones"]},
           "attempts": {"type": "integer", "minimum": 0},
           "reason": {"type": "string"},
           "dates": {"type": "array", "minItems": 1, "items": {"type": "string", "format": "date"}}

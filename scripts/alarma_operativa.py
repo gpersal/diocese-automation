@@ -43,8 +43,9 @@ def one(rows):
     return rows[0] if len(rows) == 1 else {}
 
 
-def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None):
+def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None, public_ordo=None):
     ordo_by_day, aci_by_day, assignments_by_day = map(by_date, (ordo, aci, assignments))
+    public_by_day = by_date(public_ordo or {})
     dates = window(as_of)
     targeted, diagnostics = targeted or {}, diagnostics or {}
     panel_available = bool(panel)
@@ -99,9 +100,21 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None)
     for target in dates:
         raw_ordo = one(ordo_by_day[target])
         citation, reason, provenance = reading(ordo_by_day[target], target)
+        alternate = one(public_by_day[target])
+        public_reference = alternate.get("citation") if alternate.get("source") == f"https://recemoshoy.com/{target}/lecturas" else None
+        origin = "directo_o_archivo_autorizado"
+        if not citation and reference_key(public_reference) and reason in {
+                "ordo_fecha_sin_cobertura", "cloudflare_desafio", "http_403", "tiempo_agotado"}:
+            citation = public_reference
+            provenance = alternate
+            origin = "secundario_atribuido"
+        elif not citation and alternate.get("reason"):
+            issue("ordo_publico", target, alternate, "publico_sin_cobertura")
         if not citation:
             issue("ordo", target, {**raw_ordo, "reason": reason if raw_ordo or not diagnostics.get("ordo") else ""}, reason)
-        ordo_day = dict(status="verificado" if citation else "sin_verificar", citation=citation,
+        elif origin == "secundario_atribuido":
+            issue("ordo", target, {**raw_ordo, "reason": reason if raw_ordo or not diagnostics.get("ordo") else ""}, reason)
+        ordo_day = dict(status=("atribuido" if origin == "secundario_atribuido" else "verificado") if citation else "sin_verificar", citation=citation,
                         reason=reason, provenance={"source": ORIGIN + "/liturgico", **provenance})
         saint_day = one(aci_by_day[target])
         candidates = list_rows(saint_day, "candidates")
@@ -156,6 +169,8 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None)
                 state = "listo_para_armar"
             elif any(item["status"] in EDITORIAL for item in expectations):
                 state = "pendiente_editorial"
+        if origin == "secundario_atribuido" and state not in {"sin_verificar", "ambiguo"}:
+            state = "cotejo_provisional"
         days.append(dict(date=target, status=state, ordo=ordo_day,
                          aci={"status": aci_status, "source": saint_day.get("source"),
                               "candidates": [row for row in candidates if saint_key(row.get("name")) in names]},
@@ -172,9 +187,9 @@ def sections(report):
     editorial, ready = [], []
     for day in report["days"]:
         for item in day["catalogue"]:
-            if item["status"] in EDITORIAL:
+            if item["status"] in EDITORIAL and (item["kind"] != "evangelios" or day["ordo"]["status"] != "atribuido"):
                 editorial.append(f"{day['date']} | {item['kind']} | {item['identity']} | {item['status']}")
-        if day["status"] == "ambiguo":
+        if day["status"] == "ambiguo" and day["ordo"]["status"] != "atribuido":
             editorial.append(f"{day['date']} | discrepancia o duplicidad en asignaciones")
         if day["status"] == "listo_para_armar":
             ready.append(day["date"])
@@ -209,6 +224,8 @@ def github_summary(report):
         for item in day["catalogue"]:
             counts[item["status"]] += 1
         origin = f"[{p['edition']}]({ORIGIN}/liturgico)" if p.get("edition") else "[Ordo](" + ORIGIN + "/liturgico)"
+        if ordo["status"] == "atribuido":
+            origin = f"[Recemos hoy](https://recemoshoy.com/{day['date']}/lecturas) (atribuido al Ordo)"
         evidence = (escape(ordo["citation"]) + " · " + origin + " · " + p["variant"]) if ordo["citation"] else "sin_verificar · " + origin
         if p.get("observation"):
             evidence += " (rango del resumen corregido)"
@@ -252,7 +269,7 @@ def main():
         print(*window(args.as_of))
         return
     inputs = [load(args.directory / (name + ".json")) for name in
-              ("ordo", "aci", "catalogue", "assignments", "targeted", "diagnostics")]
+              ("ordo", "aci", "catalogue", "assignments", "targeted", "diagnostics", "ordo-publico")]
     report = build(args.as_of, *inputs)
     if args.preliminary:
         # Search all known identities, including apparent misses, before confirming absence.
