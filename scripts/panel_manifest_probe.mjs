@@ -14,23 +14,33 @@ const PANEL_PATH = "/espiritualidad/dios-hoy";
 export function readonlyRequestAllowed(method, url, phase) {
   const target = new URL(url);
   if (phase === "fixture" || target.origin !== PANEL_ORIGIN) return false;
+  if ([...target.searchParams.keys()].some((key) => /^(?:email|username|password)$/i.test(key))) return false;
   if (method === "GET" || method === "HEAD") return true;
   return phase === "login" && method === "POST"
     && ["/api/auth/callback/credentials", "/auth/login"].includes(target.pathname);
 }
 
-async function installReadonlyGuard(context, getPhase) {
+export async function installReadonlyGuard(context, getPhase, onLoginEvent = () => {}) {
   await context.route("**/*", async (route) => {
     const request = route.request();
     if (!readonlyRequestAllowed(request.method(), request.url(), getPhase())) {
+      if (getPhase() === "login" && new URL(request.url()).origin === PANEL_ORIGIN) {
+        if (request.method() === "POST") onLoginEvent("post_no_permitido");
+        if (request.method() === "GET" && request.isNavigationRequest()) onLoginEvent("navegacion_no_permitida");
+      }
       return route.abort();
     }
     if (request.method() !== "POST") return route.continue();
 
+    onLoginEvent("post_autorizado");
     // Do not let an authentication POST be replayed to a redirect target.
     const response = await route.fetch({ maxRedirects: 0 }).catch(() => null);
-    if (!response) return route.abort();
+    if (!response) {
+      onLoginEvent("post_sin_respuesta");
+      return route.abort();
+    }
     try {
+      onLoginEvent(`http_${response.status()}`);
       if ([307, 308].includes(response.status())) return await route.abort();
       return await route.fulfill({ response });
     } finally {
@@ -281,21 +291,48 @@ async function saveObservedArtifacts(page, args) {
   return artifacts;
 }
 
-async function login(page) {
+export async function loginPanelReadonly(page, onProgress = () => {}) {
   const username = process.env.DIOCESIS_USERNAME;
   const password = process.env.DIOCESIS_PASSWORD;
-  await page.goto(LOGIN_URL, { waitUntil: "domcontentloaded", timeout: 90_000 });
+  onProgress("abrir_formulario");
+  const response = await loadLoginForm(page, onProgress);
+  if (response && response.status() >= 400) throw new Error(`Formulario HTTP ${response.status()}`);
   const loginPage = new URL(page.url());
   if (loginPage.origin !== PANEL_ORIGIN || loginPage.pathname !== "/auth/login") {
     throw new Error("No se llego a la pagina de inicio de sesion esperada.");
   }
-  await page.locator("#email").fill(username, { timeout: 30_000 });
-  await page.locator("#password").fill(password);
-  await page.locator("button[type='submit']").click();
-  await Promise.race([
-    page.waitForURL(/\/dashboard|\/espiritualidad/, { timeout: 45_000 }),
-    page.locator("a[href*='/espiritualidad']").first().waitFor({ timeout: 45_000 }),
-  ]);
+  const email = page.locator("#email");
+  const secret = page.locator("#password");
+  onProgress("esperar_formulario");
+  await email.waitFor({ state: "visible", timeout: 30_000 });
+  await page.waitForLoadState("load", { timeout: 15_000 }).catch((error) => {
+    if (error?.name !== "TimeoutError") throw error;
+    onProgress("carga_tardia");
+  });
+  await email.fill("", { timeout: 10_000 });
+  await email.pressSequentially(username);
+  await secret.fill("", { timeout: 10_000 });
+  await secret.pressSequentially(password);
+  onProgress("enviar_formulario");
+  await page.locator("button[type='submit']").click({ timeout: 15_000 });
+  onProgress("esperar_sesion");
+  await page.waitForURL((url) => url.origin === PANEL_ORIGIN &&
+    /^\/(?:dashboard|espiritualidad)(?:\/|$)/.test(url.pathname), { timeout: 45_000, waitUntil: "domcontentloaded" });
+}
+
+export async function loadLoginForm(page, onProgress = () => {}, wait = ms => new Promise(resolve => setTimeout(resolve, ms))) {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const response = await page.goto(LOGIN_URL, { waitUntil: "domcontentloaded", timeout: 20_000 });
+      if (!response || ![408, 500, 502, 503, 504].includes(response.status()) || attempt === 3) return response;
+    } catch (error) {
+      if (attempt === 3 || (error.name !== "TimeoutError" &&
+          !/\bERR_(?:CONNECTION_RESET|CONNECTION_CLOSED|TIMED_OUT)\b/.test(error.message))) throw error;
+    }
+    onProgress("reintento_formulario_" + attempt);
+    await wait(attempt * 1500);
+    onProgress("abrir_formulario");
+  }
 }
 
 async function collectPageText(args, manifest) {
@@ -327,7 +364,7 @@ async function collectPageText(args, manifest) {
       };
     }
 
-    await login(page);
+    await loginPanelReadonly(page);
     phase = "read";
     const result = await page.goto(manifest.base_url, { waitUntil: "domcontentloaded", timeout: 90_000 });
     await page.waitForLoadState("networkidle", { timeout: 30_000 }).catch(() => {});
@@ -416,4 +453,14 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       console.error(redactHtml(error instanceof Error ? error.message : String(error)));
       process.exitCode = 1;
     });
+}
+export async function waitForManualLogin(page, { timeout = 180_000 } = {}) {
+  await page.goto(LOGIN_URL, { waitUntil: "domcontentloaded", timeout: 90_000 });
+  console.error("Inicia sesion en la ventana de Chromium. El diagnostico continuara al abrir el panel.");
+  try {
+    await page.waitForURL((url) => url.origin === PANEL_ORIGIN &&
+      /^\/(?:dashboard|espiritualidad)(?:\/|$)/.test(url.pathname), { timeout, waitUntil: "domcontentloaded" });
+  } catch {
+    throw new Error("No se confirmo el inicio de sesion manual. Vuelve a iniciar el diagnostico.");
+  }
 }

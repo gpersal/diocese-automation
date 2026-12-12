@@ -1,0 +1,52 @@
+"""Validate the dated references emitted by the public Ordo calendar reader."""
+
+from datetime import date, datetime, timedelta
+import re
+
+from panel_catalog_match import reference_key
+
+ORIGIN = "https://web-ordo-colombiano.cec.org.co"
+
+
+def advent(year):
+    november = date(year, 11, 27)
+    return november + timedelta(days=(6 - november.weekday()) % 7)
+
+
+def reading(rows, target):
+    if len(rows) != 1:
+        return "", "ordo_fecha_duplicada" if rows else "ordo_fecha_sin_cobertura", {}
+    row = rows[0]
+    if row.get("status") == "sin_verificar":
+        reason = row.get("reason")
+        return "", reason if isinstance(reason, str) and re.fullmatch(r"[a-z0-9_]+", reason) else "ordo_no_verificado", {}
+    day = date.fromisoformat(target)
+    year = day.year + int(day >= advent(day.year))
+    metadata = {key: row.get(key) for key in (
+        "edition", "valid_from", "valid_to", "celebration", "variant", "scope", "source", "detail",
+        "extracted_at", "observation", "acquisition",
+    )}
+    try:
+        captured = datetime.fromisoformat(row.get("extracted_at"))
+    except (TypeError, ValueError):
+        captured = None
+    if (row.get("date") != target or row.get("source") != ORIGIN + "/liturgico"
+            or row.get("detail") != ORIGIN + "/detalle-dia-liturgico" or row.get("scope") != "Colombia"
+            or row.get("edition") != f"Ordo {year}"
+            or row.get("valid_from") != advent(year - 1).isoformat()
+            or row.get("valid_to") != (advent(year) - timedelta(days=1)).isoformat()
+            or captured is None or captured.utcoffset() is None
+            or row.get("variant") not in ("misa_unica", "pasion_del_senor")
+            or not isinstance(row.get("celebration"), str) or not row["celebration"].strip()):
+        return "", "ordo_procedencia_o_vigencia_no_acreditada", {}
+    if not reference_key(row.get("citation")):
+        return "", "ordo_cita_o_variante_no_verificada", metadata
+    if target == "2026-12-12":
+        if reference_key(row["citation"]) == "lc1,39-48" and "guadalupe" in row["celebration"].casefold():
+            metadata["observation"] = "Resumen Lc 1,39-48; prevalece la cita de Lecturas del día del Ordo vigente."
+            return "Lc 1,39-47", "", metadata
+        if reference_key(row["citation"]) == "lc1,39-48" or (
+            "guadalupe" in row["celebration"].casefold() and reference_key(row["citation"]) != "lc1,39-47"
+        ):
+            return "", "ordo_cita_discrepante", metadata
+    return row["citation"].strip(), "", metadata

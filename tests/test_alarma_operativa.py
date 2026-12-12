@@ -1,0 +1,196 @@
+import json
+import sys
+import unittest
+from datetime import date, datetime, timezone
+from pathlib import Path
+from unittest.mock import Mock
+from urllib.error import HTTPError
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from alarma_operativa import build, deliver_notice, notice, window
+from alarma_ordo import ORIGIN, reading
+from alarma_ordo_fuente import SCHEMA, acquire, download
+from alarma_ordo_publico import parse as parse_public
+from alarma_aci import collect, read_month
+from validate_artifacts import validate_value
+
+
+def ordo(day, citation="Mt 5,13-16"):
+    return dict(date=day, celebration="Feria", variant="misa_unica", scope="Colombia",
+                citation=citation, source=ORIGIN + "/liturgico", detail=ORIGIN + "/detalle-dia-liturgico",
+                extracted_at="2026-12-11T19:00:00-05:00",
+                edition="Ordo 2027", valid_from="2026-11-29", valid_to="2027-11-27")
+
+
+class AlarmBehavior(unittest.TestCase):
+    def test_public_backup_checks_date_heading_and_two_citations(self):
+        html = """<link rel="canonical" href="https://recemoshoy.com/2026-12-13/lecturas">
+        <meta property="og:locale" content="es_CO"><h1>Adviento</h1>
+        <header><h3>Salmo responsorial</h3><p class="mass-reading-citation">Lc 1,46b-48</p></header>
+        <header><h3>Evangelio</h3><p class="mass-reading-citation">Jn 1,6-8.19-28</p></header>
+        <p>Fuente: Ordo Colombiano · Conferencia Episcopal de Colombia</p>
+        <details><summary>Indicaciones de la misa</summary><p>Misa / Sal 1 / Jn 1,6-8.19-28.</p></details>
+        <div class="day-source-content"><p>13 de diciembre, domingo. Adviento</p>
+        <p>Fuente: Conferencia Episcopal de Colombia</p></div>"""
+        result = parse_public(html, "2026-12-13")
+        self.assertEqual(result["citation"], "Jn 1,6-8.19-28")
+        for value, replacement, reason in (
+                ("13 de diciembre", "14 de diciembre", "publico_atribucion_o_fecha_no_confirmada"),
+                ("es_CO", "es_ES", "publico_fecha_o_pais_no_confirmado"),
+                ("Jn 1,6-8.19-28.", "Jn 1,6-8.", "publico_citas_en_conflicto")):
+            with self.assertRaisesRegex(ValueError, reason):
+                parse_public(html.replace(value, replacement), "2026-12-13")
+
+    def test_public_backup_never_marks_acceptance_or_publishes_missing_gospel(self):
+        _, aci, index, assignments = self.inputs()
+        day = "2026-12-12"
+        source = {"items": [{"date": day, "source": f"https://recemoshoy.com/{day}/lecturas",
+                             "citation": "Mt 5,13-16", "variant": "misa_unica"}]}
+        report = build("2026-12-11", {}, aci, index, assignments, public_ordo=source)
+        self.assertEqual(report["days"][0]["ordo"]["status"], "atribuido")
+        self.assertEqual(report["days"][0]["status"], "cotejo_provisional")
+        self.assertEqual(report["verification_status"], "incomplete")
+    def test_authorized_file_can_supply_a_window_without_editorial_input(self):
+        now = datetime(2026, 12, 12, 1, tzinfo=timezone.utc)
+        dates = window("2026-12-11")
+        rows = [ordo(day) for day in dates]
+        rows[2]["text"] = "not forwarded"
+        fetch = Mock(return_value={"schema_version": SCHEMA, "generated_at": now.isoformat(), "items": rows})
+        acquired = acquire("https://example.fake", dates, get=fetch, now=now)
+        self.assertEqual([item["date"] for item in acquired], dates)
+        self.assertTrue(all(row["acquisition"] == "archivo_autorizado" for row in acquired))
+        self.assertNotIn("text", acquired[2])
+        fetch.return_value["items"] += [rows[2]]
+        self.assertEqual(acquire("https://example.fake", dates, get=fetch, now=now)[2]["reason"], "ordo_fecha_duplicada")
+
+    def test_authorized_file_rejects_untrusted_origins_stale_payload_and_nontransient_errors(self):
+        now = datetime(2026, 12, 12, 1, tzinfo=timezone.utc)
+        dates = window("2026-12-11")
+        for url in ("https://cec.org.co.example.com/feed", "http://cec.org.co/feed",
+                    "https://token@cec.org.co/feed", "https://cec.org.co/feed?token=x"):
+            with self.assertRaisesRegex(ValueError, "ordo_canal_no_autorizado"):
+                download(url)
+        old = {"schema_version": SCHEMA, "generated_at": "2026-10-10T00:00:00Z", "items": []}
+        self.assertEqual(acquire("https://example.fake", dates, get=lambda _: old, now=now)[0]["reason"],
+                         "ordo_canal_archivo_fuera_de_vigencia")
+        reject = Mock(side_effect=HTTPError(None, 403, "Forbidden", {}, None))
+        self.assertEqual(acquire("https://example.fake", dates, get=reject, now=now)[0]["reason"],
+                         "ordo_canal_http_403")
+        self.assertEqual(reject.call_count, 1)
+
+    def test_authorized_file_retries_only_transient_failures(self):
+        now = datetime(2026, 12, 12, 1, tzinfo=timezone.utc)
+        dates = window("2026-12-11")
+        valid = {"schema_version": SCHEMA, "generated_at": now.isoformat(),
+                 "items": [ordo(day) for day in dates]}
+        fetch = Mock(side_effect=[HTTPError(None, 503, "Unavailable", {}, None), valid])
+        wait = Mock()
+        rows = acquire("https://example.fake", dates, get=fetch, now=now, sleep=wait)
+        wait.assert_called_once_with(2)
+        self.assertEqual(fetch.call_count, 2)
+        self.assertTrue(all(row.get("citation") and row["attempts"] == 2 for row in rows))
+    def test_rolling_week_and_change_of_edition(self):
+        self.assertEqual(window("2026-12-28"), ["2026-12-29", "2026-12-30", "2026-12-31",
+                                              "2027-01-01", "2027-01-02", "2027-01-03", "2027-01-04"])
+        old = dict(ordo("2026-11-28"), edition="Ordo 2026",
+                   valid_from="2025-11-30", valid_to="2026-11-28")
+        self.assertEqual(reading([old], old["date"])[0], "Mt 5,13-16")
+        self.assertEqual(reading([ordo("2026-11-29")], "2026-11-29")[0], "Mt 5,13-16")
+        self.assertFalse(reading([ordo("2026-11-28")], "2026-11-28")[0])
+
+    def test_reference_must_be_dated_unique_and_complete(self):
+        day = "2026-12-13"
+        for rows in ([], [ordo(day)] * 2, [ordo(day, "Mt 5,13-16 o Jn 1,1-5")],
+                     [dict(ordo(day), variant="")], [dict(ordo(day), scope="otro")]):
+            self.assertFalse(reading(rows, day)[0])
+        self.assertEqual(reading([ordo(day, "Jn 1,6-8.19-28")], day)[0], "Jn 1,6-8.19-28")
+        self.assertEqual(reading([ordo(day, "Jn 18,1 - 19,42")], day)[0], "Jn 18,1 - 19,42")
+        guadalupe = dict(ordo("2026-12-12", "Lc 1,39-48"), celebration="Nuestra Señora de Guadalupe")
+        result = reading([guadalupe], guadalupe["date"])
+        self.assertEqual(result[0], "Lc 1,39-47")
+        self.assertIn("1,39-48", result[2]["observation"])
+
+    def test_month_failure_does_not_erase_the_other_month(self):
+        dates = ["2026-12-31", "2027-01-01"]
+        def fetch(first):
+            if first.month == 1:
+                raise ValueError("formato")
+            return {31: [{"name": "San Silvestre", "source": "https://www.aciprensa.com/santo/1/a"}]}
+        results = collect(dates, fetch=fetch)
+        self.assertEqual(results[0]["status"], "verificado")
+        self.assertEqual(results[1]["status"], "sin_verificar")
+
+    def test_aci_does_not_turn_unknown_format_or_incomplete_pages_into_absence(self):
+        december = date(2026, 12, 1)
+        fixture = '<li><a href="/santo/10/ejemplo">San Ejemplo</a> 12 diciembre</li>'
+        base = "https://www.aciprensa.com/santos/mes/12"
+        for html in ('<main>Portada EWTN</main>', fixture + f'<a href="{base}?page=3">3</a>'):
+            with self.assertRaises(ValueError):
+                read_month(december, get=lambda _: html)
+        with self.assertRaises(ValueError):
+            read_month(december, get=lambda url: fixture + f'<a href="{base}?page=2">2</a>' if url == base else "")
+        blocked = Mock(side_effect=HTTPError(base, 403, "Forbidden", {}, None))
+        result = collect(["2026-12-12", "2026-12-13"], fetch=blocked)
+        self.assertEqual(blocked.call_count, 1)
+        self.assertEqual([row["reason"] for row in result], ["http_403", "http_403"])
+
+    def inputs(self, day_exists=True):
+        dates = window("2026-12-11")
+        index = {"evangelios": [{"admin_id": "A", "reference": "Mt 5,13-16"}],
+                 "santos": [{"admin_id": "B", "name": "San Juan de la Cruz"}],
+                 "coverage": {k: {"complete": True, "expected_total": 1} for k in ("santos", "evangelios")}}
+        return ({"items": [ordo(day) for day in dates]},
+                {"items": [dict(date=day, status="verificado", candidates=[{"name": "San Juan de la Cruz"}])
+                           for day in dates]}, index,
+                {"items": [dict(date=day, status="presente" if day_exists else "faltante",
+                                gospel=["Mateo 5,13-16"] if day_exists else [],
+                                saint=["San Juan de la Cruz"] if day_exists else []) for day in dates]})
+
+    def test_ya_asignado_and_all_clear_notification(self):
+        report = build("2026-12-11", *self.inputs())
+        self.assertEqual({row["status"] for row in report["days"]}, {"ya_asignado"})
+        transport = Mock()
+        deliver_notice(report, transport)
+        self.assertIn("Sin pendientes", transport.call_args.args[0])
+
+    def test_ready_when_absent_but_not_when_interrupted(self):
+        inputs = self.inputs(False)
+        inputs[3]["items"][1]["status"] = "sin_verificar"
+        report = build("2026-12-11", *inputs)
+        self.assertEqual(report["days"][0]["status"], "listo_para_armar")
+        self.assertEqual(report["days"][1]["status"], "sin_verificar")
+        transport = Mock()
+        deliver_notice(report, transport)
+        self.assertIn("Listos para armar", transport.call_args.args[0])
+        self.assertIn("Fallos técnicos", transport.call_args.args[0])
+
+    def test_gaps_empty_search_duplicates_and_total_failure(self):
+        ordo_data, aci, index, assignments = self.inputs(False)
+        del ordo_data["items"][1]
+        index["evangelios"].append({"admin_id": "D", "reference": "Mt 5,13-16"})
+        index["coverage"]["evangelios"]["expected_total"] = 2
+        index["santos"] = []
+        report = build("2026-12-11", ordo_data, aci, index, assignments, {"santos": []})
+        self.assertEqual([item["status"] for item in report["days"][0]["catalogue"]], ["ambiguo", "sin_verificar"])
+        self.assertEqual(report["days"][1]["ordo"]["status"], "sin_verificar")
+        failed = build("2026-12-11", {}, {}, {}, {})
+        self.assertEqual(len(failed["days"]), 7)
+        self.assertEqual(failed["verification_status"], "incomplete")
+        self.assertTrue(all(day["status"] == "sin_verificar" for day in failed["days"]))
+        schema = json.loads((Path(__file__).resolve().parents[1] /
+                             "docs/specs/contratos/alarma_operativa.schema.json").read_text())
+        self.assertEqual(validate_value(value=failed, schema=schema, root_schema=schema, path="$"), [])
+
+    def test_directed_search_and_reconciled_inventory_are_required_for_absence(self):
+        ordo_data, aci, index, assignments = self.inputs(False)
+        index["evangelios"][0]["reference"] = "Mt 5,17-19"
+        base = build("2026-12-11", ordo_data, aci, index, assignments)
+        self.assertEqual(base["days"][0]["catalogue"][0]["status"], "sin_verificar")
+        checked = build("2026-12-11", ordo_data, aci, index, assignments,
+                        {"completed_identities": {"evangelios": ["mt5,13-16"]}})
+        self.assertEqual(checked["days"][0]["catalogue"][0]["status"], "faltante")
+        self.assertIn("Faltantes o ambigüedades confirmados", notice(checked))
+
+
+if __name__ == "__main__":
+    unittest.main()

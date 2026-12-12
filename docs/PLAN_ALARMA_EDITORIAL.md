@@ -1,0 +1,239 @@
+# Plan de construcción de la alarma editorial
+
+## Decisión vigente: Ordo como única fuente de evangelios anticipados
+
+**10 de diciembre de 2026.** El RSS y el listado de «Evangelio diario» de la CEC no son respaldo para la ventana futura de la alarma. El RSS devolvió la entrada del día 10, pero ninguna para el 11, 12 o 13 (Bogotá). Las entradas se identifican por fecha civil, no por una clave de semana, ciclo y celebración litúrgica. No se extrapola desde años anteriores ni desde otro calendario. Los apartados sobre la CEC que siguen registran pruebas anteriores a esta decisión. ACI Prensa sigue siendo la fuente del santoral.
+
+**Diagnóstico del Ordo.** La misma navegación normal a `/inicio` respondió HTTP 200 sin redirección ni desafío en el equipo local (17:38:37 Bogotá). En [GitHub Actions](https://github.com/gpersal/diocese-automation/actions/runs/48664420199) pasó por un 307 en el mismo host y terminó con HTTP 403 y `cf-mitigated: challenge` (17:38:49 Bogotá, Ray ID `a67fbe3e4db1a096-PDX`). El desafío ocurre antes de escoger la fecha; no es un problema del selector ni de la cobertura litúrgica. El encabezado confirma una [página de desafío de Cloudflare](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/), pero no identifica su regla ni prueba un bloqueo general de GitHub. No se intentó resolver ni eludir el desafío.
+
+**Siguiente paso.** Pedir al administrador del Ordo que correlacione el [Ray ID](https://developers.cloudflare.com/fundamentals/reference/cloudflare-ray-id/) con sus eventos y habilite una vía autorizada para una lectura automatizada de los próximos tres días. La solicitud no se ha enviado. Una copia manual comprobada y fechada del mismo Ordo sirve para el piloto, no para acreditar una operación automática. Si no hay cita del Ordo, se mantiene `sin_verificar`; el RSS o el histórico no llenan el vacío.
+
+## Objetivo y alcance
+
+Revisar los próximos **tres días** en `America/Bogota`, a partir de mañana. Para cada fecha, obtener la cita del evangelio del Ordo y los candidatos del santoral de ACI Prensa. Comparar con los registros del panel de la Diócesis y avisar al responsable por correo cuando deba intervenir. El resumen de GitHub Actions sirve para el piloto y para diagnosticar cada corrida. El correo puede desarrollarse en paralelo con un informe de prueba.
+
+La construcción automática de «Dios Hoy» es la etapa siguiente. Reutilizará el evangelio y el santo confirmados cuando estén completos los datos del día. La generación de textos e imágenes queda para una etapa posterior. El primer guardado automático verificado será el hito de publicación.
+
+## Evidencia del piloto
+
+Las autorizaciones pendientes y los pasos de la siguiente prueba están en el [procedimiento de aceptación](runbook/PILOTO_ALARMA_EDITORIAL.md).
+
+| Comprobación | Resultado | Implicación |
+| --- | --- | --- |
+| Ordo desde el equipo local | Citas verificadas para el 10, 11 y 12 de diciembre de 2026. | Las citas respaldaron esa corrida. Su uso se limita a esas fechas. |
+| Ordo desde GitHub Actions | HTTP 403. | Confirmar un entorno autorizado que pueda leer el Ordo o una fuente oficial aprobada por fecha. |
+| Respaldo de citas en local | El informe verifica la coincidencia exacta y por fecha entre CEC y una referencia oficial del Ordo fechada para esa corrida. Con una discrepancia, la cita queda sin verificar y no genera aviso editorial. | La referencia histórica no cubre fechas móviles. Falta obtener el respaldo de la fecha de una corrida real y validar la consulta CEC desde el entorno elegido. |
+| Panel desde GitHub Actions | La prueba `48340090947` observó siete evangelios y siete santos, con cobertura parcial. La prueba `48375578013` agotó el tiempo durante el login. | Hay que diagnosticar la sesión y validar la búsqueda o paginación real. La causa exacta del fallo de login sigue indeterminada. |
+| ACI Prensa | Respondió y aportó cinco candidatos para el piloto. | Comparar las identidades obtenidas con los resultados del panel. |
+| Cruce de los tres días | El resumen se generó y marcó los ocho registros como `sin_verificar`. | Son registros esperados cuya existencia quedó pendiente de comprobar. |
+| Clasificación y entrega simuladas | Las pruebas locales de tres fechas separan los faltantes y duplicados confirmados de los fallos de lectura. Una coincidencia observada en catálogo parcial no se confirma como única. El correo simulado reintenta un rechazo sin repetir un envío aceptado. | El cambio está solo en local. No acredita el acceso ni la cobertura real del catálogo. |
+| Lectura parcial simulada | Con HTTP 503 en Santos, el lector conserva el catálogo verificado de Evangelios. Si falla una página posterior, conserva los registros observados sin certificar el listado. El resumen muestra el código, no el cuerpo del error. | Pendiente comprobar acceso, paginación y cobertura en el panel autorizado. |
+
+[Ejecución con catálogo parcial](https://github.com/gpersal/diocese-automation/actions/runs/48340090947) · [Piloto de tres días](https://github.com/gpersal/diocese-automation/actions/runs/48375578013) · [PR en borrador](https://github.com/gpersal/diocese-automation/pull/1)
+
+### Diagnóstico y recuperación
+
+- GitHub Actions inyecta `DIOCESIS_USERNAME` y `DIOCESIS_PASSWORD` solo al paso que lee el panel. Esos valores no se pueden recuperar desde el chat ni desde el equipo local. Tener ambos secrets acredita la configuración, no que el sitio haya confirmado la sesión.
+- La corrida manual del catálogo usa una rama temporal y el disparador de diagnóstico que ya existe en `main`. No modifica fichas ni dispara correos. El workflow de la alarma sigue en el PR #1, sin `schedule` ni `push`.
+- Ordo, CEC, ACI y la apertura del panel tienen hasta tres intentos, con límite por intento y pausas de cinco y diez segundos. No se insiste ante un 401, 403 o credenciales no configuradas. En el panel se reintentan fallos transitorios de cada módulo sin descartar el catálogo sano.
+- El runner `ubuntu-24.04` usa el Chrome preinstalado y Playwright comprueba que arranque. No descarga Chromium ni instala paquetes del sistema en cada corrida. Si la preparación del navegador falla, la CEC y ACI todavía pueden aportar datos para un informe parcial. El directorio privado de trabajo se crea después de `checkout`, que limpia los archivos no versionados. [Software de la imagen del runner](https://github.com/actions/runner-images/blob/main/images/ubuntu/Ubuntu2404-Readme.md#browsers-and-drivers).
+- Si no se confirma la sesión, el resumen indica `inicio_sesion_no_confirmado` cuando el proceso identifica la etapa, o `tiempo_agotado` al superar el límite. Si una fuente queda incompleta, se conservan las fechas que sí verificó el Ordo y se muestra el resultado de las demás etapas. Una corrida incompleta queda en rojo después de escribir el resumen. No se incluyen credenciales, IDs administrativos ni capturas.
+- `cec_corroborada` es el valor del campo `source` en el JSON `dios_hoy.alarma.v1`. Distingue una cita tomada de un artículo de la CEC y cotejada con una referencia oficial del Ordo para la misma fecha. El contrato es el esquema que valida el informe, no un requisito adicional para el usuario ni una autorización de acceso.
+
+La [corrida manual de catálogo](https://github.com/gpersal/diocese-automation/actions/runs/48404341948) del 9 de diciembre usó los secrets existentes. Los tres intentos terminaron con `inicio_sesion_no_confirmado`. No se ha determinado si la causa está en el flujo de inicio de sesión, la respuesta del sitio o una política de acceso. La corrida de diagnóstico generó el resumen sin enviar correos: ocho elementos sin verificar, con las citas y candidatos conservados. El resultado por fecha consta en `docs/TODO.md`.
+
+La [siguiente prueba](https://github.com/gpersal/diocese-automation/actions/runs/48407141392) esperó la carga del formulario y confirmó la sesión en el primer intento con los mismos secrets. La lectura observó siete registros en cada catálogo, sin reconciliar un total. La mejora confirma el acceso en esa corrida, no la cobertura. No se declararon ausencias ni se enviaron avisos.
+
+Las pruebas posteriores confirmaron un paginador numerado y que la segunda página responde por GET con fichas nuevas. La [lectura extendida](https://github.com/gpersal/diocese-automation/actions/runs/48409805176) observó 22 evangelios y 21 santos, pero detectó IDs compartidos entre páginas y no acreditó el cierre. La variante probada localmente sigue leyendo páginas que aportan IDs nuevos, sin certificar ausencias si hay superposición y no se reconcilia un total declarado. Si el recorrido no acredita cobertura, el siguiente contraste es la búsqueda de cada cita y cada nombre en la interfaz.
+
+El [piloto con Chrome preinstalado y paginación estable](https://github.com/gpersal/diocese-automation/actions/runs/48422552125) preparó el navegador en ocho segundos, aceptó las citas de respaldo y observó 166 evangelios y 33 santos. Evangelios mantuvo `repeated_catalogue_records` y Santos `no_new_records`. La espera no resuelve la falta de evidencia de cierre. Pedir a la administración del panel un total fiable de ambos módulos, una exportación autorizada de solo lectura o una especificación de lo que significa una búsqueda vacía, incluidas variantes de nombres y citas. El único caso de presencia exacta siguió siendo Mt 11, 16-19, sin certificar unicidad.
+
+**Diagnóstico posterior a la corrección de identificadores.** La [corrida de solo lectura](https://github.com/gpersal/diocese-automation/actions/runs/48428122067) observó 453 fichas de Evangelios con UUID completo y 400 fichas de Santos con cobertura acreditada. De las 453 citas, 438 se pudieron interpretar; 2 no se extrajeron, 5 tenían un rótulo no reconocido, 1 tenía segmentos o literales no admitidos y 7 quedaron con sintaxis no reconocida. La alarma muestra estos totales sin registrar citas sin validar, títulos, IDs o texto interno. Para verificar ausencias de Evangelios, contrastar las 15 fichas en una revisión privada de solo lectura y distinguir citas que se puedan normalizar sin pérdida de las que requieran corrección editorial. El Ordo sigue devolviendo HTTP 403 desde Actions; el piloto utilizó el respaldo fechado.
+
+**Revisión local de las citas no interpretadas.** En un equipo autorizado y desde la rama de la alarma, preparar las dependencias de Playwright y ejecutar:
+
+```bash
+umask 077
+private_dir=$(mktemp -d "${TMPDIR:-/tmp}/dios-hoy-citas.XXXXXX")
+node scripts/panel_index_playwright.mjs --manual-login --no-debug --max-items 10000 \
+  --out "$private_dir/panel.json"
+python3 scripts/panel_reference_audit.py "$private_dir/panel.json" \
+  --private-review "$private_dir/citas-por-revisar.json"
+```
+
+El operador inicia sesión en Chromium; no se le pide pegar la contraseña en el chat ni guardar la sesión. El detalle incluye solo identificador, título, cita, evangelista y motivo de las fichas que no se pudieron interpretar. El archivo se crea con permisos `0600`, no se sobrescribe y ese modo está bloqueado en Actions. En un repositorio público no se adjunta a issues, logs ni artefactos. Revisar los casos en privado y registrar en Git solo reglas generales, ejemplos ficticios y conteos.
+
+La revisión del 9 de diciembre en una sesión autorizada recorrió las 46 páginas de Evangelios y corroboró 453 fichas. Identificó 14 citas con rangos entre capítulos, segmentos separados por comas, una coma entre el libro y el capítulo o rótulos litúrgicos verificables. Se añadieron reglas acotadas; no se admite cualquier rótulo, ni se adivina qué significa un rango compacto no validado. La ficha restante solo mostraba puntos suspensivos donde debía estar la cita. Corregirla requiere una decisión editorial y queda fuera del piloto de solo lectura. No se modifica el conteo oficial hasta repetir la revisión con las reglas nuevas.
+
+**Cobertura por evangelista.** La ficha restante declara San Juan en su vista «Ver». Si se reconcilia el inventario completo, las fichas sin cita tienen identificadores distintos y la vista de lectura de cada una declara inequívocamente otro evangelista, la alarma permite el cotejo por libro. No infiere el evangelista del título de la ficha ni del cuerpo de la lectura. Una cita malformada o una ficha sin declaración impide aplicar esta regla. El catálogo completo sigue incompleto, y cualquier coincidencia directa que contradiga una ausencia se marca para revisión.
+
+La [prueba real](https://github.com/gpersal/diocese-automation/actions/runs/48431640131) no alcanzó la vista de lectura: el acceso se agotó al abrir el formulario en tres intentos, y la búsqueda dirigida volvió a agotar otros tres contra el mismo acceso. El borrador ahora omite esa segunda serie ante un fallo explícito de autenticación o acceso y conserva la búsqueda dirigida cuando solo falla una lectura del catálogo. El informe parcial sigue distinguiendo `sin_verificar` de `faltante`. Un tiempo agotado no acredita que las credenciales sean incorrectas.
+
+### Contraste con el sitio público diocesano
+
+El 9 de diciembre se consultó la página pública con la fecha explícita. El [evangelio del día 10](https://diocesisdeneiva.org/pastoral/espiritualidad/evangelio-del-dia?date=2026-12-10) muestra `Mateo 11, 11-15 - Adviento` y el [santo del día 10](https://diocesisdeneiva.org/pastoral/espiritualidad/santo-del-dia?date=2026-12-10) muestra «La Santa Casa de Loreto». Las páginas de los días 11 y 12 respondieron HTTP 200, pero indicaron que no tenían una ficha asignada. Una ficha ya publicada corrobora una asignación pública; una página sin asignación no prueba que falte el registro en el catálogo. Tampoco certifica el Ordo ni el total del panel.
+
+La comparación de registros del panel admite el sufijo exacto ` - Adviento` sin modificar la cita del Ordo o de la CEC. Para Loreto se aplica una equivalencia explícita entre el nombre público y el de ACI Prensa; no se comparan nombres por coincidencia parcial. No se acepta una cita con versículos añadidos, cortados o alternativos.
+
+El resumen de Actions incluye una sección separada de asignaciones públicas. Usa solo las páginas diocesanas por fecha, sin sesión ni credenciales. Rechaza redirecciones y no informa «publicado» si el enlace de la ficha complementaria no confirma la fecha o no se puede interpretar la cita. Con un informe válido, marca si coincide con la fuente consultada. Este contraste no cambia los estados del catálogo, no acredita la cobertura del Ordo y no activa correos.
+
+### Validar una exportación autorizada del panel
+
+Antes de declarar que falta un santo, hacer una búsqueda dirigida también cuando el inventario se haya completado. Una ficha que comparte todos los términos distintivos, pero no tiene el mismo nombre normalizado ni una equivalencia validada, se registra como `sin_verificar` (`ficha_relacionada`). No confirma presencia ni genera un aviso de faltante. Si el inventario no contiene una ficha que la búsqueda directa sí encuentra con identidad exacta, registrar `inventario_discrepante` y no declarar ausencia.
+
+Solicitar dos CSV completos, sin filtros ni duplicación de páginas, producidos en la misma lectura, y los totales independientes de cada módulo. Pedir fecha y hora de extracción con zona horaria y confirmación del alcance editorial. Para Evangelios se necesitan `admin_id,title,reference,according_to`; para Santos, `admin_id,name`. No se requiere el texto completo de las fichas. Revisar variantes de nombres y citas con el responsable antes de usar el resultado para crear contenido.
+
+En el equipo autorizado o en un entorno privado, pasar los CSV y sus totales a `scripts/prepare_panel_export.py`:
+
+```bash
+umask 077
+# Totales ilustrativos. Sustituir por los declarados por la administración.
+python3 scripts/prepare_panel_export.py \
+  --evangelios /ruta/privada/evangelios.csv --total-evangelios 100 \
+  --santos /ruta/privada/santos.csv --total-santos 100 \
+  --exported-at "YYYY-MM-DDTHH:MM:SS-05:00" --out /ruta/privada/panel.json
+```
+
+La herramienta comprueba fecha, totales, IDs únicos e identidades, no la procedencia del archivo. Usar únicamente datos recibidos por un canal autorizado y no deducir el total contando el mismo CSV. El índice resultante se acepta como `--panel` en `scripts/alarma_dios_hoy.py` para la fecha base de la exportación; el informe descarta un índice de otro día. No adjuntar los CSV ni el índice como inputs, artifacts o logs del repositorio público. Este procedimiento valida el cruce en privado. La automatización diaria requiere un canal autorizado y verificable que entregue el catálogo actualizado al runner.
+
+La [prueba del buscador](https://github.com/gpersal/diocese-automation/actions/runs/48411535569) confirmó que se debe pulsar «Buscar» y recuperó una ficha conocida por módulo. Confirmó la cita exacta Mt 11, 16-19. Las consultas de Loreto y Guadalupe devolvieron una tarjeta cada una, pero ambas registraron cero coincidencias exactas. El filtro negativo devolvió cero tarjetas sin señal explícita de cero. La búsqueda dirigida del workflow aporta `presente_sin_unicidad` si puede cotejar una ficha; no convierte un filtro vacío en ausencia ni activa correo para esa coincidencia. Los IDs se conservan únicamente en el informe privado del job.
+
+La [corrida integrada sin respaldo fijo](https://github.com/gpersal/diocese-automation/actions/runs/48412390609) recibió HTTP 403 del Ordo. La CEC respondió pero no suministró citas para la ventana. ACI aportó el santoral y el panel respondió con cobertura parcial. Actions publicó un resumen incompleto y luego marcó el job como fallido. Esta corrida demuestra el manejo del fallo, no la disponibilidad diaria de las fuentes ni la validación integral de las búsquedas. Hace falta una vía de lectura del Ordo autorizada para el runner o un respaldo oficial con cobertura anticipada.
+
+**Control del lector CEC (9 de diciembre de 2026, Bogotá).** Con el mismo lector y el RSS oficial se obtuvo `Mt 11, 28-30` para el 9 de diciembre como control positivo, y cero entradas para el 10–12. El [listado público](https://cec.org.co/categorias-articulos/evangelio-diario?page=0) también mostraba como entrada más reciente la del 9 de diciembre. El resumen y el diagnóstico por correo separan la consulta completada de las fechas con una cita candidata, sin contabilizar fechas duplicadas ni enlaces ajenos a la CEC. Un conteo positivo no acredita por sí solo la cobertura oficial.
+
+**Respaldo independiente de la CEC.** Si el Ordo no entrega una cita para la fecha y no hay un respaldo del Ordo para cotejar, se permite `cec_oficial` únicamente para una entrada única del RSS oficial de «Evangelio diario»: el título debe declarar día, mes, año y evangelista, el enlace debe pertenecer a un artículo oficial y la referencia íntegra del título debe coincidir con la extraída. Se conserva el enlace de procedencia. La alarma mantiene la prioridad del Ordo consultado en vivo, deja sin verificar una referencia no interpretable del Ordo y bloquea discrepancias con un respaldo del Ordo. Esta regla no cubre fechas que la CEC aún no haya publicado.
+
+**Fuentes complementarias revisadas (9 de diciembre de 2026).** El [calendario web de la CEC](https://web-ordo-colombiano.cec.org.co/fiestas) lista fechas, pero su vista de calendario por sí sola no aporta la cita. El [plan de predicación de la Arquidiócesis de Bogotá para el 13 de diciembre](https://arquibogota.org.co/sites/default/files/2026-12/copia_de_iii_domingo_adviento_b_13_dic_2026.pdf) es un ejemplo de referencia dominical anticipada, no un calendario diario que cubra la ventana. El [boletín de la CEC sobre el calendario propio](https://www.cec.org.co/tags/calendario-liturgico) explica por qué un calendario extranjero no es un sustituto automático. No se acreditó una fuente adicional de cobertura continua: pedir primero un canal autorizado al Departamento de Liturgia.
+
+Para una prueba manual con acceso autorizado al Ordo desde el equipo local, extraer la ventana con `scripts/ordo_lecturas_playwright.mjs` y generar el respaldo con `python3 scripts/prepare_ordo_snapshot.py <exportación> --days 3`. El comando exige una exportación del mismo día en Bogotá y una cita por cada fecha. Emite solo las referencias, sin el texto bíblico. Pasar el JSON a la entrada `ordo_snapshot_json` del disparador manual y usar el modo `solo_resumen` cuando se ejecute la alarma. No se usa una muestra fija del repositorio como respaldo automático. Este procedimiento manual no acredita una fuente disponible para la operación diaria.
+
+Para resolver la disponibilidad diaria, solicitar al responsable del Ordo una vía de consulta autorizada para automatizar las citas de las próximas tres fechas de Colombia (idealmente un feed o exportación por fecha con enlace de procedencia, variantes y frecuencia de actualización). Adjuntar la corrida con HTTP 403 y solicitar los límites de consulta y las condiciones de uso. Si se acuerda un runner propio, usar infraestructura aislada y un repositorio privado, no registrar el equipo personal en el repositorio público. La prueba de aceptación debe obtener la ventana móvil sin cargar JSON manual y conservar la procedencia de cada cita. Una respuesta exitosa de la CEC que no devuelve citas para la ventana no satisface este criterio.
+
+**Solicitud lista para revisión institucional (no enviada).** Canal sugerido: [Departamento de Liturgia de la CEC](https://www.cec.org.co/cec/departamentos/liturgia). Su correo institucional figura en la [convocatoria de Liturgia 2026](https://mail.cec.org.co/tags/iglesia-colombiana?page=2).
+
+> Asunto: Consulta autorizada de citas del Ordo para la Diócesis de Neiva
+>
+> Queremos verificar con tres días de anticipación las citas bíblicas del evangelio para el módulo «Dios Hoy». La interfaz pública funciona desde un equipo local, pero devuelve HTTP 403 desde una ejecución de GitHub Actions. ¿Disponen de un canal autorizado (API, feed o exportación) que indique, por fecha, la celebración según el calendario colombiano, la cita completa y las variantes? Solo necesitamos referencias para la comprobación, no el texto íntegro. Agradecemos las condiciones de uso, límites de consulta y, si procede, los pasos para solicitar acceso.
+
+**Contraste de calendario (10 al 12 de diciembre de 2026).** Vatican News publicó con antelación las citas del [día 10](https://www.vaticannews.va/es/evangelio-de-hoy/2026/12/10.html) y del [día 11](https://www.vaticannews.va/es/evangelio-de-hoy/2026/12/11.html), coincidentes con el Ordo local. Para el [día 12](https://www.vaticannews.va/es/evangelio-de-hoy/2026/12/12.html) publicó Mt 17, 10-13 según el calendario vaticano; el Ordo colombiano del piloto aportó Lc 1, 39-47. No habilitar Vatican News como reemplazo automático del Ordo. Su cita solo sirve como contraste cuando una referencia aplicable a Colombia acredita el día y la variante.
+
+Para la alarma, consultar el RSS de la CEC en modo `--citation-only`, sin descargar el texto de los artículos. Se conserva el año explícito del título aunque el artículo se publique el año anterior. La comprobación con el RSS real recuperó Mt 11, 28-30 para el 9 de diciembre, pero no aportó citas del 10 al 12. La regla de cotejo con el calendario colombiano no cambia.
+
+**Prueba aislada de cobertura.** El modo manual `solo_fuentes` pertenece a la rama piloto `codex/alarma-panel-piloto`, no a `main`. Consulta el Ordo y el RSS oficial de la CEC, sin credenciales del panel o Gmail y sin aceptar copias manuales. El verificador `scripts/alarma_fuentes_probe.py` comparte las reglas de selección de la alarma: devuelve código 0 solo si se verifican las tres fechas; de lo contrario enumera cada fecha sin verificar y termina con 1. El resumen registra los intentos por fuente y distingue una consulta exitosa sin cobertura de un fallo de acceso. Esta prueba valida solo las citas anticipadas, no la existencia de fichas en el panel.
+
+La [corrida sin credenciales del 9 de diciembre](https://github.com/gpersal/diocese-automation/actions/runs/48440957766) confirmó **0/3** para el 10–12 de diciembre de 2026 (Bogotá). Ordo devolvió `http_403` en el primer intento y no se insistió. CEC respondió correctamente, con cero entradas para las fechas solicitadas. El job de alarma integrada quedó omitido. Este resultado no invalida las citas del piloto con respaldo manual ni equivale a tres fichas faltantes: confirma que la cobertura sin intervención aún no satisface el criterio de aceptación.
+
+**Respaldo y conservación del informe.** El workflow decide si consulta la CEC por la cobertura real de fechas del Ordo, no por el código de salida del navegador. Un éxito del navegador con citas incompletas activa el respaldo, sin cambiar la prioridad de las citas ya verificadas. Si un JSON no se puede leer o un módulo del catálogo tiene una lista inválida, el informe conserva lo que sí pudo cotejar y marca las filas afectadas como `sin_verificar`. No vuelca contenido privado en el diagnóstico. En ACI, una fecha con entradas duplicadas o candidatos inválidos no se interpreta como un día sin santo ni invalida las demás fechas.
+
+La [validación con respaldo fechado](https://github.com/gpersal/diocese-automation/actions/runs/48414900045) conservó las tres citas y reprodujo la presencia de Mt 11, 16-19. La [traza en la misma sesión](https://github.com/gpersal/diocese-automation/actions/runs/48415592946) mostró una tarjeta con la palabra «Guadalupe», sin coincidencia exacta normalizada desde la extracción. El lector conservó esa observación y el clasificador recibió cero identidades exactas. No hay evidencia de que se perdiera una coincidencia. Se corrige la interpretación anterior: Guadalupe queda sin verificar hasta cotejar la tarjeta o validar un alias. Ninguna corrida acreditó una ausencia ni sustituyó el acceso automático al Ordo.
+
+## Orden de implementación
+
+| Trabajo | Responsable sugerido | Entregable y criterio de aceptación |
+| --- | --- | --- |
+| **1. Diagnosticar el acceso de lectura** | `agente-panel-admin` | Probar el acceso desde una sesión autorizada y comparar la misma ruta en Actions. Registrar si carga el formulario, si el login confirma la sesión y si se abren ambos módulos. Etiquetar el fallo por etapa con códigos HTTP o motivos categorizados. Redactar credenciales, cookies, URLs con parámetros sensibles y contenido del panel. Si el acceso requiere una red específica, pedir al administrador un canal autorizado antes de programarlo allí. |
+| **2. Validar búsquedas del catálogo** | `agente-panel-admin` | Confirmar cómo funcionan la búsqueda y la paginación reales en cada módulo. Buscar por cita completa y por identidad de santo. Probar una coincidencia conocida, una ausencia conocida y una búsqueda ambigua. Acreditar el final de la búsqueda por un cero explícito de la interfaz, un total reconciliado u otra señal de cobertura validada. Si solo se obtiene un listado parcial, distinguir candidatos observados de resultados confirmados. |
+| **3. Asegurar las referencias por fecha** | `agente-evangelio-ordo-cec` y `agente-santoral-aci` | Obtener y registrar citas y candidatos para las tres fechas móviles, con fuente y fecha de consulta. Para Ordo, identificar una vía autorizada desde el entorno elegido. Cuando el Ordo falle, usar el Evangelio diario de la CEC si la fecha y la cita se pueden contrastar con una referencia oficial aplicable a Colombia. Si falta esa evidencia, conservar el caso `sin_verificar`. |
+| **4. Integrar el informe de tres días** | `orquestador-dios-hoy` y `agente-github-actions` | Reutilizar `scripts/alarma_dios_hoy.py` y el contrato `dios_hoy.alarma.v1`. Entregar un resumen por fecha con cita, santos, estado por registro y motivo de bloqueo cuando aplique. Separar los pendientes editoriales de los fallos técnicos en el estado de la ejecución. Mantener los IDs internos y los datos del panel fuera del resumen público. Validar el PR con una corrida real de solo lectura antes de activar la programación. |
+| **5. Añadir correo por API** | `agente-github-actions` | [Gmail API con OAuth de solo envío](#configuración-propuesta-de-gmail): el aviso editorial ficticio llegó al buzón piloto. Persistencia y reintento comprobados con datos simulados. Pendientes: validación con revisión real, remitente y buzón institucionales y canal independiente para fallos del correo. |
+| **6. Validar y decidir la ampliación** | `agente-qa-auditoria` y `orquestador-dios-hoy` | Repetir la corrida para confirmar que respeta la misma ventana y el estado de avisos. Cubrir éxito, ausencia comprobada, coincidencia ambigua, catálogo parcial, fallo de login, fallo de Ordo, ausencia legítima de santo en ACI y fallo de entrega. Registrar la evidencia y los pendientes en `docs/TODO.md`. Evaluar cinco o siete días después de validar el alcance inicial. |
+
+Para validar el cotejo en un entorno privado, usar `--cec` con la salida JSON del lector CEC y `--ordo-snapshot` con citas contrastadas y `verified_on` igual a `--as-of`. El [JSON histórico del piloto](examples/ordo_alarma_2026-12-10_a_12.json) muestra la estructura. En Actions se puede proporcionar un respaldo público nuevo en `ordo_snapshot_json` (sin credenciales ni datos del panel). No se reutiliza el respaldo histórico. Sin la copia del Ordo solo se aceptan entradas que cumplan la regla de respaldo independiente descrita arriba.
+
+Para la primera revisión del panel se puede usar el equipo local con una sesión autorizada, sin esperar el correo. Para la operación programada, preferir un entorno que pueda consultar las fuentes de forma autorizada. Si se necesita infraestructura propia, evaluar un entorno aislado o un repositorio privado. El repositorio actual es público. [Guía de GitHub sobre runners propios](https://docs.github.com/en/actions/how-tos/manage-runners/self-hosted-runners/manage-access)
+
+## Decisión sobre el correo
+
+**Avisos al buzón.** Enviar un correo agrupado cuando se confirme un faltante o haya una coincidencia ambigua. Incluir fecha, cita o nombre, estado y enlace al módulo del panel. Si falla una fuente o el acceso, conservar el estado `sin_verificar` y marcar la corrida como técnicamente incompleta en Actions. Si se elige explícitamente `avisos` desde `main`, enviar un diagnóstico técnico con estados de las etapas y enlace a la corrida, incluso si no hay faltantes confirmados. No incluir registros sin verificar como pendientes editoriales. El envío técnico aceptado se registra una vez por fecha base; un fallo de envío no se registra como entregado. El modo por defecto sigue siendo `solo_resumen`, sin programación. La recepción del aviso ficticio quedó confirmada; queda pendiente validar un aviso de una revisión real y acordar un canal independiente para fallos del propio correo.
+
+**Primera opción: Gmail API.** Autorizar `gmail.send` para una cuenta remitente, idealmente dedicada a avisos. Google limita el token a enviar correo en nombre de esa cuenta. El destinatario se fija en la configuración del workflow. El alcance de Google por sí solo permite enviar a cualquier destinatario. Para una restricción exigible incluso si el token se copia, haría falta un servicio intermediario que custodie la credencial y valide la lista de destinatarios. Si el correo solo debe llegar a Gmail, un proveedor transaccional puede entregarlo allí sin autorizar la cuenta receptora. [Permisos de Gmail API](https://developers.google.com/workspace/gmail/api/auth/scopes)
+
+**Alternativa: correo transaccional.** Usar un proveedor HTTPS aprobado por la Diócesis. Si se evalúa Resend, verificar un dominio o subdominio autorizado y crear una clave restringida a envíos, idealmente limitada a ese dominio. En este caso la credencial sería `ALARMA_EMAIL_API_KEY`. [Permisos de claves](https://resend.com/changelog/new-api-key-permissions) · [Verificación de dominio](https://resend.com/docs/dashboard/domains/introduction)
+
+**Alcance de la contraseña de aplicación.** El prototipo la usa para SMTP. Google permite usar este tipo de contraseña también en clientes de lectura cuando están habilitados los protocolos y la política de la cuenta lo permite. El nombre puesto al crear la contraseña sirve para identificarla y revocarla. No le asigna un permiso de solo envío. Guardarla en GitHub Actions limita su disponibilidad, pero no cambia lo que autoriza en Google. [Contraseñas de aplicación](https://support.google.com/accounts/answer/185833?hl=es) · [Acceso de clientes de correo](https://support.google.com/mail/answer/7126229?hl=en)
+
+### Configuración propuesta de Gmail
+
+1. **Cuenta remitente.** Elegir la cuenta Gmail o Google Workspace que enviará los avisos. En [Google Cloud Console](https://console.cloud.google.com/), crear el proyecto `Dios Hoy - Alarma editorial` y habilitar **Gmail API**. La persona que recibe el correo solo aporta su dirección. [Inicio rápido de Gmail API](https://developers.google.com/workspace/gmail/api/quickstart/python)
+2. **Pantalla de consentimiento.** En **Google Auth Platform → Branding**, poner el nombre de la alarma y un correo de contacto. En **Audience**, usar **Internal** si el proyecto y el remitente pertenecen a la misma organización de Google Workspace. Para una cuenta personal, usar **External**, añadir la cuenta remitente en **Test users** y probar en **Testing**. Para operación diaria, resolver el estado **In production** y las condiciones de consentimiento o verificación aplicables. Google indica que el token de renovación de una app externa en **Testing** con este permiso vence a los siete días. [Pantalla de consentimiento](https://developers.google.com/workspace/guides/configure-oauth-consent) · [Vigencia de tokens](https://developers.google.com/identity/protocols/oauth2)
+3. **Permiso y cliente.** En **Data Access → Add or remove scopes**, añadir solo `https://www.googleapis.com/auth/gmail.send`. En **Clients → Create client**, crear un cliente de tipo **Desktop app** para la autorización inicial desde el equipo local. Descargar su JSON y mantenerlo fuera del repositorio. [Permisos de Gmail API](https://developers.google.com/workspace/gmail/api/auth/scopes) · [Cliente de escritorio](https://developers.google.com/workspace/gmail/api/quickstart/python)
+4. **Autorización inicial.** El comando de abajo abre el consentimiento en el navegador. El dueño del remitente aprueba `gmail.send` y el comando obtiene el token de renovación. Escribe un archivo privado con permisos `0600` y evita imprimir su contenido. `output/` está ignorado por Git. En una renovación, usar una ruta de salida nueva para preservar el archivo anterior hasta verificar la nueva autorización. [OAuth para apps de escritorio](https://developers.google.com/identity/protocols/oauth2/native-app)
+5. **Secrets y variables de Actions.** El entorno `alarma-correo` ya está creado y su política permite únicamente `main`. Cargar los valores con GitHub CLI o desde la configuración del entorno después del consentimiento. [Entornos de Actions](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+
+| Nombre | Dónde se configura | Valor esperado |
+| --- | --- | --- |
+| `ALARMA_GMAIL_CLIENT_ID` | Variable del entorno | ID del cliente OAuth creado en Google Cloud. |
+| `ALARMA_GMAIL_CLIENT_SECRET` | Secret del entorno | Secreto del mismo cliente OAuth. |
+| `ALARMA_GMAIL_REFRESH_TOKEN` | Secret del entorno | Token de renovación obtenido en la autorización local de la cuenta remitente. |
+| `ALARMA_EMAIL_FROM` | Secret del entorno | Dirección de la cuenta que autorizó la app. |
+| `ALARMA_EMAIL_TO` | Secret del entorno | Buzón editorial donde deben llegar los avisos. |
+
+6. **Prueba de entrega.** El job de correo renueva el token y envía por `users.messages.send`. Ejecutar un aviso simulado al buzón autorizado y confirmar que se recibió. Registrar el resultado en Actions. Si se revoca la autorización o falla la renovación, registrar un fallo de entrega. La operación necesita un canal independiente si se quiere avisar de la caída del propio correo. [Método de envío](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/send)
+
+**Incidencias de Gmail.** La alarma prueba hasta tres veces la renovación ante fallos transitorios y el envío ante un rechazo explícito HTTP 429. Respeta `Retry-After`; si Gmail pide más de 30 segundos, termina con un diagnóstico en vez de insistir. Un token rechazado exige reautorizar. Si la conexión se pierde durante el envío, Gmail devuelve un error de servidor o no confirma la aceptación, el job falla y registra los avisos afectados como «envío no confirmado» en el caché de recibos. Un reinicio que recupere ese caché no repite esos mismos avisos: el responsable debe comprobar el buzón y resolver la incidencia antes de reenviar. El caché no garantiza una entrega única si se pierde o si el runner se cancela antes de guardarlo. El resumen de Actions distingue el fallo del correo del de la revisión. [Errores y reintentos de Gmail](https://developers.google.com/workspace/gmail/api/guides/handle-errors)
+
+**Contenido del aviso técnico.** Indica la ventana solicitada en Bogotá, el resultado de cada etapa, el número de intentos y el último motivo permitido (por ejemplo, `http_403` o `tiempo_agotado`). Si hay un informe válido, desglosa lo que quedó sin verificar por fecha y módulo, agrupa los casos por motivo e indica si faltó acreditar la cobertura del catálogo. Si no se pudo construir el informe, conserva la ventana y los estados de las etapas y explica que no permite confirmar ausencias. Adjunta el enlace de Actions. No incluye IDs del panel, nombres de los registros sin verificar, logs crudos ni credenciales. Los faltantes confirmados se mantienen en una sección editorial separada.
+
+**Confirmación sin pendientes.** En modo manual `avisos` desde `main`, una revisión exitosa, verificada y sin faltantes ni ambigüedades produce un correo con la ventana de fechas. Se registra una confirmación por fecha base y extensión de la ventana. Si se restaura el recibo, relanzar la misma ventana no vuelve a enviarla. Un informe parcial no genera una confirmación sin pendientes. El modo `solo_resumen` no usa Gmail y sigue siendo el predeterminado. No se activa un horario.
+
+El paso de entrega de Actions utiliza `scripts/alarma_correo.sh`. La prueba de integración ejecuta ese mismo script y el programa real de informes, con un sustituto local del transporte de Gmail. Comprueba la confirmación sin pendientes, el diagnóstico con faltantes confirmados, la deduplicación y el modo sin correo. No prueba la recepción en Gmail ni requiere credenciales.
+
+Para autorizar desde la raíz del repositorio con el JSON descargado desde Google Cloud:
+
+```bash
+python3 -m venv .venv/gmail-alarma
+.venv/gmail-alarma/bin/python -m pip install google-auth-oauthlib==1.5.0
+mkdir -p output/alarma
+.venv/gmail-alarma/bin/python scripts/gmail_alarma.py autorizar \
+  --cliente /ruta/al/client_secret.json \
+  --salida output/alarma/gmail-oauth.private.json
+```
+
+Para verificar el envío por separado de la lectura del panel, cambiar las direcciones del ejemplo por la cuenta que autorizó el permiso y el buzón autorizado:
+
+```bash
+.venv/gmail-alarma/bin/python scripts/gmail_alarma.py prueba \
+  --credenciales output/alarma/gmail-oauth.private.json \
+  --remitente remitente@ejemplo.org --destinatario editorial@ejemplo.org
+```
+
+### Prueba manual en GitHub Actions
+
+1. Incorporar a `main` solo el workflow `diocesis-alarma-correo-prueba.yml` y el script de Gmail. No hace falta fusionar la alarma editorial. GitHub requiere que el archivo exista en la rama predeterminada antes de habilitar el disparador manual. [Ejecución manual de workflows](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+2. Configurar los cinco valores de la tabla anterior en el entorno `alarma-correo`, no como secrets generales del repositorio. Para el piloto, el usuario autorizó usar su cuenta personal como remitente y destinatario. No guardar su dirección ni sus credenciales en Git.
+3. En **Actions → Dios Hoy - Prueba de correo → Run workflow**, seleccionar `main`, marcar `confirmar` y lanzar la prueba. Verificar que se ejecutó el job `correo`, que aparece `prueba_enviada` y que llegó el mensaje con el asunto **Dios Hoy | Prueba de correo**. La aceptación de la API por sí sola no confirma la recepción.
+
+La prueba no tiene disparadores por horario ni por `push`, no consulta el panel, el Ordo ni ACI Prensa y no publica contenido. La alarma del borrador se deja también sin horario ni disparador por `push`. Las corridas fallidas anteriores en esa rama se dispararon por cambios en Git y quedaron en rojo por datos no verificados del Ordo y del panel. El job `correo` se omitió. El workflow del video se mantiene sin cambios.
+
+**Resultado local (9 de diciembre de 2026).** La cuenta personal autorizó `gmail.send`, Gmail aceptó el mensaje de prueba y el destinatario confirmó la recepción. Si Python en macOS no encuentra su almacén de certificados, usar el paquete `certifi` instalado en el entorno virtual. Ante un fallo en la renovación por este motivo, ejecutar de nuevo la prueba con `SSL_CERT_FILE="$(.venv/gmail-alarma/bin/python -m certifi)"` antes del comando, sin desactivar la validación TLS.
+
+**Resultado en Actions (9 de diciembre de 2026).** Se fusionó solo el [PR #2](https://github.com/gpersal/diocese-automation/pull/2). Se configuró la cuenta piloto como remitente y destinatario en el entorno `alarma-correo`, restringido a `main`. La [corrida manual](https://github.com/gpersal/diocese-automation/actions/runs/48395624317) comenzó a las 15:15 de Bogotá, ejecutó únicamente el job `correo`, terminó en `success` y registró `prueba_enviada`. El destinatario confirmó la recepción a las 15:16. El canal de correo quedó validado con un mensaje de prueba, no con un aviso editorial real. El [PR #1](https://github.com/gpersal/diocese-automation/pull/1) sigue en borrador y los avisos diarios no se activaron.
+
+**Recepción del aviso editorial ficticio (9 de diciembre de 2026).** El caso `editorial_simulado` de la prueba separada se publicó en `main` con autorización expresa. La [ejecución manual](https://github.com/gpersal/diocese-automation/actions/runs/48437666041) registró `prueba_editorial_aceptada` en el primer y único intento. Una captura del buzón piloto confirmó que llegó a «Recibidos» a las 19:12 (Bogotá). El PR #1 usa el mismo formateador; la prueba no consultó el panel ni valida el acceso al Ordo. El envío con datos reales y los avisos diarios siguen pendientes.
+
+### Cambio de responsable o remitente
+
+- **Cambio de responsable editorial.** Solo se actualiza `ALARMA_EMAIL_TO` en el entorno `alarma-correo` y se confirma la recepción con una prueba. Si se usa un buzón o grupo editorial, solo hay que actualizar quién lo recibe y verificar que admite mensajes del remitente.
+- **Cambio de cuenta remitente.** Autorizar `gmail.send` con la nueva cuenta, usando una ruta privada de salida distinta, y probar el envío localmente. Sustituir `ALARMA_EMAIL_FROM` y `ALARMA_GMAIL_REFRESH_TOKEN`. Si se usa otro cliente OAuth, actualizar también `ALARMA_GMAIL_CLIENT_ID` y `ALARMA_GMAIL_CLIENT_SECRET`. Después de verificar el envío con el nuevo remitente, revocar el acceso de la cuenta anterior si ya no se usa.
+- **Para producción.** El piloto usa la cuenta personal autorizada, pero para la operación diaria se recomienda una cuenta de envío dedicada, administrada por la Diócesis. Si existe Google Workspace, alojar el proyecto OAuth y la cuenta en su organización. Designar por separado el buzón o grupo editorial que recibe los avisos. No registrar direcciones personales ni credenciales en el repositorio.
+
+**Vigencia.** La caducidad de siete días se aplica a OAuth **External** en **Testing** con permisos como `gmail.send`. Una app **Internal** carece de ese plazo fijo. El token de acceso es de corta duración y el job obtiene uno al enviar. El token de renovación puede quedar inválido si se revoca la autorización, cambia la contraseña del remitente, pasan seis meses sin usar el token, vence un consentimiento temporal o cambian las políticas de Workspace. Si Google devuelve `invalid_grant`, repetir la autorización y sustituir el secret. [Vigencia de tokens de Google](https://developers.google.com/identity/protocols/oauth2#expiration)
+
+### Si Google solo permite usuarios de prueba
+
+Abrir **Google Auth Platform → Audience** en el proyecto al que pertenece el `client_id` de la solicitud. Para el cliente descargado durante el piloto se verificó localmente que el proyecto es `dios-hoy-alarma-editorial` y que el cliente coincide con el de la pantalla de error. La propiedad del proyecto de Google Cloud y la autorización OAuth de una cuenta son permisos distintos.
+
+- Si **Audience** muestra **External / Testing**, agregar la cuenta remitente exacta en **Test users**, guardar y reiniciar el comando `autorizar`. El token de esta prueba vence a los siete días. Para el uso institucional continuo, confirmar que el proyecto pertenece a la organización de Workspace y configurar **Internal** si corresponde.
+- Si **Audience** muestra **Internal**, verificar la organización dueña del proyecto y seleccionar en el navegador la cuenta remitente que pertenece a ella. Cerrar la solicitud anterior y generar una nueva. Los proyectos internos carecen del estado **Testing**. Si el navegador devuelve `org_internal`, comprobar la pertenencia a la organización. Si devuelve `admin_policy_enforced`, pedir al administrador de Workspace que revise el cliente OAuth y el permiso `gmail.send` en **API Controls**.
+- Si solo se dispone de una cuenta personal y será la única remitente, Google también documenta el modo **Personal** para proyectos nuevos. La autorización se limita a la cuenta creadora y carece del límite de siete días de **External / Testing**. El proyecto existente tendría que sustituirse en ese caso.
+
+Guardar en el diagnóstico solo el código breve del error o una captura de **Audience** con los datos privados ocultos. El consentimiento sigue pendiente hasta que el comando local confirme que guardó la autorización. [Audiencia de Google Auth Platform](https://support.google.com/cloud/answer/15549945?hl=en-MC) · [Códigos de error](https://support.google.com/accounts/answer/16668185)
+
+## Criterio de cierre
+
+La revisión queda validada cuando una corrida real obtiene un resultado sustentado por fecha y por tipo de registro para los tres días. Una ausencia requiere evidencia de cobertura. Un fallo de origen o acceso queda `sin_verificar` con motivo explícito y mantiene el piloto pendiente de validación. La alarma queda operativa cuando, además, se verifica la recepción del aviso en el buzón designado. El Orquestador reporta ambos estados por separado.
+
+## Encargo para el Orquestador
+
+> Toma la unidad `alarma_dios_hoy` registrada en `docs/agentes/MATRIZ_EJECUCION.md` y usa este plan como alcance. Parte del PR #1 y del resultado del piloto de diciembre. Prioriza el diagnóstico del panel y la verificación de las fuentes para tres fechas móviles. Conserva los resultados parciales y trabaja el canal de entrega con una muestra independiente. Entrega el reporte por fecha, la evidencia redactada del acceso, las pruebas de la clasificación y el siguiente paso concreto por cada bloqueo. Valida primero la operación de solo lectura. Deja el guardado de «Dios Hoy» y la generación de contenido para las etapas siguientes.

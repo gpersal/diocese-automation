@@ -1,0 +1,46 @@
+name: Dios Hoy - Alarma editorial (solo resumen)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: diocesis-alarma-editorial
+  cancel-in-progress: false
+
+jobs:
+  solo-resumen:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Preparar navegador
+        id: browser
+        timeout-minutes: 4
+        continue-on-error: true
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Revisar siete fechas en solo_resumen
+        if: ${{ !cancelled() }}
+        env:
+          ALARMA_BROWSER_READY: ${{ steps.browser.outcome == 'success' && '1' || '0' }}
+          ORDO_REFERENCIAS_URL: ${{ vars.ORDO_REFERENCIAS_URL }}
+          DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
+          DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
+        run: |
+          if [[ -n "$DIOCESIS_USERNAME" && -n "$DIOCESIS_PASSWORD" ]]; then
+            echo 'Ambos secrets del panel están disponibles.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+          bash scripts/alarma_solo_resumen.sh | tee -a "$GITHUB_STEP_SUMMARY"

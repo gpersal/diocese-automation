@@ -1,5 +1,17 @@
 # Fuente: ACI Prensa (Santoral)
 
+## Migración a EWTN News Español
+
+EWTN [anunció el cambio de marca y plataforma](https://www.ewtnnews.com/es/mundo/aci-prensa-convierte-ewtn-news-espanol) el 12 de octubre de 2026. Sus [preguntas frecuentes](https://www.ewtnnews.com/es/faq) indican que ACI Prensa redirige a EWTN News Español, pero el 11 de diciembre de 2026 la ruta específica [`/santos/mes/12`](https://www.aciprensa.com/santos/mes/12) aún respondió HTTP 200 sin redirigir en la prueba local. No se debe asumir que todos los enlaces antiguos se comportan igual.
+
+- **Fase 2 operativa, prueba local:** el lector existente de listado mensual, sin descargar biografías, devolvió **12 candidatos para las siete fechas del 12 al 18 de diciembre**, al menos uno por fecha y sin errores de fuente. El estado interno `incomplete` de las fichas en este modo se debe a que no se solicitó contenido completo, no a falta de candidatos. No se probó el catálogo del panel ni se acredita que la ruta mensual seguirá disponible.
+- **EWTN no es un reemplazo directo.** El [calendario editorial de diciembre de EWTN](https://www.ewtnnews.com/es/eventos/calendario-liturgico-diciembre-2026) respondió HTTP 200, pero el lector de ACI no extrajo ningún candidato de su HTML. La muestra no acredita que incluya todos los candidatos ni que exista un índice estable por fecha. No sustituir el listado mensual por ese artículo o por «Santo del día» de la portada.
+- **Fase 3 operativa, detalles:** dos enlaces legados de biografías ya devolvieron redirecciones; el de Guadalupe no llegó a un detalle dentro del límite de cuatro saltos de la prueba. Validar biografías y su procedencia por separado antes de crear fichas. El éxito del listado no valida los detalles.
+
+Para la alarma, mantener el lector legado mientras la ruta mensual siga entregando listados verificables. Registrar origen y cobertura de cada mes, y detectar cambios de estructura, redirecciones a portada, paginación incompleta y resultados vacíos sin evidencia. Clasificar esas fechas como `sin_verificar`, no como `sin_santo_en_aci` ni como faltantes del panel. Preparar un adaptador de EWTN solo después de identificar una ruta pública por fecha que distinga varios santos y cotejarla con muestras semanales y un cambio de mes. Conservar las identidades ya resueltas en el panel aunque cambien los enlaces de origen.
+
+Las rutas y los selectores que siguen describen el lector legado; no son un contrato de EWTN.
+
 Objetivo de uso en la automatización:
 
 - Identificar el/los **santo(s) del día** para una fecha.
@@ -16,6 +28,7 @@ Objetivo de uso en la automatización:
   - El HTML contiene una lista de `<li>` donde aparece:
     - Un link al santo: `https://www.aciprensa.com/santo/{id}/{slug}`
     - Una etiqueta textual del día/mes: p.ej. `7 febrero`
+  - El listado puede estar paginado con `?page=N` y enlace `rel="next"`.
 
 Estrategia recomendada:
 - Para una ventana de días, agrupar por mes y descargar cada mes **una sola vez**, luego filtrar.
@@ -34,10 +47,7 @@ En esta página típicamente existen:
 ### Varios santos el mismo día
 ACI Prensa puede listar más de un santo en el mismo día.
 
-Política pendiente de definir:
-- Opción A: usar el **primer santo** del listado (simple).
-- Opción B: usar un santo “principal” (si se puede inferir).
-- Opción C: crear varios santos y que la asociación en “Dios Hoy” sea manual.
+La alarma revisa todos los candidatos. La posible creación de varios y la selección de uno para «Dios Hoy» pertenecen a la fase 3; no se infiere una prioridad por el orden de aparición en ACI o EWTN.
 
 ## 3) Consideraciones operativas
 

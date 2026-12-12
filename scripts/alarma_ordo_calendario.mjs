@@ -1,0 +1,151 @@
+import { chromium } from "playwright";
+import { rename, writeFile } from "node:fs/promises";
+import { pathToFileURL } from "node:url";
+
+const source = "https://web-ordo-colombiano.cec.org.co/liturgico";
+const detail = new URL("/detalle-dia-liturgico", source).href;
+const seasons = ["Tiempo de Adviento", "Tiempo de Navidad", "I Tiempo Ordinario", "Tiempo de Cuaresma",
+  "Triduo pascual", "Tiempo pascual", "II Tiempo Ordinario"];
+const format = new Intl.DateTimeFormat("es-CO", { month: "long", weekday: "long", timeZone: "UTC" });
+const iso = day => day.toISOString().slice(0, 10);
+const advent = year => {
+  const day = new Date(Date.UTC(year, 10, 27));
+  day.setUTCDate(27 + (7 - day.getUTCDay()) % 7);
+  return day;
+};
+
+function label(date) {
+  const day = new Date(date + "T12:00:00Z");
+  const words = Object.fromEntries(format.formatToParts(day).map(({ type, value }) => [type, value]));
+  return new RegExp(String.raw`^0?${day.getUTCDate()}\s+(?:de\s+)?${words.month}\s*,\s*${words.weekday}\s*\.`, "i");
+}
+
+export function edition(date) {
+  const current = new Date(date + "T12:00:00Z");
+  const year = current.getUTCFullYear() + Number(date >= iso(advent(current.getUTCFullYear())));
+  return { edition: "Ordo " + year, valid_from: iso(advent(year - 1)),
+    valid_to: iso(new Date(advent(year).getTime() - 86_400_000)) };
+}
+
+export function citationFromMisa(text) {
+  // Lectionary references are slash-delimited. Keep the complete final segment for validation.
+  const references = text.split("/").map(segment => segment.trim());
+  const gospel = references.filter(segment => /^(?:Mt|Mc|Lc|Jn)\s*\d+\s*,/i.test(segment));
+  if (references.length < 3 || gospel.length !== 1 || gospel[0] !== references.at(-1)
+      || /vigilia|medianoche|aurora|forma (?:larga|breve)|misa (?:de la noche|del d[ií]a)/i.test(text)) return "";
+  return gospel[0].replace(/\.$/, "");
+}
+
+const active = (page, name) => page.locator(name + ".ion-page:not(.ion-page-hidden)");
+
+async function openSeason(page, name) {
+  const response = await page.goto(source, { waitUntil: "domcontentloaded", timeout: 18_000 });
+  if (response?.headers()["cf-mitigated"] === "challenge") throw new Error("cloudflare_desafio");
+  if (response?.status() >= 400) throw new Error("http_" + response.status());
+  if (!response?.ok() || page.url() !== source) throw new Error("ordo_ruta_no_confirmada");
+  await active(page, "app-liturgico").getByRole("heading", { name, exact: true }).click();
+  const list = active(page, "app-detalle-liturgico");
+  await list.getByRole("heading", { level: 3 }).first().waitFor({ state: "visible" });
+  return list;
+}
+
+export async function collect(page, dates, save = async () => {}) {
+  const rows = new Map();
+  const periods = new Map();
+  const record = (date, values) => rows.set(date, { date, attempts: 1, ...values });
+  const flush = () => save({ items: [...rows.values()], source });
+  try {
+    for (const season of seasons) {
+      const list = await openSeason(page, season);
+      const headings = await list.getByRole("heading", { level: 3 }).allTextContents();
+      periods.set(season, headings);
+      if (season === seasons[0] && !dates.some(date => label(edition(date).valid_from).test(headings[0]?.trim() || ""))) {
+        throw new Error("ordo_edicion_no_confirmada");
+      }
+      if (dates.every(date => [...periods.values()].some(values => values.some(text => label(date).test(text.trim()))))
+          && dates.every(date => !label(date).test(headings.at(-1)?.trim() || ""))) break;
+    }
+  } catch (error) {
+    const reason = error.message === "cloudflare_desafio" || /^http_\d{3}$|^ordo_[a-z_]+$/.test(error.message)
+      ? error.message : error.name === "TimeoutError" ? "tiempo_agotado" : "ordo_navegacion_no_confirmada";
+    if (!periods.size || reason === "ordo_edicion_no_confirmada") {
+      for (const date of dates) record(date, { status: "sin_verificar", reason });
+      return flush();
+    }
+  }
+  for (const date of dates) {
+    const year = edition(date);
+    const candidates = [...periods].flatMap(([season, texts]) =>
+      texts.filter(text => label(date).test(text.trim())).map(() => season));
+    if (!label(year.valid_from).test(periods.get(seasons[0])?.[0]?.trim() || "") || candidates.length !== 1) {
+      record(date, { status: "sin_verificar", reason: candidates.length > 1 ? "ordo_fecha_duplicada" : "ordo_fecha_sin_cobertura" });
+    } else {
+      let reason = "ordo_formato_no_reconocido";
+      for (let attempt = 1; attempt <= 2; attempt++) {
+        try {
+          const list = await openSeason(page, candidates[0]);
+          await list.getByRole("heading", { level: 3, name: label(date) }).click();
+          const view = active(page, "app-detalle-dia-liturgico");
+          const header = await view.getByRole("heading", { name: label(date) }).innerText();
+          if (page.url() !== detail) throw new Error("ordo_fecha_no_confirmada");
+          const misa = view.getByRole("heading", { name: "Misa", exact: true }).locator("..");
+          const celebration = await misa.evaluate(node => {
+            const content = node.closest("ion-content");
+            const text = content?.querySelector("ion-grid, ion-col");
+            if (!text) return "";
+            return [...text.querySelectorAll("p")].filter(candidate =>
+              !candidate.querySelector("p, h2") && Boolean(candidate.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING))
+              .map(candidate => candidate.innerText.trim()).filter(Boolean).join(" ");
+          });
+          const citation = citationFromMisa(await misa.innerText());
+          if (!citation) throw new Error("ordo_cita_o_variante_no_verificada");
+          record(date, { ...year, source, detail, citation, celebration: celebration.trim() || header,
+            scope: "Colombia", variant: "misa_unica", extracted_at: new Date().toISOString(), attempts: attempt });
+          break;
+        } catch (error) {
+          reason = /^http_\d{3}$|^ordo_[a-z_]+$|^cloudflare_desafio$/.test(error.message) ? error.message
+            : error.name === "TimeoutError" ? "tiempo_agotado" : "ordo_formato_no_reconocido";
+          record(date, { status: "sin_verificar", reason, attempts: attempt });
+          if (!/^(http_(408|429|50[0234])|tiempo_agotado)$/.test(reason)) break;
+        }
+      }
+      if (reason === "cloudflare_desafio" || reason === "http_403") {
+        for (const pending of dates) if (!rows.has(pending)) record(pending, { status: "sin_verificar", reason, attempts: 0 });
+        return flush();
+      }
+    }
+    await flush();
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const [output, ...args] = process.argv.slice(2);
+  const exportMode = args[0] === "--export";
+  const dates = exportMode ? args.slice(1) : args;
+  if (!output || !dates.length || dates.some(value => !/^\d{4}-\d{2}-\d{2}$/.test(value)
+    || new Date(value + "T12:00:00Z").toJSON()?.slice(0, 10) !== value) || new Set(dates).size !== dates.length) {
+    throw new Error("Se espera un archivo de salida y fechas civiles ISO únicas.");
+  }
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ locale: "es-CO", timezoneId: "America/Bogota", serviceWorkers: "block" });
+    page.setDefaultTimeout(6500);
+    let latest;
+    const write = async payload => {
+      await writeFile(output + ".tmp", JSON.stringify(payload), { mode: 0o600 });
+      await rename(output + ".tmp", output);
+    };
+    await collect(page, dates, async payload => {
+      latest = payload;
+      if (!exportMode) await write(payload);
+    });
+    if (exportMode) {
+      if (latest?.items?.length !== dates.length || !latest.items.some(row => row.citation)) {
+        throw new Error("No se generaron citas; no se reemplaza el archivo anterior.");
+      }
+      await write({ schema_version: "ordo.referencias.v1", generated_at: new Date().toISOString(), items: latest.items });
+    }
+  } finally {
+    await browser.close();
+  }
+}
