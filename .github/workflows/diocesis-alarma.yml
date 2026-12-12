@@ -1,23 +1,13 @@
-name: Dios Hoy - Alarma editorial
+name: Dios Hoy - Alarma editorial (solo resumen)
 
 on:
   workflow_dispatch:
-    inputs:
-      dias:
-        description: "Días siguientes a revisar (de 1 a 7)"
-        type: number
-        default: 3
-      ordo_snapshot_json:
-        description: "Opcional: JSON público de citas del Ordo verificadas hoy, sin datos privados"
-        type: string
-      correo:
-        description: "Solo resumen, avisos editoriales o correo de prueba"
-        type: choice
-        default: solo_resumen
-        options:
-          - solo_resumen
-          - avisos
-          - prueba
+  workflow_call:
+    secrets:
+      DIOCESIS_USERNAME:
+        required: true
+      DIOCESIS_PASSWORD:
+        required: true
 
 permissions:
   contents: read
@@ -27,304 +17,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  alarma:
-    if: ${{ inputs.correo != 'prueba' }}
+  solo-resumen:
     runs-on: ubuntu-24.04
-    env:
-      ALARMA_CHROME_CHANNEL: chrome
-    timeout-minutes: 45
-    outputs:
-      avisos: ${{ steps.summary.outputs.avisos }}
-      verificacion: ${{ steps.summary.outputs.verification_status }}
-      estado_editorial: ${{ steps.summary.outputs.editorial_status }}
-      etapas: ${{ steps.summary.outputs.etapas }}
-      detalle_tecnico: ${{ steps.summary.outputs.detalle_tecnico }}
-      fecha: ${{ steps.fecha.outputs.fecha }}
-      dias: ${{ steps.fecha.outputs.dias }}
+    timeout-minutes: 25
     steps:
-      - name: Set Bogota date
-        id: fecha
-        env:
-          DAYS: ${{ inputs.dias }}
-        run: |
-          as_of=$(TZ=America/Bogota date +%F)
-          echo "fecha=$as_of" >> "$GITHUB_OUTPUT"
-          days="${DAYS:-3}"
-          if [[ ! "$days" =~ ^[1-7]$ ]]; then
-            echo '::error::El alcance debe ser un entero entre 1 y 7.'
-            exit 1
-          fi
-          echo "dias=$days" >> "$GITHUB_OUTPUT"
-          echo "ALARMA_DATE=$as_of" >> "$GITHUB_ENV"
-          echo "ALARMA_DAYS=$days" >> "$GITHUB_ENV"
-
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-
-      - name: Create private working directory
-        run: install -d -m 700 output/alarma
-
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
-
-      - name: Prepare browser
+      - name: Preparar navegador
         id: browser
-        timeout-minutes: 5
+        timeout-minutes: 4
         continue-on-error: true
         run: |
           npm ci
-          node --input-type=module - <<'JS'
-          import { chromium } from "playwright";
-          const browser = await chromium.launch({ channel: "chrome", timeout: 20_000 });
-          await browser.close();
-          JS
-
-      - name: Read Ordo
-        id: ordo
-        if: ${{ steps.browser.outcome == 'success' }}
-        continue-on-error: true
-        run: |
-          start=$(date -d "$ALARMA_DATE + 1 day" +%F)
-          if ! bash scripts/alarma_retry.sh Ordo 150s node scripts/ordo_lecturas_playwright.mjs --start-date "$start" --days-ahead "$((ALARMA_DAYS - 1))" --out output/alarma/ordo.json; then
-            echo '::warning::No se pudo verificar el Ordo.'
-            exit 1
-          fi
-
-      - name: Verify dated Ordo coverage
-        id: ordo_coverage
-        if: ${{ !cancelled() && steps.fecha.outcome == 'success' }}
-        continue-on-error: true
-        run: |
-          if ! python3 scripts/alarma_fuentes_probe.py --as-of "$ALARMA_DATE" --days "$ALARMA_DAYS" \
-              --ordo output/alarma/ordo.json; then
-            echo '::warning::Ordo no acredita toda la ventana; solo se admite un respaldo fechado del mismo Ordo en el piloto.'
-            exit 1
-          fi
-
-      - name: Prepare dated Ordo evidence
-        id: ordo_snapshot
-        if: ${{ !cancelled() && steps.fecha.outcome == 'success' && steps.ordo_coverage.outcome != 'success' }}
-        continue-on-error: true
-        env:
-          ORDO_SNAPSHOT_JSON: ${{ inputs.ordo_snapshot_json }}
-        run: |
-          if [[ -n "$ORDO_SNAPSHOT_JSON" ]]; then
-            printf '%s\n' "$ORDO_SNAPSHOT_JSON" > output/alarma/ordo-snapshot.json
-          else
-            echo 'resultado=sin_respaldo' >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          if python3 scripts/prepare_ordo_snapshot.py output/alarma/ordo-snapshot.json \
-              --validate-for "$ALARMA_DATE" --days "$ALARMA_DAYS" 2>/dev/null; then
-            echo 'resultado=validado' >> "$GITHUB_OUTPUT"
-          else
-            rm output/alarma/ordo-snapshot.json
-            echo 'resultado=respaldo_no_valido' >> "$GITHUB_OUTPUT"
-            echo '::warning::El respaldo del Ordo no es válido para todas las fechas solicitadas.'
-          fi
-
-      - name: Read ACI Prensa
-        id: aci
-        continue-on-error: true
-        run: |
-          start=$(date -d "$ALARMA_DATE + 1 day" +%F)
-          if ! bash scripts/alarma_retry.sh ACI 65s python3 scripts/fase1_santos.py --start-date "$start" --days-ahead "$((ALARMA_DAYS - 1))" --dry-run --no-details --out output/alarma/santos.json; then
-            echo '::warning::No se pudo verificar ACI Prensa.'
-            exit 1
-          fi
-
-      - name: Read the panel
-        id: panel
-        if: ${{ steps.browser.outcome == 'success' }}
-        continue-on-error: true
-        env:
-          DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
-          DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
-        run: |
-          if ! bash scripts/alarma_retry.sh Panel 360s node scripts/panel_index_playwright.mjs --no-debug --read-attempts 3 --max-items 10000 --out output/alarma/panel.json; then
-            echo '::warning::No se pudo verificar el panel. Comprueba los secrets y el acceso de lectura.'
-            exit 1
-          fi
-
-      - name: Prepare catalogue verification
-        id: prepare
-        continue-on-error: true
-        run: |
-          umask 077
-          flags=()
-          if [[ -f output/alarma/ordo-snapshot.json ]]; then
-            flags+=(--ordo-snapshot output/alarma/ordo-snapshot.json)
-          fi
-          python3 scripts/alarma_dios_hoy.py --as-of "$ALARMA_DATE" \
-            --days "$ALARMA_DAYS" \
-            --ordo output/alarma/ordo.json --santos output/alarma/santos.json \
-            --panel output/alarma/panel.json --out output/alarma/preliminary.json \
-            "${flags[@]}"
-
-      - name: Search for unverified citations and saints
-        id: panel_search
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && steps.browser.outcome == 'success' }}
-        continue-on-error: true
-        env:
-          DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
-          DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
-          PANEL_LAST_REASON: ${{ steps.panel.outputs.ultimo_motivo }}
-        run: |
-          if bash scripts/alarma_access_failed.sh "$PANEL_LAST_REASON"; then
-            echo 'resultado=sin_acceso' >> "$GITHUB_OUTPUT"
-            echo 'Búsqueda dirigida omitida: no se confirmó el acceso al panel tras los intentos de lectura.' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          if ! python3 -c 'import json,sys; sys.exit(not any(row["identity"] and row["status"] in {"sin_verificar", "faltante"} for row in json.load(open(sys.argv[1]))["items"]))' output/alarma/preliminary.json; then
-            echo 'No hay identidades pendientes para buscar.' >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          umask 077
-          bash scripts/alarma_retry.sh Panel 105s node scripts/panel_targeted_search.mjs \
-            output/alarma/preliminary.json output/alarma/panel-search.json
-
-      - name: Build report
-        id: report
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        continue-on-error: true
-        run: |
-          flags=(--panel-busqueda output/alarma/panel-search.json)
-          if [[ -f output/alarma/ordo-snapshot.json ]]; then
-            flags+=(--ordo-snapshot output/alarma/ordo-snapshot.json)
-          fi
-          umask 077
-          python3 scripts/alarma_dios_hoy.py --as-of "$ALARMA_DATE" \
-            --days "$ALARMA_DAYS" \
-            --ordo output/alarma/ordo.json --santos output/alarma/santos.json \
-            --panel output/alarma/panel.json --out output/alarma/reporte.json "${flags[@]}"
-
-      - name: Summarize editorial check
-        id: summary
+          npx playwright install chromium
+      - name: Revisar siete fechas en solo_resumen
         if: ${{ !cancelled() }}
         env:
-          BROWSER_OUTCOME: ${{ steps.browser.outcome }}
-          ORDO_OUTCOME: ${{ steps.ordo.outcome }}
-          ORDO_ATTEMPTS: ${{ steps.ordo.outputs.intentos }}
-          ORDO_REASON: ${{ steps.ordo.outputs.ultimo_motivo }}
-          SNAPSHOT_OUTCOME: ${{ steps.ordo_snapshot.outcome }}
-          SNAPSHOT_RESULT: ${{ steps.ordo_snapshot.outputs.resultado }}
-          CEC_OUTCOME: skipped
-          ACI_OUTCOME: ${{ steps.aci.outcome }}
-          ACI_ATTEMPTS: ${{ steps.aci.outputs.intentos }}
-          ACI_REASON: ${{ steps.aci.outputs.ultimo_motivo }}
-          PANEL_OUTCOME: ${{ steps.panel.outcome }}
-          PANEL_ATTEMPTS: ${{ steps.panel.outputs.intentos }}
-          PANEL_REASON: ${{ steps.panel.outputs.ultimo_motivo }}
-          SEARCH_OUTCOME: ${{ steps.panel_search.outcome }}
-          SEARCH_RESULT: ${{ steps.panel_search.outputs.resultado }}
-          SEARCH_ATTEMPTS: ${{ steps.panel_search.outputs.intentos }}
-          SEARCH_REASON: ${{ steps.panel_search.outputs.ultimo_motivo }}
-          REPORT_OUTCOME: ${{ steps.report.outcome }}
+          ALARMA_BROWSER_READY: ${{ steps.browser.outcome == 'success' && '1' || '0' }}
+          DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
+          DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
         run: |
-          if [[ "$SEARCH_RESULT" == sin_acceso ]]; then export SEARCH_OUTCOME=skipped; fi
-          printf '\n## Resultado de etapas\n\n- Navegador: %s\n- Ordo: %s\n- RSS de la CEC: no se usa para fechas futuras\n- ACI Prensa: %s\n- Panel: %s\n- Búsqueda dirigida: %s\n- Construcción del informe: %s\n\n' \
-            "$BROWSER_OUTCOME" "$ORDO_OUTCOME" "$ACI_OUTCOME" "$PANEL_OUTCOME" "$SEARCH_OUTCOME" "$REPORT_OUTCOME" >> "$GITHUB_STEP_SUMMARY"
-          python3 - <<'PY'
-          import json
-          import os
-
-          names = ("Navegador", "Ordo", "Respaldo Ordo", "CEC", "ACI Prensa", "Panel", "Busqueda dirigida", "Informe")
-          keys = ("BROWSER", "ORDO", "SNAPSHOT", "CEC", "ACI", "PANEL", "SEARCH", "REPORT")
-          stages = {}
-          for name, key in zip(names, keys):
-              attempts = os.environ.get(f"{key}_ATTEMPTS")
-              stages[name] = {"outcome": os.environ.get(f"{key}_OUTCOME") or "unknown",
-                              "attempts": int(attempts) if attempts in ("1", "2", "3") else None,
-                              "reason": os.environ.get(f"{key}_REASON") or ""}
-          snapshot_result = os.environ["SNAPSHOT_RESULT"]
-          if snapshot_result in ("sin_respaldo", "respaldo_no_valido"):
-              stages["Respaldo Ordo"]["outcome"] = "skipped" if snapshot_result == "sin_respaldo" else "failure"
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
-              print("etapas=" + json.dumps(stages), file=out)
-          PY
-          if [[ "$REPORT_OUTCOME" != success ]]; then
-            echo 'No se generó el informe; consulta la primera etapa fallida u omitida.' >> "$GITHUB_STEP_SUMMARY"
-            exit 1
+          if [[ -n "$DIOCESIS_USERNAME" && -n "$DIOCESIS_PASSWORD" ]]; then
+            echo 'Ambos secrets del panel están disponibles.' >> "$GITHUB_STEP_SUMMARY"
           fi
-          python3 scripts/panel_reference_audit.py output/alarma/panel.json >> "$GITHUB_STEP_SUMMARY" ||
-            echo 'No se pudo generar el diagnóstico agregado de citas.' >> "$GITHUB_STEP_SUMMARY"
-          if ! python3 scripts/alarma_dios_hoy.py --github-summary output/alarma/reporte.json; then
-            echo 'El informe no pudo validarse; no se habilita el envío de avisos.' >> "$GITHUB_STEP_SUMMARY"
-            exit 1
-          fi
-
-      - name: Require verified source and catalog coverage
-        if: ${{ !cancelled() && steps.summary.outputs.verification_status != 'verified' }}
-        run: |
-          echo '::error::Verificación técnica incompleta. Revisa el resumen de la alarma.'
-          exit 1
-
-      - name: Check public assignments (separate evidence)
-        if: ${{ !cancelled() && steps.fecha.outcome == 'success' }}
-        timeout-minutes: 3
-        continue-on-error: true
-        run: |
-          python3 scripts/diocesis_publicada.py --as-of "$ALARMA_DATE" --days "$ALARMA_DAYS" \
-            --report output/alarma/reporte.json
-
-  correo:
-    needs: alarma
-    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (inputs.correo == 'prueba' || inputs.correo == 'avisos') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    environment: alarma-correo
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-
-      - name: Restore delivery receipts
-        if: ${{ inputs.correo != 'prueba' }}
-        uses: actions/cache/restore@v4
-        with:
-          path: output/alarma/enviados.json
-          key: alarma-envios-v1-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: alarma-envios-v1-
-
-      - name: Send via Gmail
-        id: envio
-        env:
-          ALARMA_GMAIL_CLIENT_ID: ${{ vars.ALARMA_GMAIL_CLIENT_ID }}
-          ALARMA_GMAIL_CLIENT_SECRET: ${{ secrets.ALARMA_GMAIL_CLIENT_SECRET }}
-          ALARMA_GMAIL_REFRESH_TOKEN: ${{ secrets.ALARMA_GMAIL_REFRESH_TOKEN }}
-          ALARMA_EMAIL_FROM: ${{ secrets.ALARMA_EMAIL_FROM }}
-          ALARMA_EMAIL_TO: ${{ secrets.ALARMA_EMAIL_TO }}
-          CORREO: ${{ inputs.correo }}
-          AVISOS: ${{ needs.alarma.outputs.avisos }}
-          VERIFICACION: ${{ needs.alarma.outputs.verificacion }}
-          ESTADO_EDITORIAL: ${{ needs.alarma.outputs.estado_editorial }}
-          REVISION: ${{ needs.alarma.result }}
-          ETAPAS: ${{ needs.alarma.outputs.etapas }}
-          DETALLE_TECNICO: ${{ needs.alarma.outputs.detalle_tecnico }}
-          FECHA_REVISION: ${{ needs.alarma.outputs.fecha }}
-          DIAS_REVISION: ${{ needs.alarma.outputs.dias }}
-        run: bash scripts/alarma_correo.sh
-
-      - name: Save delivery receipts
-        if: ${{ !cancelled() && inputs.correo != 'prueba' && hashFiles('output/alarma/enviados.json') != '' }}
-        uses: actions/cache/save@v4
-        with:
-          path: output/alarma/enviados.json
-          key: alarma-envios-v1-${{ github.run_id }}-${{ github.run_attempt }}
-
-      - name: Report mail delivery failure
-        if: ${{ failure() && steps.envio.outcome == 'failure' }}
-        run: |
-          echo '## Fallo del correo editorial' >> "$GITHUB_STEP_SUMMARY"
-          echo 'Gmail no confirmó el envío. Consulta el paso “Send via Gmail” antes de repetirlo.' >> "$GITHUB_STEP_SUMMARY"
+          bash scripts/alarma_solo_resumen.sh >> "$GITHUB_STEP_SUMMARY"

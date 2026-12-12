@@ -80,8 +80,10 @@ async function collect(page, kind, items, onProgress, diagnostic) {
     return [];
   }
   const identity = kind === "evangelios" ? "reference" : "name";
+  const established = new Set();
   for (const query of orderedQueries(kind, items)) {
     try {
+      const before = page.url();
       const rows = await search(page, kind, input, button, query);
       if (!rows) {
         diagnostic.queries_failed++;
@@ -89,12 +91,23 @@ async function collect(page, kind, items, onProgress, diagnostic) {
       }
       diagnostic.queries_completed++;
       if (rows.length) diagnostic.queries_with_cards++;
+      // An empty DOM alone does not prove the filter ran or returned no results.
+      const url = new URL(page.url());
+      const confirmed = url.href !== before && [...url.searchParams.values()].includes(query)
+        && (rows.length || await page.locator("main").getByText(
+          /^(?:no se encontraron (?:registros|resultados)|sin resultados|no hay resultados)\.?$/i,
+          { exact: true },
+        ).filter({ visible: true }).count() === 1);
+      if (confirmed) established.add(query);
       retainObservations(results, rows, identity);
     } catch {
       diagnostic.queries_failed++;
       continue;
     }
-    await onProgress([...results.values()]);
+    await onProgress([...results.values()], items.filter(item => {
+      const queries = searchTerms(kind, item.identity);
+      return queries.length && queries.every(term => established.has(term));
+    }).map(item => item.key));
   }
   diagnostic.outcome = diagnostic.queries_failed ? "partial" : "observed";
   return [...results.values()];
@@ -107,7 +120,7 @@ async function main() {
   }
   if (!input || !output) throw new Error("La búsqueda necesita un informe de entrada y una salida privada.");
   const report = JSON.parse(await readFile(input, "utf8"));
-  const result = { evangelios: [], santos: [] };
+  const result = { evangelios: [], santos: [], completed_identities: {} };
   const diagnostics = {};
   const save = async () => {
     await writeFile(output + ".tmp", JSON.stringify(result), { mode: 0o600 });
@@ -126,14 +139,15 @@ async function main() {
     const page = await context.newPage();
     await loginPanelReadonly(page);
     stage = "read";
-    for (const kind of Object.keys(result)) {
+    for (const kind of ["evangelios", "santos"]) {
       const diagnostic = { outcome: "skipped", queries_completed: 0, queries_failed: 0, queries_with_cards: 0 };
       diagnostics[kind] = diagnostic;
       try {
         const items = report.items.filter(item => item.kind === kind && item.identity &&
           (item.status === "sin_verificar" || item.status === "faltante"));
-        if (items.length) result[kind] = await collect(page, kind, items, async (rows) => {
+        if (items.length) result[kind] = await collect(page, kind, items, async (rows, completed) => {
           result[kind] = rows;
+          result.completed_identities[kind] = completed;
           await save();
         }, diagnostic);
       } catch {

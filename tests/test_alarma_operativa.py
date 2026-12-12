@@ -1,0 +1,97 @@
+import sys
+import unittest
+from datetime import date
+from pathlib import Path
+from unittest.mock import Mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from alarma_operativa import build, deliver_notice, window
+from alarma_ordo import ORIGIN, reading
+from alarma_aci import collect
+
+
+def ordo(day, citation="Mt 5,13-16"):
+    return dict(date=day, celebration="Feria", variant="misa_unica", scope="Colombia",
+                citation=citation, source=ORIGIN + "/liturgico", detail=ORIGIN + "/detalle-dia-liturgico",
+                edition="Ordo 2027", valid_from="2026-11-29", valid_to="2027-11-27")
+
+
+class AlarmBehavior(unittest.TestCase):
+    def test_rolling_week_and_change_of_edition(self):
+        self.assertEqual(window("2026-12-28"), ["2026-12-29", "2026-12-30", "2026-12-31",
+                                              "2027-01-01", "2027-01-02", "2027-01-03", "2027-01-04"])
+        old = dict(ordo("2026-11-28"), edition="Ordo 2026",
+                   valid_from="2025-11-30", valid_to="2026-11-28")
+        self.assertEqual(reading([old], old["date"])[0], "Mt 5,13-16")
+        self.assertEqual(reading([ordo("2026-11-29")], "2026-11-29")[0], "Mt 5,13-16")
+        self.assertFalse(reading([ordo("2026-11-28")], "2026-11-28")[0])
+
+    def test_reference_must_be_dated_unique_and_complete(self):
+        day = "2026-12-13"
+        for rows in ([], [ordo(day)] * 2, [ordo(day, "Mt 5,13-16 o Jn 1,1-5")],
+                     [dict(ordo(day), variant="")], [dict(ordo(day), scope="otro")]):
+            self.assertFalse(reading(rows, day)[0])
+        self.assertEqual(reading([ordo(day, "Jn 1,6-8.19-28")], day)[0], "Jn 1,6-8.19-28")
+        self.assertEqual(reading([ordo(day, "Jn 18,1 - 19,42")], day)[0], "Jn 18,1 - 19,42")
+        guadalupe = dict(ordo("2026-12-12", "Lc 1,39-48"), celebration="Nuestra Señora de Guadalupe")
+        result = reading([guadalupe], guadalupe["date"])
+        self.assertEqual(result[0], "Lc 1,39-47")
+        self.assertIn("1,39-48", result[2]["observation"])
+
+    def test_month_failure_does_not_erase_the_other_month(self):
+        dates = ["2026-12-31", "2027-01-01"]
+        def fetch(first):
+            if first.month == 1:
+                raise ValueError("formato")
+            return {31: [{"name": "San Silvestre", "source": "https://www.aciprensa.com/santo/1/a"}]}
+        results = collect(dates, fetch=fetch)
+        self.assertEqual(results[0]["status"], "verificado")
+        self.assertEqual(results[1]["status"], "sin_verificar")
+
+    def inputs(self, day_exists=True):
+        dates = window("2026-12-11")
+        index = {"evangelios": [{"admin_id": "A", "reference": "Mt 5,13-16"}],
+                 "santos": [{"admin_id": "B", "name": "San Juan de la Cruz"}],
+                 "coverage": {k: {"complete": True, "expected_total": 1} for k in ("santos", "evangelios")}}
+        return ({"items": [ordo(day) for day in dates]},
+                {"items": [dict(date=day, status="verificado", candidates=[{"name": "San Juan de la Cruz"}])
+                           for day in dates]}, index,
+                {"items": [dict(date=day, status="presente" if day_exists else "faltante",
+                                gospel=["Mateo 5,13-16"] if day_exists else [],
+                                saint=["San Juan de la Cruz"] if day_exists else []) for day in dates]})
+
+    def test_ya_asignado_and_all_clear_notification(self):
+        report = build("2026-12-11", *self.inputs())
+        self.assertEqual({row["status"] for row in report["days"]}, {"ya_asignado"})
+        transport = Mock()
+        deliver_notice(report, transport)
+        self.assertIn("Sin pendientes", transport.call_args.args[0])
+
+    def test_ready_when_absent_but_not_when_interrupted(self):
+        inputs = self.inputs(False)
+        inputs[3]["items"][1]["status"] = "sin_verificar"
+        report = build("2026-12-11", *inputs)
+        self.assertEqual(report["days"][0]["status"], "listo_para_armar")
+        self.assertEqual(report["days"][1]["status"], "sin_verificar")
+        transport = Mock()
+        deliver_notice(report, transport)
+        self.assertIn("Listos para armar", transport.call_args.args[0])
+        self.assertIn("Fallos técnicos", transport.call_args.args[0])
+
+    def test_gaps_empty_search_duplicates_and_total_failure(self):
+        ordo_data, aci, index, assignments = self.inputs(False)
+        del ordo_data["items"][1]
+        index["evangelios"].append({"admin_id": "D", "reference": "Mt 5,13-16"})
+        index["coverage"]["evangelios"]["expected_total"] = 2
+        index["santos"] = []
+        report = build("2026-12-11", ordo_data, aci, index, assignments, {"santos": []})
+        self.assertEqual([item["status"] for item in report["days"][0]["catalogue"]], ["ambiguo", "sin_verificar"])
+        self.assertEqual(report["days"][1]["ordo"]["status"], "sin_verificar")
+        failed = build("2026-12-11", {}, {}, {}, {})
+        self.assertEqual(len(failed["days"]), 7)
+        self.assertEqual(failed["verification_status"], "incomplete")
+        self.assertTrue(all(day["status"] == "sin_verificar" for day in failed["days"]))
+
+
+if __name__ == "__main__":
+    unittest.main()

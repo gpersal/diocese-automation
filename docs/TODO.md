@@ -2,6 +2,12 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-11: fase 2 operativa, alarma editorial
+
+- [x] Recibir el encargo de Planeación. El PR #1 implementa la alarma, no el video ni la creación de fichas o días.
+- [x] Sustituir el piloto de tres días e input manual por siete fechas móviles en Bogotá, adquisición directa del Ordo y catálogo y asignaciones separados. La corrida no envía correos, no escribe ni tiene horario.
+- [ ] Aceptación técnica: acreditar siete citas automáticas y lectura real de catálogo y asignaciones en GitHub Actions, en modo solo resumen. Mantener el PR en borrador mientras falte esa evidencia.
+
 ## Now (en progreso)
 
 - [ ] Implementar PoC Playwright para Ordo UI (para reemplazar/robustecer Selenium cuando sea posible).

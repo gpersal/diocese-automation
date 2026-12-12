@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { chromium } from "playwright";
+import { citationFromMisa, collect, edition } from "../scripts/alarma_ordo_calendario.mjs";
+import { readDay } from "../scripts/alarma_asignaciones.mjs";
+
+test("el calendario conserva puntuacion y rechaza variantes sin resolver", () => {
+  assert.equal(citationFromMisa("Misa\nIs 7,1 / Sal 1,4 / Jn 1,6-8.19-28."), "Jn 1,6-8.19-28");
+  assert.equal(citationFromMisa("Misa\nIs 7,1 / Sal Lc 1,46b-48 / 1Ts 5,16-24 /\nJn 1,6-8.19-28."), "Jn 1,6-8.19-28");
+  assert.equal(citationFromMisa("Misa\nIs 7,1 / Sal 1,4 / Jn 18,1 - 19,42."), "Jn 18,1 - 19,42");
+  assert.equal(citationFromMisa("Vigilia\nIs 7,1 / Sal 1,4 / Mt 1,1-25 o Mt 1,18-25."), "");
+  assert.equal(edition("2026-11-28").edition, "Ordo 2026");
+  assert.equal(edition("2026-11-29").edition, "Ordo 2027");
+});
+
+test("un desafío interrumpe la consulta sin reintentos ni citas de reemplazo", async () => {
+  let requests = 0;
+  const page = { goto: async () => {
+    requests++;
+    return { headers: () => ({ "cf-mitigated": "challenge" }), status: () => 403 };
+  } };
+  let result;
+  await collect(page, ["2026-12-12", "2026-12-13"], async value => { result = value; });
+  assert.equal(requests, 1);
+  assert.deepEqual(result.items.map(row => [row.status, row.reason]),
+    [["sin_verificar", "cloudflare_desafio"], ["sin_verificar", "cloudflare_desafio"]]);
+});
+
+test("el lector del panel confirma alta disponible, asociación y vacío sin evidencia sin tocar formularios", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const base = "/espiritualidad/dios-hoy";
+    const rel = base + "/12345678-abcd-abcd-abcd-123456789abc/evangelios-y-santo";
+    const requests = [];
+    let saint = '<article><h3>San Juan de la Cruz</h3></article>';
+    await page.route("https://admin.diocesisdeneiva.org/**", async route => {
+      const request = route.request();
+      requests.push(request.method());
+      const path = new URL(request.url()).pathname;
+      const content = path === base ? '<section><button>Diciembre 2026</button>'
+        + '<button onclick="document.querySelector(\'#existing\').hidden=false">12</button>'
+        + '<button onclick="document.querySelector(\'#absent\').hidden=false">13</button>'
+        + '<div hidden id="existing"><p>12 de diciembre de 2026</p><a href="' + rel.replace("/evangelios-y-santo", "/editar")
+        + '">Editar d\u00eda</a><a href="' + rel + '/evangelium">Evangelio y santo</a></div>'
+        + '<div hidden id="absent"><p>13 de diciembre de 2026</p><a href="' + base + '/agregar?date=2026-12-13">Agregar d\u00eda</a></div></section>'
+        : path === rel + "/evangelium" ? '<h1>Evangelios y Santo</h1><a href="' + rel + '/sanctus">Santo</a>'
+          + '<h2>Evangelios disponibles</h2><section><h2>Evangelios actuales</h2><button>Mateo 5,13-16</button></section>'
+          : path === rel + "/sanctus" ? '<h1>Evangelios y Santo</h1><h2>Santos disponibles</h2>'
+            + '<section><h2>Santo asignado</h2>' + saint + '</section>' : null;
+      assert.notEqual(content, null, path);
+      return route.fulfill({ contentType: "text/html; charset=utf-8", body: '<main>' + content + '</main>' });
+    });
+    assert.deepEqual(await readDay(page, "2026-12-12"), {
+      status: "presente", gospel: ["Mateo 5,13-16"], saint: ["San Juan de la Cruz"],
+    });
+    assert.equal((await readDay(page, "2026-12-13")).status, "faltante");
+    saint = "";
+    await assert.rejects(readDay(page, "2026-12-12"), /santo_asignado_no_acreditado/);
+    assert.ok(requests.every(method => method === "GET"));
+  } finally {
+    await browser.close();
+  }
+});

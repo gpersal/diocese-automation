@@ -43,4 +43,4 @@ jobs:
       - name: Verify editorial rules, retries and Playwright fixtures
         run: |
           python3 -m unittest discover -s tests -v
-          node --test tests/panel_targeted_terms.test.mjs
+          node --test tests/*.test.mjs
