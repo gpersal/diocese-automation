@@ -1,6 +1,6 @@
 """Validate the dated references emitted by the public Ordo calendar reader."""
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 import re
 
 from panel_catalog_match import reference_key
@@ -26,11 +26,16 @@ def reading(rows, target):
         "edition", "valid_from", "valid_to", "celebration", "variant", "scope", "source", "detail",
         "extracted_at", "observation",
     )}
+    try:
+        captured = datetime.fromisoformat(row.get("extracted_at"))
+    except (TypeError, ValueError):
+        captured = None
     if (row.get("date") != target or row.get("source") != ORIGIN + "/liturgico"
             or row.get("detail") != ORIGIN + "/detalle-dia-liturgico" or row.get("scope") != "Colombia"
             or row.get("edition") != f"Ordo {year}"
             or row.get("valid_from") != advent(year - 1).isoformat()
             or row.get("valid_to") != (advent(year) - timedelta(days=1)).isoformat()
+            or captured is None or captured.utcoffset() is None
             or row.get("variant") not in ("misa_unica", "pasion_del_senor")
             or not isinstance(row.get("celebration"), str) or not row["celebration"].strip()):
         return "", "ordo_procedencia_o_vigencia_no_acreditada", {}

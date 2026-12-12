@@ -37,7 +37,7 @@ jobs:
         continue-on-error: true
         run: |
           npm ci
-          npx playwright install chromium
+          npx playwright install --with-deps chromium
       - name: Revisar siete fechas en solo_resumen
         if: ${{ !cancelled() }}
         env:
@@ -48,4 +48,4 @@ jobs:
           if [[ -n "$DIOCESIS_USERNAME" && -n "$DIOCESIS_PASSWORD" ]]; then
             echo 'Ambos secrets del panel están disponibles.' >> "$GITHUB_STEP_SUMMARY"
           fi
-          bash scripts/alarma_solo_resumen.sh >> "$GITHUB_STEP_SUMMARY"
+          bash scripts/alarma_solo_resumen.sh | tee -a "$GITHUB_STEP_SUMMARY"

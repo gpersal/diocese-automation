@@ -89,10 +89,15 @@ export async function readDay(page, date) {
   if (!saintUrl) throw new Error("vista_de_santo_no_acreditada");
   const gospel = await assigned(page, "gospel", ["Evangelios actuales", "Evangelios disponibles"],
     /^(?:no hay evangelios (?:actuales|asignados)|sin evangelios asignados)\.?$/i);
-  await navigate(page, saintUrl.href);
-  const saint = await assigned(page, "saint", ["Santo asignado", "Santos disponibles"],
-    /^(?:no hay (?:un )?santo asignado|sin santo asignado)\.?$/i);
-  return { status: "presente", gospel, saint };
+  try {
+    await navigate(page, saintUrl.href);
+    const saint = await assigned(page, "saint", ["Santo asignado", "Santos disponibles"],
+      /^(?:no hay (?:un )?santo asignado|sin santo asignado)\.?$/i);
+    return { status: "presente", gospel, saint };
+  } catch (error) {
+    error.evidence = { day_observed: true, gospel, saint: [] };
+    throw error;
+  }
 }
 
 async function main(output, dates) {
@@ -128,7 +133,7 @@ async function main(output, dates) {
           const timeout = error.name === "TimeoutError";
           if (attempts === 1 && (timeout || /^http_(408|429|50[0234])$/.test(error.message))) continue;
           const reason = timeout ? "tiempo_agotado" : /^[a-z_0-9]+$/.test(error.message) ? error.message : "error_de_lectura";
-          items.push({ date, status: "sin_verificar", attempts, reason });
+          items.push({ date, status: "sin_verificar", attempts, reason, ...error.evidence });
         }
       }
       await save();

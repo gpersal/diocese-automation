@@ -1,18 +1,20 @@
+import json
 import sys
 import unittest
-from datetime import date
 from pathlib import Path
 from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from alarma_operativa import build, deliver_notice, window
+from alarma_operativa import build, deliver_notice, notice, window
 from alarma_ordo import ORIGIN, reading
 from alarma_aci import collect
+from validate_artifacts import validate_value
 
 
 def ordo(day, citation="Mt 5,13-16"):
     return dict(date=day, celebration="Feria", variant="misa_unica", scope="Colombia",
                 citation=citation, source=ORIGIN + "/liturgico", detail=ORIGIN + "/detalle-dia-liturgico",
+                extracted_at="2026-12-11T19:00:00-05:00",
                 edition="Ordo 2027", valid_from="2026-11-29", valid_to="2027-11-27")
 
 
@@ -91,6 +93,19 @@ class AlarmBehavior(unittest.TestCase):
         self.assertEqual(len(failed["days"]), 7)
         self.assertEqual(failed["verification_status"], "incomplete")
         self.assertTrue(all(day["status"] == "sin_verificar" for day in failed["days"]))
+        schema = json.loads((Path(__file__).resolve().parents[1] /
+                             "docs/specs/contratos/alarma_operativa.schema.json").read_text())
+        self.assertEqual(validate_value(value=failed, schema=schema, root_schema=schema, path="$"), [])
+
+    def test_directed_search_and_reconciled_inventory_are_required_for_absence(self):
+        ordo_data, aci, index, assignments = self.inputs(False)
+        index["evangelios"][0]["reference"] = "Mt 5,17-19"
+        base = build("2026-12-11", ordo_data, aci, index, assignments)
+        self.assertEqual(base["days"][0]["catalogue"][0]["status"], "sin_verificar")
+        checked = build("2026-12-11", ordo_data, aci, index, assignments,
+                        {"completed_identities": {"evangelios": ["mt5,13-16"]}})
+        self.assertEqual(checked["days"][0]["catalogue"][0]["status"], "faltante")
+        self.assertIn("Faltantes o ambigüedades confirmados", notice(checked))
 
 
 if __name__ == "__main__":

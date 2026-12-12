@@ -62,6 +62,7 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None)
     observed = {kind: indexed(list_rows(targeted, kind), field, normalizer)
                 for kind, (field, normalizer) in KINDS.items()}
     coverage = {kind: coverage_reason(panel, kind, index) for kind, index in inventory.items()}
+    catalogue_stage = {kind: {"coverage": coverage[kind], "observed": len(list_rows(panel, kind))} for kind in KINDS}
     books = attested_gospel_books(panel, coverage["evangelios"])
     searches = targeted.get("completed_identities", {})
     if not isinstance(searches, dict):
@@ -129,8 +130,9 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None)
                 or day_status == "faltante" and (observed_gospel or observed_saint)):
             day_status = "sin_verificar"
         assignment = {"status": day_status, "reason": assigned.get("reason", ""),
-                      "gospel": observed_gospel if day_status == "presente" else [],
-                      "saint": observed_saint if day_status == "presente" else []}
+                      "gospel": observed_gospel if isinstance(observed_gospel, list) else [],
+                      "saint": observed_saint if isinstance(observed_saint, list) else [],
+                      "day_observed": assigned.get("day_observed") is True or day_status == "presente"}
         state = "sin_verificar"
         if day_status == "sin_verificar":
             issue("asignaciones", target, assigned, "asignacion_no_acreditada")
@@ -156,6 +158,7 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None)
                          catalogue=expectations, assignment=assignment))
     return {"schema_version": "dios_hoy.alarma.operativa.v2", "timezone": "America/Bogota",
             "as_of": as_of, "days": days, "items": [item for day in days for item in day["catalogue"]],
+            "catalogue_stage": catalogue_stage,
             "verification_status": "incomplete" if problems else "verified",
             "issues": [dict(stage=stage, attempts=attempts, reason=reason, dates=sorted(set(affected)))
                        for (stage, attempts, reason), affected in problems.items()]}
@@ -189,9 +192,12 @@ def deliver_notice(report, transport):
 
 def github_summary(report):
     # Publish only statuses and public source data, never observed panel references or IDs.
-    lines = ["# Alarma editorial · solo_resumen", "", f"Verificación: **{report['verification_status']}**", "",
-             "| Fecha | Ordo (cita y procedencia) | ACI | Catálogo (estados) | Asignación | Día |",
-             "| --- | --- | --- | --- | --- | --- |"]
+    lines = ["# Alarma editorial · solo_resumen", "", f"Verificación: **{report['verification_status']}**", ""]
+    for kind, value in report["catalogue_stage"].items():
+        lines.append(f"- Catálogo {kind}: {value['observed']} fichas observadas; {value['coverage']}.")
+    lines.extend(("",
+                  "| Fecha | Ordo (cita y procedencia) | ACI | Catálogo (estados) | Asignación | Día |",
+                  "| --- | --- | --- | --- | --- | --- |"))
     for day in report["days"]:
         ordo = day["ordo"]
         p = ordo["provenance"]
@@ -200,7 +206,10 @@ def github_summary(report):
             counts[item["status"]] += 1
         origin = f"[{p['edition']}]({ORIGIN}/liturgico)" if p.get("edition") else "[Ordo](" + ORIGIN + "/liturgico)"
         evidence = (escape(ordo["citation"]) + " · " + origin + " · " + p["variant"]) if ordo["citation"] else "sin_verificar · " + origin
-        lines.append(f"| {day['date']} | {evidence} | {day['aci']['status']} "
+        if p.get("observation"):
+            evidence += " (rango del resumen corregido)"
+        aci_url = "https://www.aciprensa.com/santos/mes/" + str(date.fromisoformat(day["date"]).month)
+        lines.append(f"| {day['date']} | {evidence} | [ACI]({aci_url}): {day['aci']['status']} "
                      f"({len(day['aci']['candidates'])}) | "
                      f"{', '.join(f'{status}: {count}' for status, count in sorted(counts.items())) or 'sin cotejo'} | "
                      f"{day['assignment']['status']} | {day['status']} |")
