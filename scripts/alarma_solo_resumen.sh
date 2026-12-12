@@ -27,7 +27,15 @@ silently() {
   case $rc in
     0) record "$stage" 1 "";;
     124|137) record "$stage" 1 tiempo_agotado;;
-    *) record "$stage" 1 lectura_no_completada;;
+    *)
+      local reason=lectura_no_completada
+      if [[ $stage == catalogo || $stage == busqueda ]]; then
+        local login
+        login=$(sed -nE 's/^Panel: login \(([a-z0-9_,]+)\)\.$/\1/p' "$dir/$stage.log" | head -1)
+        if [[ -n "$login" ]]; then reason="login_no_confirmado:$login"; fi
+      fi
+      record "$stage" 1 "$reason"
+      ;;
   esac
 }
 
@@ -66,7 +74,8 @@ elif [[ -z "${DIOCESIS_USERNAME:-}" || -z "${DIOCESIS_PASSWORD:-}" ]]; then
 else
   silently catalogo 330s node scripts/panel_index_playwright.mjs --no-debug --read-attempts 2 \
     --max-items 10000 --out "$dir/catalogue.json"
-  silently asignaciones 290s node scripts/alarma_asignaciones.mjs "$dir/assignments.json" "${dates[@]}"
+  silently asignaciones 290s env ALARMA_CATALOGUE_FILE="$dir/catalogue.json" \
+    node scripts/alarma_asignaciones.mjs "$dir/assignments.json" "${dates[@]}"
   if [[ ${GITHUB_ACTIONS:-} == true ]]; then
     printf '## Lectura de asignaciones (diagnóstico saneado)\n\n'
     sed -nE '/^[0-9]{4}-[0-9]{2}-[0-9]{2} (presente|faltante|ambiguo|sin_verificar) [0-9]+ [a-z0-9_]+( [a-z0-9_,]+)?$/s/^/- /p' "$dir/asignaciones.log"

@@ -71,6 +71,10 @@ test("el lector del panel confirma alta disponible, asociación y vacío sin evi
     assert.deepEqual((await readDay(page, "2026-12-12")).saint, ["Santa Lucía"]);
     saint = '<form method="post"><div><strong>Lucía, virgen y mártir</strong><button>Quitar santo</button></div></form>';
     assert.deepEqual((await readDay(page, "2026-12-12")).saint, ["Lucía, virgen y mártir"]);
+    saint = '<section><dl><dt>Nombre de la ficha</dt><dd>Lucía de Siracusa</dd></dl>'
+      + '<form method="post"><button>Quitar santo</button></form></section>';
+    assert.deepEqual((await readDay(page, "2026-12-12", ["Lucía de Siracusa", "San Pedro"])).saint,
+      ["Lucía de Siracusa"]);
     saint = "";
     await assert.rejects(readDay(page, "2026-12-12"), {
       message: "santo_asignado_selector_no_confirmado",

@@ -1,5 +1,5 @@
 import { chromium } from "playwright";
-import { rename, writeFile } from "node:fs/promises";
+import { readFile, rename, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 import { installReadonlyGuard, loginPanelReadonly } from "./panel_manifest_probe.mjs";
 
@@ -30,7 +30,7 @@ async function calendarButton(control) {
   await control.click(bound);
 }
 
-async function assigned(page, type, labels, empty) {
+async function assigned(page, type, labels, empty, catalogue = []) {
   const main = page.locator("main");
   await visible(main.getByRole("heading", { name: /^evangelios y santo$/i })).waitFor(bound);
   await visible(main.getByRole("heading", { name: labels[1], exact: true })).waitFor(bound);
@@ -66,6 +66,19 @@ async function assigned(page, type, labels, empty) {
     }
     const removeControls = options.type === "saint" ? [...scope.querySelectorAll('button,[role="button"]')].filter(el =>
       shown(el) && /^(?:eliminar|quitar|desasignar)(?: el)? santo[.!]?$/i.test(text(el))) : [];
+    if (!rows.length && removeControls.length === 1 && !explicitlyEmpty && options.catalogue.length) {
+      const normalize = value => value.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase()
+        .replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+      const names = new Map(options.catalogue.map(name => [normalize(name), name]));
+      const matches = new Set();
+      for (const el of scope.querySelectorAll("p,span,strong,b,div,h3,h4,h5,h6,dt,dd")) {
+        if (shown(el) && !el.closest('button,[role="button"],select,[role="combobox"],[role="listbox"]')) {
+          const value = normalize(text(el));
+          if (value && names.has(value)) matches.add(names.get(value));
+        }
+      }
+      if (matches.size === 1) rows.push([...matches][0]);
+    }
     if (!rows.length && removeControls.length === 1 && !explicitlyEmpty) {
       // Only catalog links or a selected option within this same assignment are evidence.
       const form = removeControls[0].closest("form");
@@ -133,7 +146,7 @@ async function assigned(page, type, labels, empty) {
       }
     }
     return { rows: explicitlyEmpty ? (rows.length ? null : []) : (rows.length ? rows : null), signals: [...new Set(signals)] };
-  }, { type, available: labels[1], empty: empty.source });
+  }, { type, available: labels[1], empty: empty.source, catalogue });
   let result = await candidates();
   if (result.rows === null) {
     await page.waitForLoadState("networkidle", bound).catch(() => {});
@@ -145,7 +158,7 @@ async function assigned(page, type, labels, empty) {
   throw error;
 }
 
-export async function readDay(page, date) {
+export async function readDay(page, date, catalogue = []) {
   await navigate(page, origin + base);
   const stamp = new Date(date + "T12:00:00Z");
   const monthName = new Intl.DateTimeFormat("es-CO", { month: "long", timeZone: "UTC" }).format(stamp);
@@ -201,7 +214,8 @@ export async function readDay(page, date) {
     if (!saintUrl) throw new Error("vista_de_santo_no_acreditada");
     await navigate(page, saintUrl.href);
     const saint = await assigned(page, "saint", ["Santo asignado", "Santos disponibles"],
-      /^(?:no (?:hay|tiene) (?:un |ning[uú]n )?santo asignado(?: a (?:este|el) d[ií]a)?|no se ha asignado (?:un |ning[uú]n )?santo(?: a (?:este|el) d[ií]a)?|sin santo asignado|ning[uú]n santo asignado)[.!]?$/i);
+      /^(?:no (?:hay|tiene) (?:un |ning[uú]n )?santo asignado(?: a (?:este|el) d[ií]a)?|no se ha asignado (?:un |ning[uú]n )?santo(?: a (?:este|el) d[ií]a)?|sin santo asignado|ning[uú]n santo asignado)[.!]?$/i,
+      catalogue);
     return { status: "presente", gospel, saint };
   } catch (error) {
     error.evidence = { day_observed: true, gospel, saint: [] };
@@ -213,6 +227,10 @@ export async function readDay(page, date) {
 
 async function main(output, dates) {
   const items = [];
+  const inventory = process.env.ALARMA_CATALOGUE_FILE
+    ? await readFile(process.env.ALARMA_CATALOGUE_FILE, "utf8").then(JSON.parse).catch(() => null) : null;
+  const names = Array.isArray(inventory?.santos) ? inventory.santos.map(row => row?.name)
+    .filter(value => typeof value === "string" && value.length > 2 && value.length < 160) : [];
   const save = async () => {
     await writeFile(output + ".tmp", JSON.stringify({ items }), { mode: 0o600 });
     await rename(output + ".tmp", output);
@@ -242,7 +260,7 @@ async function main(output, dates) {
     }
     phase = "read";
     for (const date of dates) {
-      items.push(await readWithRetry(date, () => readDay(page, date)));
+      items.push(await readWithRetry(date, () => readDay(page, date, names)));
       const result = items.at(-1);
       if (process.env.GITHUB_ACTIONS === "true") {
         console.log([date, result.status, result.attempts, result.reason || "lectura_confirmada",
