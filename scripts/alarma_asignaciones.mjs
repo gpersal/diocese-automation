@@ -52,11 +52,13 @@ async function assigned(page, type, labels, empty) {
     const rows = [];
     for (const element of scope.querySelectorAll("button, [role=button], a, h3, h4, p, span")) {
       const value = text(element);
-      if (element === node || !shown(element) || !value || element.closest("form") || empty.test(value)) continue;
+      if (element === node || !shown(element) || !value || empty.test(value)) continue;
       if (options.type === "gospel"
+          && !element.closest("form")
           && element.matches('button, [role="button"], a, h3, h4')
           && /^(?:(?:San\s+)?(?:Mateo|Marcos|Lucas|Juan)|Mt|Mc|Lc|Jn)\s*,?\s*\d+\s*,/i.test(value)) rows.push(value);
       if (options.type === "saint" && element.matches("a, h3, h4, p, span") &&
+          !element.closest('button, [role="button"], label, select, [role="combobox"]') &&
           ![...element.children].some(child => text(child) === value) &&
           /^(?:(?:San|Santa|Santo|Santos|Santas|Beato|Beata|Nuestra Se[nñ]ora|Virgen|Bienaventurad[ao])\s|(?:Fiesta|Memoria) de\s)/i.test(value)
           && value.length < 160) rows.push(value);
