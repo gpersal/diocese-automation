@@ -64,9 +64,28 @@ async function assigned(page, type, labels, empty) {
           /^(?:(?:San|Santa|Santo|Santos|Santas|Beato|Beata|Nuestra Se[nñ]ora|Virgen|Bienaventurad[ao])\s|(?:Fiesta|Memoria) de\s)/i.test(value)
           && value.length < 160) rows.push(value);
     }
+    const removeControls = options.type === "saint" ? [...scope.querySelectorAll('button,[role="button"]')].filter(el =>
+      shown(el) && /^(?:eliminar|quitar|desasignar)(?: el)? santo[.!]?$/i.test(text(el))) : [];
+    if (!rows.length && removeControls.length === 1 && !explicitlyEmpty) {
+      // A remove control proves association, but its nearby label must establish identity.
+      for (let card = removeControls[0].parentElement; card; card = card.parentElement) {
+        const labels = new Set([...card.querySelectorAll("p,h3,h4,strong,span")].filter(el => {
+          const value = text(el);
+          return shown(el) && !el.closest('button,[role="button"],[role="combobox"],label,select')
+            && /^[\p{L}][\p{L}\p{M}\s,.'’()-]{2,100}$/u.test(value)
+            && !/^(?:santos? asignados?|eliminar|quitar|desasignar|seleccion|buscar|agregar|no |sin |va[cs][ií]o)/i.test(value);
+        }).map(text));
+        if (labels.size) {
+          if (labels.size === 1) rows.push([...labels][0]);
+          break;
+        }
+        if (card === scope) break;
+      }
+    }
     const signals = [];
     if (options.type === "saint") {
       if (explicitlyEmpty) signals.push("texto_vacio_reconocido");
+      if (removeControls.length === 1) signals.push("asignacion_observada");
       for (const el of scope.querySelectorAll("p,span,div,h3,h4")) {
         const value = text(el);
         if (!shown(el) || !value || value.length > 110 || [...el.children].some(child => text(child) === value)) continue;
@@ -163,6 +182,7 @@ export async function readDay(page, date) {
     return { status: "presente", gospel, saint };
   } catch (error) {
     error.evidence = { day_observed: true, gospel, saint: [] };
+    if (error.signals?.includes("asignacion_observada")) error.evidence.saint_observed = true;
     error.stage = stage;
     throw error;
   }

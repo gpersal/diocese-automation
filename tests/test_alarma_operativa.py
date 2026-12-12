@@ -49,6 +49,18 @@ class AlarmBehavior(unittest.TestCase):
         self.assertEqual(acquire("https://example.fake", dates, get=reject, now=now)[0]["reason"],
                          "ordo_canal_http_403")
         self.assertEqual(reject.call_count, 1)
+
+    def test_authorized_file_retries_only_transient_failures(self):
+        now = datetime(2026, 12, 12, 1, tzinfo=timezone.utc)
+        dates = window("2026-12-11")
+        valid = {"schema_version": SCHEMA, "generated_at": now.isoformat(),
+                 "items": [ordo(day) for day in dates]}
+        fetch = Mock(side_effect=[HTTPError(None, 503, "Unavailable", {}, None), valid])
+        wait = Mock()
+        rows = acquire("https://example.fake", dates, get=fetch, now=now, sleep=wait)
+        wait.assert_called_once_with(2)
+        self.assertEqual(fetch.call_count, 2)
+        self.assertTrue(all(row.get("citation") and row["attempts"] == 2 for row in rows))
     def test_rolling_week_and_change_of_edition(self):
         self.assertEqual(window("2026-12-28"), ["2026-12-29", "2026-12-30", "2026-12-31",
                                               "2027-01-01", "2027-01-02", "2027-01-03", "2027-01-04"])

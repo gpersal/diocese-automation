@@ -133,6 +133,8 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None)
                       "gospel": observed_gospel if isinstance(observed_gospel, list) else [],
                       "saint": observed_saint if isinstance(observed_saint, list) else [],
                       "day_observed": assigned.get("day_observed") is True or day_status == "presente"}
+        if assigned.get("saint_observed") is True:
+            assignment["saint_identity_unverified"] = True
         state = "sin_verificar"
         if day_status == "sin_verificar":
             reason = ("asignacion_fecha_duplicada" if len(assignments_by_day[target]) > 1
@@ -217,6 +219,8 @@ def github_summary(report):
         observed = ("; fecha observada" if assignment["day_observed"] else "")
         if assignment["gospel"] or assignment["saint"]:
             observed += f"; evangelios observados: {len(assignment['gospel'])}; santos observados: {len(assignment['saint'])}"
+        if assignment.get("saint_identity_unverified"):
+            observed += "; hay santo asignado, identidad sin verificar"
         lines.append(f"| {day['date']} | {evidence} | [ACI]({aci_url}): {day['aci']['status']} "
                      f"({len(day['aci']['candidates'])}) | "
                      f"{', '.join(f'{status}: {count}' for status, count in sorted(counts.items())) or 'sin cotejo'} | "
