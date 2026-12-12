@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from alarma_operativa import build, deliver_notice, notice, window
 from alarma_ordo import ORIGIN, reading
 from alarma_ordo_fuente import SCHEMA, acquire, download
+from alarma_ordo_publico import parse as parse_public
 from alarma_aci import collect, read_month
 from validate_artifacts import validate_value
 
@@ -22,6 +23,33 @@ def ordo(day, citation="Mt 5,13-16"):
 
 
 class AlarmBehavior(unittest.TestCase):
+    def test_public_backup_checks_date_heading_and_two_citations(self):
+        html = """<link rel="canonical" href="https://recemoshoy.com/2026-12-13/lecturas">
+        <meta property="og:locale" content="es_CO"><h1>Adviento</h1>
+        <header><h3>Salmo responsorial</h3><p class="mass-reading-citation">Lc 1,46b-48</p></header>
+        <header><h3>Evangelio</h3><p class="mass-reading-citation">Jn 1,6-8.19-28</p></header>
+        <p>Fuente: Ordo Colombiano · Conferencia Episcopal de Colombia</p>
+        <details><summary>Indicaciones de la misa</summary><p>Misa / Sal 1 / Jn 1,6-8.19-28.</p></details>
+        <div class="day-source-content"><p>13 de diciembre, domingo. Adviento</p>
+        <p>Fuente: Conferencia Episcopal de Colombia</p></div>"""
+        result = parse_public(html, "2026-12-13")
+        self.assertEqual(result["citation"], "Jn 1,6-8.19-28")
+        for value, replacement, reason in (
+                ("13 de diciembre", "14 de diciembre", "publico_atribucion_o_fecha_no_confirmada"),
+                ("es_CO", "es_ES", "publico_fecha_o_pais_no_confirmado"),
+                ("Jn 1,6-8.19-28.", "Jn 1,6-8.", "publico_citas_en_conflicto")):
+            with self.assertRaisesRegex(ValueError, reason):
+                parse_public(html.replace(value, replacement), "2026-12-13")
+
+    def test_public_backup_never_marks_acceptance_or_publishes_missing_gospel(self):
+        _, aci, index, assignments = self.inputs()
+        day = "2026-12-12"
+        source = {"items": [{"date": day, "source": f"https://recemoshoy.com/{day}/lecturas",
+                             "citation": "Mt 5,13-16", "variant": "misa_unica"}]}
+        report = build("2026-12-11", {}, aci, index, assignments, public_ordo=source)
+        self.assertEqual(report["days"][0]["ordo"]["status"], "atribuido")
+        self.assertEqual(report["days"][0]["status"], "cotejo_provisional")
+        self.assertEqual(report["verification_status"], "incomplete")
     def test_authorized_file_can_supply_a_window_without_editorial_input(self):
         now = datetime(2026, 12, 12, 1, tzinfo=timezone.utc)
         dates = window("2026-12-11")

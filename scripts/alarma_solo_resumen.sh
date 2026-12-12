@@ -69,7 +69,7 @@ else
   silently asignaciones 290s node scripts/alarma_asignaciones.mjs "$dir/assignments.json" "${dates[@]}"
   if [[ ${GITHUB_ACTIONS:-} == true ]]; then
     printf '## Lectura de asignaciones (diagnóstico saneado)\n\n'
-    sed -nE '/^[0-9]{4}-[0-9]{2}-[0-9]{2} (presente|faltante|ambiguo|sin_verificar) [0-9]+ [a-z0-9_]+$/s/^/- /p' "$dir/asignaciones.log"
+    sed -nE '/^[0-9]{4}-[0-9]{2}-[0-9]{2} (presente|faltante|ambiguo|sin_verificar) [0-9]+ [a-z0-9_]+( [a-z0-9_,]+)?$/s/^/- /p' "$dir/asignaciones.log"
     printf '\n'
   fi
   python3 scripts/alarma_operativa.py --as-of "$date_of_run" --directory "$dir" --preliminary

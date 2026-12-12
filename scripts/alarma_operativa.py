@@ -116,6 +116,10 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
             issue("ordo", target, {**raw_ordo, "reason": reason if raw_ordo or not diagnostics.get("ordo") else ""}, reason)
         ordo_day = dict(status=("atribuido" if origin == "secundario_atribuido" else "verificado") if citation else "sin_verificar", citation=citation,
                         reason=reason, provenance={"source": ORIGIN + "/liturgico", **provenance})
+        if not citation and alternate.get("reason") == "publico_citas_en_conflicto":
+            refs = alternate.get("conflict", {})
+            if isinstance(refs, dict) and all(reference_key(refs.get(k)) for k in ("indicaciones_atribuidas_al_ordo", "lectura")):
+                ordo_day["conflict"] = refs
         saint_day = one(aci_by_day[target])
         candidates = list_rows(saint_day, "candidates")
         names = {saint_key(row.get("name")): row.get("name") for row in candidates}
@@ -231,6 +235,9 @@ def github_summary(report):
             evidence += " (rango del resumen corregido)"
         if p.get("acquisition") == "archivo_autorizado" and ordo["citation"]:
             evidence += " · archivo autorizado"
+        if ordo.get("conflict"):
+            refs = ordo["conflict"]
+            evidence += " · conflicto en Recemos hoy: " + escape(refs["indicaciones_atribuidas_al_ordo"]) + " / " + escape(refs["lectura"])
         aci_url = "https://www.aciprensa.com/santos/mes/" + str(date.fromisoformat(day["date"]).month)
         assignment = day["assignment"]
         observed = ("; fecha observada" if assignment["day_observed"] else "")

@@ -86,9 +86,10 @@ async function assigned(page, type, labels, empty) {
     if (!rows.length && removeControls.length === 1 && !explicitlyEmpty) {
       // A remove control proves association, but its nearby label must establish identity.
       for (let card = removeControls[0].parentElement; card; card = card.parentElement) {
-        const labels = new Set([...card.querySelectorAll("p,h3,h4,strong,span")].filter(el => {
+        const labels = new Set([...card.querySelectorAll("p,h3,h4,h5,h6,strong,b,div,span")].filter(el => {
           const value = text(el);
           return shown(el) && !el.closest('button,[role="button"],[role="combobox"],label,select')
+            && ![...el.children].some(child => text(child) === value)
             && /^[\p{L}][\p{L}\p{M}\s,.'’()-]{2,100}$/u.test(value)
             && !/^(?:santos? asignados?|eliminar|quitar|desasignar|seleccion|buscar|agregar|no |sin |va[cs][ií]o)/i.test(value);
         }).map(text));
@@ -244,7 +245,8 @@ async function main(output, dates) {
       items.push(await readWithRetry(date, () => readDay(page, date)));
       const result = items.at(-1);
       if (process.env.GITHUB_ACTIONS === "true") {
-        console.log([date, result.status, result.attempts, result.reason || "lectura_confirmada"].join(" "));
+        console.log([date, result.status, result.attempts, result.reason || "lectura_confirmada",
+          result.signals?.join(",")].filter(value => value !== undefined).join(" "));
       }
       await save();
     }

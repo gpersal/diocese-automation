@@ -24,6 +24,12 @@ ATTRIBUTION = "fuente ordo colombiano conferencia episcopal de colombia"
 VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
 
 
+class ConflictingCitations(ValueError):
+    def __init__(self, summary, reading):
+        super().__init__("publico_citas_en_conflicto")
+        self.references = {"indicaciones_atribuidas_al_ordo": summary, "lectura": reading}
+
+
 class ReadingPage(HTMLParser):
     def __init__(self):
         super().__init__()
@@ -103,8 +109,10 @@ def parse(html, target):
         raise ValueError("publico_cita_no_confirmada")
     exception = (day.month == 12 and day.day == 12 and "guadalupe" in normalize_text(" ".join(fields.get("title", [])))
                  and reference_key(keys[0]) == "lc1,39-47" and reference_key(summary) == "lc1,39-48")
+    if not reference_key(summary):
+        raise ValueError("publico_indicaciones_no_confirmadas")
     if not exception and reference_key(keys[0]) != reference_key(summary):
-        raise ValueError("publico_citas_en_conflicto")
+        raise ConflictingCitations(summary, keys[0])
     if len(fields.get("title", [])) != 1 or not fields["title"][0]:
         raise ValueError("publico_celebracion_no_confirmada")
     year = day.year + int(day >= advent(day.year))
@@ -137,6 +145,7 @@ def collect(dates, get=download, wait=time.sleep):
         url = f"{PUBLIC}/{target}/lecturas"
         for attempt in range(1, 3):
             transient = False
+            evidence = {}
             try:
                 results.append(parse(get(url), target) | {"attempts": attempt})
                 break
@@ -148,8 +157,10 @@ def collect(dates, get=download, wait=time.sleep):
                 transient = isinstance(getattr(error, "reason", error), (TimeoutError, ConnectionError))
             except ValueError as error:
                 reason = str(error) if re.fullmatch(r"publico_[a-z_]+", str(error)) else "publico_formato_no_confirmado"
+                if isinstance(error, ConflictingCitations):
+                    evidence = {"conflict": error.references}
             if attempt == 2 or not transient:
-                results.append(dict(date=target, status="sin_verificar", reason=reason, attempts=attempt, source=url))
+                results.append(dict(date=target, status="sin_verificar", reason=reason, attempts=attempt, source=url) | evidence)
                 break
             wait(2)
     return results
