@@ -41,7 +41,10 @@ test("un fallo de selector conserva una sola fecha y el evangelio verificado", a
 test("la carga del login reintenta GET transitorio pero no un rechazo", async () => {
   const events = [];
   const statuses = [503, 200];
-  const page = { goto: async () => ({ status: () => statuses.shift() }) };
+  const page = { goto: async () => {
+    const status = statuses.shift();
+    return { status: () => status };
+  } };
   assert.equal(await (await loadLoginForm(page, value => events.push(value), async () => {})).status(), 200);
   assert.deepEqual(events, ["reintento_formulario_1", "abrir_formulario"]);
   statuses.push(403, 200);
