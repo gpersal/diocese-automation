@@ -58,7 +58,8 @@ async function assigned(page, type, labels, empty) {
           && element.matches('button, [role="button"], a, h3, h4')
           && /^(?:(?:San\s+)?(?:Mateo|Marcos|Lucas|Juan)|Mt|Mc|Lc|Jn)\s*,?\s*\d+\s*,/i.test(value)) rows.push(value);
       if (options.type === "saint" && element.matches("a, h3, h4, p, span") &&
-          !element.closest('button, [role="button"], label, select, [role="combobox"]') &&
+          (!element.closest("form") || element.matches("h3, h4, p") &&
+            !element.closest('button, [role="button"], label, select, [role="combobox"]')) &&
           ![...element.children].some(child => text(child) === value) &&
           /^(?:(?:San|Santa|Santo|Santos|Santas|Beato|Beata|Nuestra Se[nñ]ora|Virgen|Bienaventurad[ao])\s|(?:Fiesta|Memoria) de\s)/i.test(value)
           && value.length < 160) rows.push(value);
@@ -79,6 +80,15 @@ async function assigned(page, type, labels, empty) {
       if (scope.querySelector("form")) signals.push("formulario");
       if (scope.querySelector('a[href*="/espiritualidad/santos/"]')) signals.push("enlace_de_ficha");
       if (scope.querySelector("p,span")) signals.push("elementos_de_texto");
+      for (const el of scope.querySelectorAll("button, [role=combobox], input, p, span")) {
+        const value = text(el);
+        if (!shown(el) || !value || value.length > 110) continue;
+        if (/^(?:seleccion(?:e|ar)|buscar|escog[ea]) (?:un |el )?santo\b/i.test(value)) signals.push("selector_de_santo");
+        if (/\b(?:no asignad[oa]|no seleccionad[oa]|no definido|sin asignar|ningun[oa]|vac[ií]o)\b/i.test(value)) signals.push("indicador_sin_asignar");
+        if (/^(?:eliminar|quitar|desasignar)(?: el)? santo\b/i.test(value)) signals.push("control_de_quitar");
+        if (/^agregar(?: un| el)? santo\b/i.test(value)) signals.push("control_de_agregar");
+        if (/^(?:san|santa|beato|beata|nuestra se[nñ]ora|virgen)\s/i.test(value)) signals.push("nombre_en_texto");
+      }
     }
     return { rows: explicitlyEmpty ? (rows.length ? null : []) : (rows.length ? rows : null), signals: [...new Set(signals)] };
   }, { type, available: labels[1], empty: empty.source });
