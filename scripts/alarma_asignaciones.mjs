@@ -48,7 +48,7 @@ async function assigned(page, type, labels, empty) {
     const scope = scopes.at(-1);
     if (!scope) return null;
     const empty = new RegExp(options.empty, "i");
-    const explicitlyEmpty = [...scope.querySelectorAll("p, span, div")].some(el => shown(el) && empty.test(text(el)));
+    const explicitlyEmpty = [...scope.querySelectorAll("p, span, div, h3, h4")].some(el => shown(el) && empty.test(text(el)));
     const rows = [];
     for (const element of scope.querySelectorAll("button, [role=button], a, h3, h4, p, span")) {
       const value = text(element);
@@ -128,7 +128,7 @@ export async function readDay(page, date) {
     if (!saintUrl) throw new Error("vista_de_santo_no_acreditada");
     await navigate(page, saintUrl.href);
     const saint = await assigned(page, "saint", ["Santo asignado", "Santos disponibles"],
-      /^(?:no hay (?:un )?santo asignado|no se ha asignado (?:un )?santo|sin santo asignado)\.?$/i);
+      /^(?:no (?:hay|tiene) (?:un |ning[uú]n )?santo asignado(?: a (?:este|el) d[ií]a)?|no se ha asignado (?:un |ning[uú]n )?santo(?: a (?:este|el) d[ií]a)?|sin santo asignado|ning[uú]n santo asignado)[.!]?$/i);
     return { status: "presente", gospel, saint };
   } catch (error) {
     error.evidence = { day_observed: true, gospel, saint: [] };
@@ -162,18 +162,7 @@ async function main(output, dates) {
     }
     phase = "read";
     for (const date of dates) {
-      for (let attempts = 1; attempts <= 2; attempts++) {
-        try {
-          items.push({ date, attempts, ...await readDay(page, date) });
-          break;
-        } catch (error) {
-          const timeout = error.name === "TimeoutError";
-          if (attempts === 1 && (timeout || /^http_(408|429|50[0234])$/.test(error.message))) continue;
-          const reason = timeout ? (error.stage ? error.stage + "_tiempo_agotado" : "tiempo_agotado")
-            : /^[a-z_0-9]+$/.test(error.message) ? error.message : "error_de_lectura";
-          items.push({ date, status: "sin_verificar", attempts, reason, ...error.evidence });
-        }
-      }
+      items.push(await readWithRetry(date, () => readDay(page, date)));
       const result = items.at(-1);
       if (process.env.GITHUB_ACTIONS === "true") {
         console.log([date, result.status, result.attempts, result.reason || "lectura_confirmada"].join(" "));
@@ -182,6 +171,24 @@ async function main(output, dates) {
     }
   } finally {
     await browser.close();
+  }
+}
+
+export async function readWithRetry(date, read) {
+  let bestEvidence;
+  for (let attempts = 1; attempts <= 2; attempts++) {
+    try {
+      return { date, attempts, ...await read() };
+    } catch (error) {
+      const timeout = error.name === "TimeoutError";
+      if (error.evidence && (!bestEvidence || error.evidence.gospel.length >= bestEvidence.gospel.length)) {
+        bestEvidence = error.evidence;
+      }
+      if (attempts === 1 && (timeout || /^http_(408|429|50[0234])$/.test(error.message))) continue;
+      const reason = timeout ? (error.stage ? error.stage + "_tiempo_agotado" : "tiempo_agotado")
+        : /^[a-z_0-9]+$/.test(error.message) ? error.message : "error_de_lectura";
+      return { date, status: "sin_verificar", attempts, reason, ...bestEvidence };
+    }
   }
 }
 

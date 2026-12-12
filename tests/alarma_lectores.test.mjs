@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { chromium } from "playwright";
 import { citationFromMisa, collect, edition } from "../scripts/alarma_ordo_calendario.mjs";
-import { readDay } from "../scripts/alarma_asignaciones.mjs";
+import { readDay, readWithRetry } from "../scripts/alarma_asignaciones.mjs";
 
 test("el calendario conserva puntuacion y rechaza variantes sin resolver", () => {
   assert.equal(citationFromMisa("Misa\nIs 7,1 / Sal 1,4 / Jn 1,6-8.19-28."), "Jn 1,6-8.19-28");
@@ -24,6 +24,17 @@ test("un desafío interrumpe la consulta sin reintentos ni citas de reemplazo", 
   assert.equal(requests, 1);
   assert.deepEqual(result.items.map(row => [row.status, row.reason]),
     [["sin_verificar", "cloudflare_desafio"], ["sin_verificar", "cloudflare_desafio"]]);
+});
+
+test("un fallo de selector conserva una sola fecha y el evangelio verificado", async () => {
+  let attempts = 0;
+  const evidence = { day_observed: true, gospel: ["Mateo 5,13-16"], saint: [] };
+  const result = await readWithRetry("2026-12-13", async () => {
+    attempts++;
+    throw Object.assign(new Error("santo_asignado_selector_no_confirmado"), { evidence });
+  });
+  assert.equal(attempts, 1);
+  assert.deepEqual(result, { date: "2026-12-13", status: "sin_verificar", reason: "santo_asignado_selector_no_confirmado", attempts: 1, ...evidence });
 });
 
 test("el lector del panel confirma alta disponible, asociación y vacío sin evidencia sin tocar formularios", async () => {
