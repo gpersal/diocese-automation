@@ -46,7 +46,7 @@ async function assigned(page, type, labels, empty) {
       scopes.push(scope);
     }
     const scope = scopes.at(-1);
-    if (!scope) return null;
+    if (!scope) return { rows: null, signals: [] };
     const empty = new RegExp(options.empty, "i");
     const explicitlyEmpty = [...scope.querySelectorAll("p, span, div, h3, h4")].some(el => shown(el) && empty.test(text(el)));
     const rows = [];
@@ -61,15 +61,34 @@ async function assigned(page, type, labels, empty) {
           /^(?:(?:San|Santa|Santo|Santos|Santas|Beato|Beata|Nuestra Se[nñ]ora|Virgen|Bienaventurad[ao])\s|(?:Fiesta|Memoria) de\s)/i.test(value)
           && value.length < 160) rows.push(value);
     }
-    return explicitlyEmpty ? (rows.length ? null : []) : (rows.length ? rows : null);
+    const signals = [];
+    if (options.type === "saint") {
+      if (explicitlyEmpty) signals.push("texto_vacio_reconocido");
+      for (const el of scope.querySelectorAll("p,span,div,h3,h4")) {
+        const value = text(el);
+        if (!shown(el) || !value || value.length > 110 || [...el.children].some(child => text(child) === value)) continue;
+        if (/^(?:(?:este|el) d[ií]a no (?:tiene|cuenta con)|no existe|no se encontr[oó]|no se ha seleccionado|no hay)\b[^!?.]{0,70}\bsant[oa]s?\b/i.test(value)) {
+          signals.push("texto_de_santo_ausente");
+        }
+      }
+      if (scope.querySelector("[role=alert],[role=status]")) signals.push("region_de_estado");
+      if (scope.querySelector("h3,h4")) signals.push("encabezado_interno");
+      if (scope.querySelector("img")) signals.push("imagen");
+      if (scope.querySelector("form")) signals.push("formulario");
+      if (scope.querySelector('a[href*="/espiritualidad/santos/"]')) signals.push("enlace_de_ficha");
+      if (scope.querySelector("p,span")) signals.push("elementos_de_texto");
+    }
+    return { rows: explicitlyEmpty ? (rows.length ? null : []) : (rows.length ? rows : null), signals: [...new Set(signals)] };
   }, { type, available: labels[1], empty: empty.source });
-  let rows = await candidates();
-  if (rows === null) {
+  let result = await candidates();
+  if (result.rows === null) {
     await page.waitForLoadState("networkidle", bound).catch(() => {});
-    rows = await candidates();
+    result = await candidates();
   }
-  if (rows !== null) return rows;
-  throw new Error(type === "gospel" ? "evangelio_asignado_selector_no_confirmado" : "santo_asignado_selector_no_confirmado");
+  if (result.rows !== null) return result.rows;
+  const error = new Error(type === "gospel" ? "evangelio_asignado_selector_no_confirmado" : "santo_asignado_selector_no_confirmado");
+  error.signals = result.signals;
+  throw error;
 }
 
 export async function readDay(page, date) {
@@ -187,7 +206,8 @@ export async function readWithRetry(date, read) {
       if (attempts === 1 && (timeout || /^http_(408|429|50[0234])$/.test(error.message))) continue;
       const reason = timeout ? (error.stage ? error.stage + "_tiempo_agotado" : "tiempo_agotado")
         : /^[a-z_0-9]+$/.test(error.message) ? error.message : "error_de_lectura";
-      return { date, status: "sin_verificar", attempts, reason, ...bestEvidence };
+      return { date, status: "sin_verificar", attempts, reason, ...bestEvidence,
+        ...(error.signals?.length ? { signals: error.signals } : {}) };
     }
   }
 }

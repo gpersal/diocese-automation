@@ -1,4 +1,4 @@
-name: Dios Hoy - Piloto manual de alarma (solo resumen)
+name: Dios Hoy - Diagnóstico aislado de asignaciones
 
 on:
   workflow_dispatch:
@@ -7,9 +7,26 @@ permissions:
   contents: read
 
 jobs:
-  piloto:
+  diagnostico:
     if: ${{ github.ref == 'refs/heads/codex/alarma-editorial' }}
-    uses: ./.github/workflows/diocesis-alarma.yml
-    secrets:
-      DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
-      DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci
+      - run: npx playwright install chromium
+      - name: Leer exclusivamente los estados de asignación
+        env:
+          DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
+          DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
+        run: |
+          umask 077
+          dir=$(mktemp -d)
+          trap 'rm -rf "$dir"' EXIT
+          node scripts/alarma_asignaciones.mjs "$dir/lectura.json" 2026-12-13 2026-12-14 2>"$dir/errores"
+          jq -c '.items[]|{date,status,reason,signals,gospels:(.gospel // []|length),saints:(.saint // []|length)}' "$dir/lectura.json"
