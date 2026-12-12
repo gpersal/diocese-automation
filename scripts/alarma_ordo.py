@@ -24,7 +24,7 @@ def reading(rows, target):
     year = day.year + int(day >= advent(day.year))
     metadata = {key: row.get(key) for key in (
         "edition", "valid_from", "valid_to", "celebration", "variant", "scope", "source", "detail",
-        "extracted_at", "observation",
+        "extracted_at", "observation", "acquisition",
     )}
     try:
         captured = datetime.fromisoformat(row.get("extracted_at"))

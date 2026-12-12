@@ -45,9 +45,10 @@ test("el lector del panel confirma alta disponible, asociación y vacío sin evi
         + '">Editar d\u00eda</a><a href="' + rel + '/evangelium">Evangelio y santo</a></div>'
         + '<div hidden id="absent"><p>13 de diciembre de 2026</p><a href="' + base + '/agregar?date=2026-12-13">Agregar d\u00eda</a></div></section>'
         : path === rel + "/evangelium" ? '<h1>Evangelios y Santo</h1><a href="' + rel + '/sanctus">Santo</a>'
-          + '<h2>Evangelios disponibles</h2><section><h2>Evangelios actuales</h2><button>Mateo 5,13-16</button></section>'
-          : path === rel + "/sanctus" ? '<h1>Evangelios y Santo</h1><h2>Santos disponibles</h2>'
-            + '<section><h2>Santo asignado</h2>' + saint + '</section>' : null;
+          + '<aside><h2>Evangelios disponibles</h2><button>Lucas 1,1-10</button></aside>'
+          + '<section><div><h2>Evangelios actuales</h2></div><button>Mateo 5,13-16</button></section>'
+          : path === rel + "/sanctus" ? '<h1>Evangelios y Santo</h1><aside><h2>Santos disponibles</h2><h3>San Pedro</h3></aside>'
+            + '<section><div><h2>Santo asignado</h2></div>' + saint + '</section>' : null;
       assert.notEqual(content, null, path);
       return route.fulfill({ contentType: "text/html; charset=utf-8", body: '<main>' + content + '</main>' });
     });
@@ -56,7 +57,12 @@ test("el lector del panel confirma alta disponible, asociación y vacío sin evi
     });
     assert.equal((await readDay(page, "2026-12-13")).status, "faltante");
     saint = "";
-    await assert.rejects(readDay(page, "2026-12-12"), /santo_asignado_no_acreditado/);
+    await assert.rejects(readDay(page, "2026-12-12"), {
+      message: "santo_asignado_selector_no_confirmado",
+      evidence: { day_observed: true, gospel: ["Mateo 5,13-16"], saint: [] },
+    });
+    saint = '<p>No se ha asignado un santo.</p>';
+    assert.deepEqual((await readDay(page, "2026-12-12")).saint, []);
     assert.ok(requests.every(method => method === "GET"));
   } finally {
     await browser.close();

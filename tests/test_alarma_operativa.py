@@ -1,7 +1,7 @@
 import json
 import sys
 import unittest
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest.mock import Mock
 from urllib.error import HTTPError
@@ -9,6 +9,7 @@ from urllib.error import HTTPError
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from alarma_operativa import build, deliver_notice, notice, window
 from alarma_ordo import ORIGIN, reading
+from alarma_ordo_fuente import SCHEMA, acquire, download
 from alarma_aci import collect, read_month
 from validate_artifacts import validate_value
 
@@ -21,6 +22,33 @@ def ordo(day, citation="Mt 5,13-16"):
 
 
 class AlarmBehavior(unittest.TestCase):
+    def test_authorized_file_can_supply_a_window_without_editorial_input(self):
+        now = datetime(2026, 12, 12, 1, tzinfo=timezone.utc)
+        dates = window("2026-12-11")
+        rows = [ordo(day) for day in dates]
+        rows[2]["text"] = "not forwarded"
+        fetch = Mock(return_value={"schema_version": SCHEMA, "generated_at": now.isoformat(), "items": rows})
+        acquired = acquire("https://example.fake", dates, get=fetch, now=now)
+        self.assertEqual([item["date"] for item in acquired], dates)
+        self.assertTrue(all(row["acquisition"] == "archivo_autorizado" for row in acquired))
+        self.assertNotIn("text", acquired[2])
+        fetch.return_value["items"] += [rows[2]]
+        self.assertEqual(acquire("https://example.fake", dates, get=fetch, now=now)[2]["reason"], "ordo_fecha_duplicada")
+
+    def test_authorized_file_rejects_untrusted_origins_stale_payload_and_nontransient_errors(self):
+        now = datetime(2026, 12, 12, 1, tzinfo=timezone.utc)
+        dates = window("2026-12-11")
+        for url in ("https://cec.org.co.example.com/feed", "http://cec.org.co/feed",
+                    "https://token@cec.org.co/feed", "https://cec.org.co/feed?token=x"):
+            with self.assertRaisesRegex(ValueError, "ordo_canal_no_autorizado"):
+                download(url)
+        old = {"schema_version": SCHEMA, "generated_at": "2026-10-10T00:00:00Z", "items": []}
+        self.assertEqual(acquire("https://example.fake", dates, get=lambda _: old, now=now)[0]["reason"],
+                         "ordo_canal_archivo_fuera_de_vigencia")
+        reject = Mock(side_effect=HTTPError(None, 403, "Forbidden", {}, None))
+        self.assertEqual(acquire("https://example.fake", dates, get=reject, now=now)[0]["reason"],
+                         "ordo_canal_http_403")
+        self.assertEqual(reject.call_count, 1)
     def test_rolling_week_and_change_of_edition(self):
         self.assertEqual(window("2026-12-28"), ["2026-12-29", "2026-12-30", "2026-12-31",
                                               "2027-01-01", "2027-01-02", "2027-01-03", "2027-01-04"])

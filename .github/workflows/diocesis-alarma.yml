@@ -2,6 +2,12 @@ name: Dios Hoy - Alarma editorial (solo resumen)
 
 on:
   workflow_dispatch:
+  workflow_call:
+    secrets:
+      DIOCESIS_USERNAME:
+        required: true
+      DIOCESIS_PASSWORD:
+        required: true
 
 permissions:
   contents: read
@@ -36,6 +42,7 @@ jobs:
         if: ${{ !cancelled() }}
         env:
           ALARMA_BROWSER_READY: ${{ steps.browser.outcome == 'success' && '1' || '0' }}
+          ORDO_REFERENCIAS_URL: ${{ vars.ORDO_REFERENCIAS_URL }}
           DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
           DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
         run: |

@@ -31,7 +31,10 @@ silently() {
   esac
 }
 
-if [[ ${ALARMA_BROWSER_READY:-1} == 1 ]]; then
+if [[ -n ${ORDO_REFERENCIAS_URL:-} ]]; then
+  silently ordo 75s env -u DIOCESIS_USERNAME -u DIOCESIS_PASSWORD python3 \
+    scripts/alarma_ordo_fuente.py "$dir/ordo.json" --as-of "$date_of_run"
+elif [[ ${ALARMA_BROWSER_READY:-1} == 1 ]]; then
   silently ordo 215s env -u DIOCESIS_USERNAME -u DIOCESIS_PASSWORD node \
     scripts/alarma_ordo_calendario.mjs "$dir/ordo.json" "${dates[@]}"
 else

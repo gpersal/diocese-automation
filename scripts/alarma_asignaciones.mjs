@@ -14,7 +14,6 @@ async function navigate(page, url) {
   const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 18_000 });
   if (!response?.ok()) throw new Error(response ? "http_" + response.status() : "panel_sin_respuesta");
   if (page.url() !== url) throw new Error("panel_ruta_no_confirmada");
-  await page.waitForLoadState("networkidle", bound);
 }
 
 async function link(scope, name, matches) {
@@ -37,21 +36,40 @@ async function assigned(page, type, labels, empty) {
   await visible(main.getByRole("heading", { name: labels[1], exact: true })).waitFor(bound);
   const heading = visible(main.getByRole("heading", { name: labels[0], exact: true }));
   await heading.waitFor(bound);
-  const section = heading.locator("..");
-  const rows = await section.evaluate((node, kind) => {
-    const output = new Set();
-    for (const element of node.querySelectorAll("button, a, h3, h4, p")) {
-      const value = element.innerText?.trim();
-      if (!value || !element.getClientRects().length || element.closest("form")) continue;
-      if (kind === "gospel" && /^(?:(?:San\s+)?(?:Mateo|Marcos|Lucas|Juan)|Mt|Mc|Lc|Jn)\s*,?\s*\d+\s*,/i.test(value)) output.add(value);
-      if (kind === "saint" && element.matches("h3, h4, p") && element.closest("a, article, li")) output.add(value);
+  const candidates = () => heading.evaluate((node, options) => {
+    const shown = el => el.getClientRects().length && getComputedStyle(el).visibility === "visible";
+    const text = el => el.innerText?.trim().replace(/\s+/g, " ") || "";
+    const scopes = [];
+    for (let scope = node.parentElement; scope && scope.tagName !== "MAIN"; scope = scope.parentElement) {
+      if ([...scope.querySelectorAll("h1,h2,h3,h4,h5,h6")].some(el =>
+        shown(el) && [options.available.toLowerCase(), "evangelios y santo"].includes(text(el).toLowerCase()))) break;
+      scopes.push(scope);
     }
-    return [...output];
-  }, type);
-  const explicitlyEmpty = await visible(section.getByText(empty, { exact: true })).count() === 1;
-  if (explicitlyEmpty && !rows.length) return [];
-  if (rows.length && !explicitlyEmpty) return rows;
-  throw new Error(type === "gospel" ? "evangelio_asignado_no_acreditado" : "santo_asignado_no_acreditado");
+    const scope = scopes.at(-1);
+    if (!scope) return null;
+    const empty = new RegExp(options.empty, "i");
+    const explicitlyEmpty = [...scope.querySelectorAll("p, span, div")].some(el => shown(el) && empty.test(text(el)));
+    const rows = [];
+    for (const element of scope.querySelectorAll("button, [role=button], a, h3, h4, p, span")) {
+      const value = text(element);
+      if (element === node || !shown(element) || !value || element.closest("form") || empty.test(value)) continue;
+      if (options.type === "gospel"
+          && element.matches('button, [role="button"], a, h3, h4')
+          && /^(?:(?:San\s+)?(?:Mateo|Marcos|Lucas|Juan)|Mt|Mc|Lc|Jn)\s*,?\s*\d+\s*,/i.test(value)) rows.push(value);
+      if (options.type === "saint" && element.matches("a, h3, h4, p, span") &&
+          ![...element.children].some(child => text(child) === value) &&
+          /^(?:(?:San|Santa|Santo|Santos|Santas|Beato|Beata|Nuestra Se[nñ]ora|Virgen|Bienaventurad[ao])\s|(?:Fiesta|Memoria) de\s)/i.test(value)
+          && value.length < 160) rows.push(value);
+    }
+    return explicitlyEmpty ? (rows.length ? null : []) : (rows.length ? rows : null);
+  }, { type, available: labels[1], empty: empty.source });
+  let rows = await candidates();
+  if (rows === null) {
+    await page.waitForLoadState("networkidle", bound).catch(() => {});
+    rows = await candidates();
+  }
+  if (rows !== null) return rows;
+  throw new Error(type === "gospel" ? "evangelio_asignado_selector_no_confirmado" : "santo_asignado_selector_no_confirmado");
 }
 
 export async function readDay(page, date) {
@@ -63,6 +81,7 @@ export async function readDay(page, date) {
   const dateName = new RegExp("^" + day + " de " + monthName + " de " + year + "$", "i");
   const monthNameExact = new RegExp("^" + monthName + " " + year + "$", "i");
   const calendar = visible(page.locator("main section").filter({ has: page.getByRole("button", { name: monthNameExact }) }));
+  await page.waitForLoadState("networkidle", bound).catch(() => {});
   if (await calendar.count() !== 1) {
     const next = visible(page.locator("main").getByRole("button", { name: /^(siguiente mes|mes siguiente)$/i }));
     if (await next.count() === 1) await calendarButton(next);
@@ -70,7 +89,12 @@ export async function readDay(page, date) {
   if (await calendar.count() !== 1) throw new Error("calendario_mes_no_acreditado");
   await calendarButton(visible(calendar.getByRole("button", { name: day, exact: true })));
   const dateLabel = visible(calendar.getByText(dateName, { exact: true }));
-  await dateLabel.waitFor(bound);
+  try {
+    await dateLabel.waitFor(bound);
+  } catch (error) {
+    if (error.name === "TimeoutError") throw new Error("calendario_fecha_no_confirmada");
+    throw error;
+  }
   const create = await link(calendar, "Agregar d\u00eda", url => url.pathname === base + "/agregar"
     && url.searchParams.get("date") === date && [...url.searchParams].length === 1);
   const edit = await link(calendar, "Editar d\u00eda", url => editPath.test(url.pathname) && !url.search);
@@ -83,19 +107,25 @@ export async function readDay(page, date) {
   if (!edit || createCount) throw new Error("registro_del_dia_no_acreditado");
   const relations = base + "/" + editPath.exec(edit.pathname)[1] + "/evangelios-y-santo";
   const gospelUrl = await link(calendar, "Evangelio y santo", url => url.pathname === relations + "/evangelium" && !url.search);
-  if (!gospelUrl) throw new Error("vista_de_asignaciones_no_acreditada");
-  await navigate(page, gospelUrl.href);
-  const saintUrl = await link(page.locator("main"), "Santo", url => url.pathname === relations + "/sanctus" && !url.search);
-  if (!saintUrl) throw new Error("vista_de_santo_no_acreditada");
-  const gospel = await assigned(page, "gospel", ["Evangelios actuales", "Evangelios disponibles"],
-    /^(?:no hay evangelios (?:actuales|asignados)|sin evangelios asignados)\.?$/i);
+  let gospel = [];
+  let stage = "evangelio";
   try {
+    if (!gospelUrl) throw new Error("vista_de_asignaciones_no_acreditada");
+    await navigate(page, gospelUrl.href);
+    const gospelMain = page.locator("main");
+    await visible(gospelMain.getByRole("link", { name: "Santo", exact: true })).waitFor(bound);
+    const saintUrl = await link(gospelMain, "Santo", url => url.pathname === relations + "/sanctus" && !url.search);
+    gospel = await assigned(page, "gospel", ["Evangelios actuales", "Evangelios disponibles"],
+      /^(?:no (?:hay|se han asignado) evangelios(?: actuales| asignados)?|sin evangelios asignados)\.?$/i);
+    stage = "santo";
+    if (!saintUrl) throw new Error("vista_de_santo_no_acreditada");
     await navigate(page, saintUrl.href);
     const saint = await assigned(page, "saint", ["Santo asignado", "Santos disponibles"],
-      /^(?:no hay (?:un )?santo asignado|sin santo asignado)\.?$/i);
+      /^(?:no hay (?:un )?santo asignado|no se ha asignado (?:un )?santo|sin santo asignado)\.?$/i);
     return { status: "presente", gospel, saint };
   } catch (error) {
     error.evidence = { day_observed: true, gospel, saint: [] };
+    error.stage = stage;
     throw error;
   }
 }
@@ -132,7 +162,8 @@ async function main(output, dates) {
         } catch (error) {
           const timeout = error.name === "TimeoutError";
           if (attempts === 1 && (timeout || /^http_(408|429|50[0234])$/.test(error.message))) continue;
-          const reason = timeout ? "tiempo_agotado" : /^[a-z_0-9]+$/.test(error.message) ? error.message : "error_de_lectura";
+          const reason = timeout ? (error.stage ? error.stage + "_tiempo_agotado" : "tiempo_agotado")
+            : /^[a-z_0-9]+$/.test(error.message) ? error.message : "error_de_lectura";
           items.push({ date, status: "sin_verificar", attempts, reason, ...error.evidence });
         }
       }

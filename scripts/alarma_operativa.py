@@ -208,11 +208,17 @@ def github_summary(report):
         evidence = (escape(ordo["citation"]) + " · " + origin + " · " + p["variant"]) if ordo["citation"] else "sin_verificar · " + origin
         if p.get("observation"):
             evidence += " (rango del resumen corregido)"
+        if p.get("acquisition") == "archivo_autorizado" and ordo["citation"]:
+            evidence += " · archivo autorizado"
         aci_url = "https://www.aciprensa.com/santos/mes/" + str(date.fromisoformat(day["date"]).month)
+        assignment = day["assignment"]
+        observed = ("; fecha observada" if assignment["day_observed"] else "")
+        if assignment["gospel"] or assignment["saint"]:
+            observed += f"; evangelios observados: {len(assignment['gospel'])}; santos observados: {len(assignment['saint'])}"
         lines.append(f"| {day['date']} | {evidence} | [ACI]({aci_url}): {day['aci']['status']} "
                      f"({len(day['aci']['candidates'])}) | "
                      f"{', '.join(f'{status}: {count}' for status, count in sorted(counts.items())) or 'sin cotejo'} | "
-                     f"{day['assignment']['status']} | {day['status']} |")
+                     f"{assignment['status']}{observed} | {day['status']} |")
     for title, rows in sections(report).items():
         if rows:
             lines.extend(("", "## " + title, "", *("- " + escape(row) for row in rows)))
