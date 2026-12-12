@@ -1,13 +1,15 @@
 import json
 import sys
 import unittest
+from datetime import date
 from pathlib import Path
 from unittest.mock import Mock
+from urllib.error import HTTPError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from alarma_operativa import build, deliver_notice, notice, window
 from alarma_ordo import ORIGIN, reading
-from alarma_aci import collect
+from alarma_aci import collect, read_month
 from validate_artifacts import validate_value
 
 
@@ -49,6 +51,20 @@ class AlarmBehavior(unittest.TestCase):
         results = collect(dates, fetch=fetch)
         self.assertEqual(results[0]["status"], "verificado")
         self.assertEqual(results[1]["status"], "sin_verificar")
+
+    def test_aci_does_not_turn_unknown_format_or_incomplete_pages_into_absence(self):
+        december = date(2026, 12, 1)
+        fixture = '<li><a href="/santo/10/ejemplo">San Ejemplo</a> 12 diciembre</li>'
+        base = "https://www.aciprensa.com/santos/mes/12"
+        for html in ('<main>Portada EWTN</main>', fixture + f'<a href="{base}?page=3">3</a>'):
+            with self.assertRaises(ValueError):
+                read_month(december, get=lambda _: html)
+        with self.assertRaises(ValueError):
+            read_month(december, get=lambda url: fixture + f'<a href="{base}?page=2">2</a>' if url == base else "")
+        blocked = Mock(side_effect=HTTPError(base, 403, "Forbidden", {}, None))
+        result = collect(["2026-12-12", "2026-12-13"], fetch=blocked)
+        self.assertEqual(blocked.call_count, 1)
+        self.assertEqual([row["reason"] for row in result], ["http_403", "http_403"])
 
     def inputs(self, day_exists=True):
         dates = window("2026-12-11")

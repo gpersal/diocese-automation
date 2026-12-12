@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
-  "required": ["schema_version", "timezone", "as_of", "days", "items", "verification_status", "issues"],
+  "required": ["schema_version", "timezone", "as_of", "days", "items", "catalogue_stage", "verification_status", "issues"],
   "properties": {
     "schema_version": {"const": "dios_hoy.alarma.operativa.v2"},
     "timezone": {"const": "America/Bogota"},
@@ -23,6 +23,7 @@
       }
     },
     "items": {"type": "array"},
+    "catalogue_stage": {"type": "object", "required": ["evangelios", "santos"]},
     "issues": {
       "type": "array",
       "items": {

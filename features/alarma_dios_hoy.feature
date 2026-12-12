@@ -20,3 +20,11 @@ Feature: Revision editorial anticipada
     Given el correo ya fue aceptado y existe su comprobante
     When se repite la misma etapa de seguimiento
     Then no se reenvia el mismo aviso
+
+  Scenario: Piloto operativo sin insumos manuales
+    Given la corrida solo_resumen obtiene las citas del calendario anual del Ordo vigente
+    When el reloj local está en Bogotá y comienza una nueva corrida
+    Then el informe incluye de mañana a D+7 aunque una fuente o un mes no responda
+    And una variante sin resolver conserva el estado sin_verificar de su fecha
+    And una ficha encontrada solo se declara lista para armar si se comprueba que no está asignada
+    And el aviso simulado distingue faltantes confirmados, días listos y fallos técnicos
