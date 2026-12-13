@@ -2,6 +2,16 @@ name: Dios Hoy - Alarma editorial (solo resumen)
 
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      ordo_web:
+        type: string
+        required: true
+    secrets:
+      DIOCESIS_USERNAME:
+        required: true
+      DIOCESIS_PASSWORD:
+        required: true
 
 permissions:
   contents: read
@@ -32,11 +42,17 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
+      - name: Validar entrega del lector web antes de abrir el panel
+        if: ${{ !cancelled() && inputs.ordo_web != '' }}
+        env:
+          ORDO_WEB: ${{ inputs.ordo_web }}
+        run: python3 scripts/alarma_lanzar.py --recibir "$RUNNER_TEMP/ordo-web.json"
       - name: Revisar siete fechas en solo_resumen
         if: ${{ !cancelled() }}
         env:
           ALARMA_BROWSER_READY: ${{ steps.browser.outcome == 'success' && '1' || '0' }}
           ORDO_REFERENCIAS_URL: ${{ vars.ORDO_REFERENCIAS_URL }}
+          ALARMA_ORDO_WEB: ${{ inputs.ordo_web != '' && '1' || '0' }}
           DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
           DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
         run: |

@@ -59,6 +59,10 @@ El resumen se verificó en el navegador integrado y las tres secciones con texto
 
 Para la fase 2, lo inmediato es probar la entrega automática a GitHub de siete citas consecutivas del Ordo vigente. No cargar un bloque a mano para dar por aprobada esa prueba. No se compró el libro, no se enviaron correos y no se activaron avisos.
 
+### Opción que no depende del acceso web del runner
+
+Evaluar una tabla de uso interno preparada a partir de un ejemplar legítimo del Ordo de la CEC, con referencias, celebraciones, variantes y santos aplicables, sin guardar el libro ni el texto íntegro. Si las condiciones de uso lo permiten, importar la edición una vez, validar páginas, vigencia, cobertura y correcciones, y dejar que Actions seleccione automáticamente las siete fechas de cada corrida desde un destino privado de solo lectura. La incorporación anual es mantenimiento de la fuente, no un insumo manual por corrida. Esta modalidad todavía no se ha implementado ni aprobado como sustituto de la adquisición automática vigente; un archivo de muestra no acredita la aceptación.
+
 ## Canal de entrega para Actions
 
 El [Departamento de Liturgia de la CEC](https://www.cec.org.co/sites/default/files/2023-02/Notas%20ACTUALIDAD%20LIT%C3%9ARGICA%20No.%2083_0.pdf#page=52) dirige el Ordo. Solicitar a `liturgia@cec.org.co` un canal HTTPS documentado para recibir citas anticipadas del Ordo vigente, o autorización para ejecutar y alojar un productor diocesano. Pedir solo fecha, ámbito, celebración, variante, edición, vigencia y referencia; no textos completos. El boletín de octubre de 2026 menciona una API de la plataforma, pero no documenta acceso para integraciones externas. No descubrir rutas internas ni resolver desafíos para usarla. No se ha enviado ninguna solicitud.

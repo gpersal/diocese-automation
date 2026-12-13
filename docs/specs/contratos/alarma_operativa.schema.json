@@ -11,12 +11,20 @@
       "type": "array", "minItems": 7, "maxItems": 7,
       "items": {
         "type": "object",
-        "required": ["date", "status", "ordo", "aci", "catalogue", "assignment"],
+        "required": ["date", "status", "ordo", "aci", "saint_selection", "catalogue", "assignment"],
         "properties": {
           "date": {"type": "string", "format": "date"},
           "status": {"enum": ["ya_asignado", "listo_para_armar", "pendiente_editorial", "ambiguo", "sin_verificar"]},
           "ordo": {"type": "object", "required": ["status", "citation", "reason", "provenance"]},
           "aci": {"type": "object", "required": ["status", "source", "candidates"]},
+          "saint_selection": {
+            "type": "object", "required": ["source", "status"],
+            "properties": {
+              "source": {"enum": ["ordo", "aci"]},
+              "status": {"enum": ["verificado", "sin_santo_en_aci", "sin_verificar", "ambiguo"]},
+              "aci_provisional": {"$ref": "#/$defs/assignment_match"}
+            }
+          },
           "catalogue": {"type": "array"},
           "assignment": {
             "type": "object", "required": ["status", "reason", "gospel", "saint", "comparison"],

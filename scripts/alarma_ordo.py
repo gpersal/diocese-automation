@@ -3,7 +3,7 @@
 from datetime import date, datetime, timedelta
 import re
 
-from panel_catalog_match import reference_key
+from panel_catalog_match import normalize_text, reference_key
 
 ORIGIN = "https://web-ordo-colombiano.cec.org.co"
 
@@ -11,6 +11,36 @@ ORIGIN = "https://web-ordo-colombiano.cec.org.co"
 def advent(year):
     november = date(year, 11, 27)
     return november + timedelta(days=(6 - november.weekday()) % 7)
+
+
+def valid_heading(target, heading):
+    day = date.fromisoformat(target)
+    months = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
+    weekdays = "lunes martes miercoles jueves viernes sabado domingo".split()
+    return isinstance(heading, str) and bool(re.match(
+        rf"^0?{day.day} (?:de )?{months[day.month - 1]} {weekdays[day.weekday()]} ",
+        normalize_text(heading)))
+
+
+def saint_observance(metadata):
+    """Only the dated title above Misa is evidence; never scan notes or the Gospel."""
+    title = metadata.get("celebration", "")
+    heading = metadata.get("heading") or title
+    value = normalize_text(title)
+    rank = normalize_text(heading)
+    if title == heading and re.search(r"\b(?:feria|domingo)\b", rank) and not re.search(
+            r"\b(?:memoria|fiesta|solemnidad|conmemoracion|san|santa|santo|beato|beata|virgen)\b", rank):
+        return "sin_santo_aplicable"
+    if not re.search(r"\b(?:memoria|fiesta|solemnidad|conmemoracion)\b", rank):
+        return "sin_verificar"
+    if re.search(r"\b(?:aniversario|nota|parroquia|arquidiocesis|diocesis|vicariato|patrono de la ciudad)\b", value):
+        return "sin_verificar"
+    saint = r"(?:san|santo|santa|beato|beata|nuestra senora|bienaventurada virgen maria|virgen)"
+    if "/" in title or ";" in title or re.search(rf"\b(?:santos|santas|beatos|beatas|o|y {saint})\b", value):
+        return "ambiguo"
+    if re.match(rf"^{saint} ", value) and len(title) <= 160:
+        return "verificado"
+    return "sin_verificar"
 
 
 def reading(rows, target):
@@ -24,7 +54,7 @@ def reading(rows, target):
     year = day.year + int(day >= advent(day.year))
     metadata = {key: row.get(key) for key in (
         "edition", "valid_from", "valid_to", "celebration", "variant", "scope", "source", "detail",
-        "extracted_at", "acquisition",
+        "extracted_at", "acquisition", "heading",
     )}
     try:
         captured = datetime.fromisoformat(row.get("extracted_at"))
@@ -36,10 +66,10 @@ def reading(rows, target):
             or row.get("valid_from") != advent(year - 1).isoformat()
             or row.get("valid_to") != (advent(year) - timedelta(days=1)).isoformat()
             or captured is None or captured.utcoffset() is None
-            or row.get("variant") not in ("misa_unica", "pasion_del_senor")
+            or "heading" in row and not valid_heading(target, row["heading"])
             or not isinstance(row.get("celebration"), str) or not row["celebration"].strip()):
         return "", "ordo_procedencia_o_vigencia_no_acreditada", {}
-    if not reference_key(row.get("citation")):
+    if row.get("variant") not in ("misa_unica", "pasion_del_senor") or not reference_key(row.get("citation")):
         return "", "ordo_cita_o_variante_no_verificada", metadata
     if target == "2026-12-16":
         summary = reference_key(row.get("summary_citation"))

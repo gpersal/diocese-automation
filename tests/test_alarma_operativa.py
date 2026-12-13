@@ -7,7 +7,7 @@ from unittest.mock import Mock
 from urllib.error import HTTPError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from alarma_operativa import build, deliver_notice, notice, window
+from alarma_operativa import build, deliver_notice, github_summary, notice, window
 from alarma_ordo import ORIGIN, reading
 from alarma_ordo_fuente import SCHEMA, acquire, download
 from alarma_ordo_publico import parse as parse_public
@@ -54,7 +54,9 @@ class AlarmBehavior(unittest.TestCase):
         report = build("2026-12-11", source, aci, index, assignments)
         self.assertEqual(report["days"][0]["ordo"]["status"], "sin_verificar")
         self.assertEqual(report["days"][0]["assignment"]["comparison"],
-                         {"evangelio": "sin_verificar", "santo": "no_coincide"})
+                         {"evangelio": "sin_verificar", "santo": "sin_verificar"})
+        self.assertEqual(report["days"][0]["saint_selection"]["aci_provisional"], "no_coincide")
+        self.assertNotIn("asignacion de santo", notice(report))
         self.assertEqual(report["verification_status"], "incomplete")
 
     def test_sixteenth_requires_the_dated_gospel_view_and_keeps_summary_separate(self):
@@ -69,6 +71,61 @@ class AlarmBehavior(unittest.TestCase):
         report = build("2026-12-11", ordo_data, aci, index, assignments)
         self.assertEqual(report["days"][4]["assignment"]["comparison"],
                          {"evangelio": "no_coincide", "santo": "coincide"})
+
+    def test_doctor_title_does_not_obscure_the_saint_identity(self):
+        _, aci, index, assignments = self.inputs()
+        day = "2026-12-14"
+        aci["items"][2]["candidates"] = [
+            {"name": "SAN JUAN DE LA CRUZ"},
+            {"name": "San Nimattullah Kassab Al-Hardini (1808-1858)"},
+        ]
+        self.assertEqual(assignments["items"][2]["date"], day)
+        for name, expected in (
+            ("San Juan de la Cruz, doctor de la Iglesia", "coincide"),
+            ("San Juan de la Cruz, presb\u00edtero y doctor de la Iglesia", "coincide"),
+            ("San Juan, evangelista", "no_coincide"),
+        ):
+            assignments["items"][2]["saint"] = [name]
+            report = build("2026-12-11", {"items": [ordo(day, "")]}, aci, index, assignments)
+            self.assertEqual(report["days"][2]["assignment"]["comparison"],
+                             {"evangelio": "sin_verificar", "santo": expected})
+
+    def test_ordo_precedes_aci_and_ignores_unrelated_saints(self):
+        source, aci, panel, assignments = self.inputs()
+        row = source["items"][2]
+        row.update(celebration="San Juan de la Cruz, presb\u00edtero y doctor de la Iglesia",
+                   heading="14 diciembre, lunes. 3\u00aa Sem. de Adviento, Memoria obligatoria, Blanco")
+        assignments["items"][2]["saint"] = ["San Juan de la Cruz, doctor de la Iglesia"]
+        aci["items"][2]["candidates"].append({"name": "San Nimattullah Kassab Al-Hardini"})
+        report = build("2026-12-11", source, aci, panel, assignments)
+        day = report["days"][2]
+        self.assertEqual(day["saint_selection"]["source"], "ordo")
+        self.assertEqual(day["status"], "ya_asignado")
+        self.assertEqual([i["key"] for i in day["catalogue"] if i["kind"] == "santos"], ["san juan de la cruz"])
+        self.assertEqual(report["days"][3]["saint_selection"]["source"], "aci")
+        del aci["items"][2]
+        row["citation"] = ""
+        report = build("2026-12-11", source, aci, panel, assignments)
+        self.assertEqual(report["days"][2]["assignment"]["comparison"]["santo"], "coincide")
+        self.assertNotIn("aci", [item["stage"] for item in report["issues"]])
+
+    def test_unresolved_ordo_selection_never_picks_first_or_promotes_provisional_aci(self):
+        source, aci, panel, assignments = self.inputs()
+        row = source["items"][2]
+        for celebration, status in (("San Juan o San Pedro", "ambiguo"),
+                                    ("Aniversario de San Juan", "sin_verificar"),
+                                    ("San Pedro en la di\u00f3cesis de Cali", "sin_verificar")):
+            row.update(celebration=celebration, heading="14 diciembre, lunes. Memoria libre, Blanco")
+            report = build("2026-12-11", source, aci, panel, assignments)
+            day = report["days"][2]
+            self.assertEqual(day["saint_selection"]["status"], status)
+            self.assertEqual(day["assignment"]["comparison"]["santo"], "sin_verificar")
+            self.assertNotIn("santos", [item["kind"] for item in day["catalogue"]])
+            self.assertNotIn("Sin pendientes", notice(report))
+        report = build("2026-12-11", {}, aci, panel, assignments)
+        self.assertIn("provisional", github_summary(report))
+        self.assertEqual(report["days"][2]["saint_selection"]["aci_provisional"], "coincide")
+        self.assertNotIn("asignacion de santo", notice(report))
 
     def test_authorized_file_can_supply_a_window_without_editorial_input(self):
         now = datetime(2026, 12, 12, 1, tzinfo=timezone.utc)

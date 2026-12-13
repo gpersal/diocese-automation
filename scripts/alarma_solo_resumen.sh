@@ -39,7 +39,13 @@ silently() {
   esac
 }
 
-if [[ -n ${ORDO_REFERENCIAS_URL:-} ]]; then
+if [[ ${ALARMA_ORDO_WEB:-0} == 1 ]]; then
+  if [[ -s "$RUNNER_TEMP/ordo-web.json" ]]; then
+    mv "$RUNNER_TEMP/ordo-web.json" "$dir/ordo.json"
+  else
+    record ordo 0 ordo_entrega_no_recibida
+  fi
+elif [[ -n ${ORDO_REFERENCIAS_URL:-} ]]; then
   silently ordo 75s env -u DIOCESIS_USERNAME -u DIOCESIS_PASSWORD python3 \
     scripts/alarma_ordo_fuente.py "$dir/ordo.json" --as-of "$date_of_run"
 elif [[ ${ALARMA_BROWSER_READY:-1} == 1 ]]; then

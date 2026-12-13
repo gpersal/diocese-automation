@@ -127,18 +127,24 @@ export async function collect(page, dates, save = async () => {}) {
           const celebration = await misa.evaluate(node => {
             const content = node.closest("ion-content");
             const text = content?.querySelector("ion-grid, ion-col");
-            if (!text) return "";
+            if (!text || !text.contains(node)) return null;
             return [...text.querySelectorAll("p")].filter(candidate =>
-              !candidate.querySelector("p, h2") && Boolean(candidate.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING))
-              .map(candidate => candidate.innerText.trim()).filter(Boolean).join(" ");
+              candidate.getClientRects().length && !candidate.querySelector("p, h2") &&
+              Boolean(candidate.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING))
+              .map(candidate => candidate.innerText.trim()).filter(Boolean).join(" / ");
           });
+          if (celebration === null) throw new Error("ordo_encabezado_no_confirmado");
+          const evidence = { ...year, source, detail, heading: header, celebration: celebration || header,
+            scope: "Colombia", extracted_at: new Date().toISOString(), attempts: attempt };
           const summary = citationFromMisa(await misa.innerText());
-          if (!summary) throw new Error("ordo_cita_o_variante_no_verificada");
+          if (!summary) {
+            record(date, { ...evidence, citation: "", variant: "sin_verificar" });
+            break;
+          }
           const checked = date === "2026-12-16";
           const citation = checked ? await readGospelCitation(page, view, date) : summary;
-          record(date, { ...year, source, detail, citation, celebration: celebration.trim() || header,
-            ...(checked ? { reading_view: readingView, summary_citation: summary } : {}),
-            scope: "Colombia", variant: "misa_unica", extracted_at: new Date().toISOString(), attempts: attempt });
+          record(date, { ...evidence, citation, variant: "misa_unica",
+            ...(checked ? { reading_view: readingView, summary_citation: summary } : {}) });
           break;
         } catch (error) {
           reason = /^http_\d{3}$|^ordo_[a-z_]+$|^cloudflare_desafio$/.test(error.message) ? error.message
