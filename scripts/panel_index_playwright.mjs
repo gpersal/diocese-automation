@@ -521,11 +521,26 @@ export async function readDeclaredBooks(page, payload, origin = ADMIN_ORIGIN) {
       if (!response?.ok() || page.url() !== url) continue;
       await page.getByRole("heading", { name: /^evangelio$/i })
         .waitFor({ state: "visible", timeout: 4000 });
-      const labels = await page.evaluate((pattern) => (document.querySelector("main") || document.body)
-        .innerText.split(/\r?\n/)
-        .map(line => line.replace(/\s+/g, " ").trim())
-        .filter(value => new RegExp(pattern, "i").test(value)), declaration.source);
-      if (labels.length === 1) row.declared_book = labels[0].match(declaration)[1].toLowerCase();
+      const { labels, citations } = await page.evaluate(pattern => {
+        const lines = (document.querySelector("main") || document.body).innerText.split(/\r?\n/)
+          .map(line => line.replace(/\s+/g, " ").trim());
+        return {
+          labels: lines.filter(value => new RegExp(pattern, "i").test(value)),
+          citations: lines.filter(value => /^cita(?: b[ií]blica)?\s*:/i.test(value))
+            .map(value => value.replace(/^cita(?: b[ií]blica)?\s*:\s*/i, "")),
+        };
+      }, declaration.source);
+      if (labels.length !== 1 || citations.length > 1) continue;
+      const book = labels[0].match(declaration)[1].toLowerCase();
+      const value = citations[0];
+      if (value && !/^(?:\.{3}|\u2026|-)$/.test(value)) {
+        const named = value.match(/^(?:San )?(Mateo|Marcos|Lucas|Juan|Mt|Mc|Lc|Jn)\s*(\d+,\s*\d.*)$/i);
+        const code = { mateo: "mt", marcos: "mc", lucas: "lc", juan: "jn" }[book];
+        if (named && ![book, code].includes(named[1].toLowerCase())) continue;
+        if (!named && !/^\d+,\s*\d/.test(value)) continue;
+        row.reference = named ? value : book + " " + value;
+      }
+      row.declared_book = book;
     } catch {
       // A failed detail read leaves the identity unknown, not absent.
     }

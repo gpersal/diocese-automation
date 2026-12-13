@@ -47,7 +47,12 @@ En esta página típicamente existen:
 ### Varios santos el mismo día
 ACI Prensa puede listar más de un santo en el mismo día.
 
-La alarma revisa todos los candidatos. La posible creación de varios y la selección de uno para «Dios Hoy» pertenecen a la fase 3; no se infiere una prioridad por el orden de aparición en ACI o EWTN.
+Si el Ordo no identifica un santo aplicable, la alarma revisa todos los candidatos de ACI. La posible creación de varios y la selección de uno para «Dios Hoy» pertenecen a la fase 3; no se infiere una prioridad por el orden de aparición en ACI o EWTN. Una ficha alternativa faltante no implica que una asignación ya comprobada sea errónea.
+
+### Equivalencias comprobadas en el piloto
+
+- El [listado mensual de ACI](https://www.aciprensa.com/santos/mes/12?page=2) añade «Fundadora» a [Santa María de la Rosa](https://diocesisdeneiva.org/pastoral/espiritualidad/santo-del-dia?date=2026-12-15) y «Viuda» a [Santa Adelaida](https://diocesisdeneiva.org/pastoral/espiritualidad/santo-del-dia?date=2026-12-16). Se admite el título al final, separado por coma, además de «doctor de la Iglesia» y «presbítero y doctor de la Iglesia» para el [14](https://diocesisdeneiva.org/pastoral/espiritualidad/santo-del-dia?date=2026-12-14). No se eliminan calificativos arbitrarios.
+- Solo al comparar candidatos de ACI del 17 de diciembre, [San Lázaro es el de Betania](https://www.aciprensa.com/noticias/53624/cada-17-de-diciembre-celebramos-a-san-lazaro-el-amigo-que-jesus-resucito-de-entre-los-muertos). El 18, [San Modesto es el de Jerusalén](https://www.aciprensa.com/santo/340/san-) y [María de la O corresponde a la advocación de la Espera](https://www.diocesisdelugo.org/nuestra-senora-de-la-esperanza/). Se cotejan nombres exactos: «San Lázaro de Betania», «San Modesto de Jerusalén» y «Nuestra Señora de la Dulce Espera». Un segundo ID en cualquiera de las grafías constituye ambigüedad, no otra coincidencia única. Los artículos de identidad no fijan el calendario ni acreditan que exista una ficha en el catálogo.
 
 ## 3) Consideraciones operativas
 

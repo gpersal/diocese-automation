@@ -1,6 +1,6 @@
 # Tabla anual de citas del Ordo Colombiano
 
-Estado al 10 de diciembre de 2026: propuesta documentada. La muestra confirma la estructura por fecha del impreso; aún no se ha aprobado ni incorporado una tabla anual a la alarma.
+Estado al 13 de diciembre de 2026: no hay tabla privada. La alarma del PR #1 ya puede obtener la semana desde el [Ordo web oficial](https://web-ordo-colombiano.cec.org.co/liturgico) sin crear una. Ver el [procedimiento en línea](../runbook/PILOTO_ALARMA_EDITORIAL.md). La muestra del impreso sigue siendo solo una propuesta de contraste.
 
 ## Evidencia
 
@@ -64,6 +64,10 @@ Para la fase 2, lo inmediato es probar la entrega automática a GitHub de siete 
 Evaluar una tabla de uso interno preparada a partir de un ejemplar legítimo del Ordo de la CEC, con referencias, celebraciones, variantes y santos aplicables, sin guardar el libro ni el texto íntegro. Si las condiciones de uso lo permiten, importar la edición una vez, validar páginas, vigencia, cobertura y correcciones, y dejar que Actions seleccione automáticamente las siete fechas de cada corrida desde un destino privado de solo lectura. La incorporación anual es mantenimiento de la fuente, no un insumo manual por corrida. Esta modalidad todavía no se ha implementado ni aprobado como sustituto de la adquisición automática vigente; un archivo de muestra no acredita la aceptación.
 
 ## Canal de entrega para Actions
+
+**Piloto web iniciado desde el equipo del operador.** La [Arquidiócesis de Bogotá](https://www.arquibogota.org.co/centro-de-informacion/boletines/consulta-el-ordo-de-la-cec) enlaza la consulta oficial para computador. El productor usa esa interfaz pública en una sesión nueva, sin cookies importadas, sin resolver desafíos y sin consultar APIs internas. El proceso empieza en el equipo del operador, no desde un runner que haya recibido un bloqueo. Tras leer las fechas y validar su procedencia, inicia el informe por [GitHub CLI](https://docs.github.com/es/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) enviando automáticamente un JSON de referencias por entrada estándar. No se copia un archivo manualmente, ni se transfiere o publica el texto completo. No es un acceso directo de GitHub al Ordo ni una autorización institucional para prestar un servicio externo. Si el lector no puede acceder, el informe indica el motivo y no reintenta desde otro origen.
+
+**Alternativa institucional, no configurada.**
 
 El [Departamento de Liturgia de la CEC](https://www.cec.org.co/sites/default/files/2023-02/Notas%20ACTUALIDAD%20LIT%C3%9ARGICA%20No.%2083_0.pdf#page=52) dirige el Ordo. Solicitar a `liturgia@cec.org.co` un canal HTTPS documentado para recibir citas anticipadas del Ordo vigente, o autorización para ejecutar y alojar un productor diocesano. Pedir solo fecha, ámbito, celebración, variante, edición, vigencia y referencia; no textos completos. El boletín de octubre de 2026 menciona una API de la plataforma, pero no documenta acceso para integraciones externas. No descubrir rutas internas ni resolver desafíos para usarla. No se ha enviado ninguna solicitud.
 

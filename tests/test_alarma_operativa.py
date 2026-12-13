@@ -266,6 +266,28 @@ class AlarmBehavior(unittest.TestCase):
         self.assertIn("Listos para armar", transport.call_args.args[0])
         self.assertIn("Fallos técnicos", transport.call_args.args[0])
 
+    def test_one_verified_saint_suffices_but_missing_alternatives_are_reported(self):
+        source, aci, panel, assignments = self.inputs(False)
+        aci["items"][0]["candidates"].append({"name": "San Alternativo"})
+        searches = {"completed_identities": {"santos": ["san alternativo"]}}
+        report = build("2026-12-11", source, aci, panel, assignments, searches)
+        self.assertEqual(report["days"][0]["status"], "listo_para_armar")
+        self.assertIn("San Alternativo", notice(report))
+        panel["santos"].append({"admin_id": "Z", "name": "San Juan de la Cruz"})
+        panel["coverage"]["santos"]["expected_total"] = 2
+        report = build("2026-12-11", source, aci, panel, assignments, searches)
+        self.assertNotEqual(report["days"][0]["status"], "listo_para_armar")
+
+    def test_missing_citation_is_never_a_unique_match_for_its_declared_book(self):
+        source, aci, panel, assignments = self.inputs(False)
+        panel["source"] = "panel-readonly-playwright"
+        panel["evangelios"].append({"admin_id": "Z", "reference": "", "declared_book": "mateo"})
+        panel["coverage"]["evangelios"]["expected_total"] = 2
+        report = build("2026-12-11", source, aci, panel, assignments)
+        self.assertEqual(report["days"][0]["catalogue"][0]["status"], "presente_sin_unicidad")
+        self.assertNotEqual(report["days"][0]["status"], "listo_para_armar")
+        self.assertIn("fichas_sin_cita_del_libro", notice(report))
+
     def test_gaps_empty_search_duplicates_and_total_failure(self):
         ordo_data, aci, index, assignments = self.inputs(False)
         del ordo_data["items"][1]

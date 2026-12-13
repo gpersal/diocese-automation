@@ -54,14 +54,18 @@ class PanelIndexPlaywrightFixtureTest(unittest.TestCase):
             await page.route(origin + "/**", route => {
               const path = new URL(route.request().url()).pathname;
               visited.push(path);
-              const label = path.endsWith("/1") ? "Del santo Evangelio según San Juan" : "Una reflexión de Juan";
+              const label = path.endsWith("/1") ? "Del santo Evangelio según San Juan" :
+                path.endsWith("/4") ? "Del santo Evangelio según San Lucas</span><p>Cita: Lucas 2,1-4</p><span>" :
+                path.endsWith("/5") ? "Del santo Evangelio según San Lucas</span><p>Cita: Mateo 2,1-4</p><span>" :
+                "Una reflexión de Juan";
               return route.fulfill({contentType:"text/html; charset=utf-8",
                 body:`<main><h1>Evangelio</h1><div><span>${label}</span></div></main>`});
             });
-            const rows = [1,2,3].map(id => ({admin_id:id, reference:"", detail_path:`/espiritualidad/evangelios/${id}`}));
+            const rows = [1,2,3,4,5].map(id => ({admin_id:id, reference:"", detail_path:`/espiritualidad/evangelios/${id}`}));
             rows[2].detail_path += "/editar";
             await readDeclaredBooks(page, {evangelios:rows}, origin);
-            console.log(JSON.stringify({visited, books: rows.map(row => row.declared_book || "")}));
+            console.log(JSON.stringify({visited, books: rows.map(row => row.declared_book || ""),
+              references: rows.map(row => row.reference)}));
           } finally { await browser.close(); }
         '''
         result = subprocess.run(["node", "--input-type=module", "-e", script], cwd=ROOT,
@@ -69,7 +73,9 @@ class PanelIndexPlaywrightFixtureTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(json.loads(result.stdout), {"visited": [
             "/espiritualidad/evangelios/1", "/espiritualidad/evangelios/2",
-        ], "books": ["juan", "", ""]})
+            "/espiritualidad/evangelios/4", "/espiritualidad/evangelios/5",
+        ], "books": ["juan", "", "", "lucas", ""],
+            "references": ["", "", "", "Lucas 2,1-4", ""]})
 
     def test_preserves_uuid_and_numeric_ids_in_the_readonly_browser(self) -> None:
         script = '''

@@ -16,8 +16,14 @@ from panel_catalog_match import (attested_gospel_books, classify, coverage_reaso
 KINDS = {"evangelios": ("reference", panel_reference_key), "santos": ("name", saint_key)}
 EDITORIAL = {"faltante", "ambiguo"}
 ACI_DAY_ALIASES = {
+    "12-16": {"san jose manyanet y vives": "san josep manyanet y vives"},
     "12-17": {"san lazaro de betania": "san lazaro"},
     "12-18": {"san modesto de jerusalen": "san modesto",
+              "san modesto patriarca de jerusalen": "san modesto",
+              "san modesto arzobispo de jerusalen": "san modesto",
+              "san modesto obispo de jerusalen": "san modesto",
+              "virgen de la o": "santa maria de la o",
+              "virgen de la esperanza": "santa maria de la o",
               "nuestra senora de la dulce espera": "santa maria de la o"},
 }
 
@@ -83,6 +89,7 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None)
     catalogue_stage = {kind: {"coverage": coverage[kind], "observed": len(list_rows(panel, kind))} for kind in KINDS}
     books = attested_gospel_books(panel, coverage["evangelios"])
     catalogue_stage["evangelios"]["books"] = sorted(books)
+    catalogue_stage["evangelios"]["blank"] = sum(not row.get("reference") for row in list_rows(panel, "evangelios"))
     for kind in KINDS:
         stats = targeted.get("diagnostics", {})
         stats = stats.get(kind) if isinstance(stats, dict) else None
@@ -121,6 +128,8 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None)
             status, reason = "sin_verificar", "inventario_discrepante"
         elif (ids or found) and not complete:
             status, reason = "presente_sin_unicidad", "coincidencia_observada"
+            if kind == "evangelios" and books and key[:2] not in books:
+                reason = "fichas_sin_cita_del_libro"
         elif kind == "santos" and status == "faltante" and related_saint_keys(
                 key, inventory[kind].keys() | observed[kind].keys()):
             status, reason = "sin_verificar", "ficha_relacionada"
@@ -209,12 +218,19 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None)
         elif day_status == "ambiguo" or observance == "ambiguo" or comparisons & {"no_coincide", "multiple"}:
             state = "ambiguo"
         elif citation and known_saint:
+            # Only one saint is assigned. Missing alternatives stay in the notice.
+            saints = [item for item in expectations if item["kind"] == "santos"]
+            available = [item for item in saints if item["status"] == "encontrado"]
+            ready_saint = (not saints or len(available) == 1 and
+                           all(item["status"] in {"encontrado", "faltante"} for item in saints))
             if "sin_verificar" in comparisons:
                 issue("asignaciones", target, assigned, "asignacion_identidad_no_acreditada")
             elif comparisons == {"coincide"}:
                 state = "ya_asignado"
-            elif all(item["status"] == "encontrado" for item in expectations):
+            elif expectations[0]["status"] == "encontrado" and ready_saint:
                 state = "listo_para_armar"
+            elif len(available) > 1:
+                state = "ambiguo"
             elif any(item["status"] in EDITORIAL for item in expectations):
                 state = "pendiente_editorial"
         days.append(dict(date=target, status=state, ordo=ordo_day, saint_selection=selection,
@@ -239,6 +255,9 @@ def sections(report):
             editorial.append(f"{day['date']} | registro del dia ambiguo")
         if day["saint_selection"]["status"] == "ambiguo":
             editorial.append(f"{day['date']} | celebraciones alternativas del Ordo sin resolver")
+        if day["status"] == "ambiguo" and day["assignment"]["comparison"]["santo"] == "sin_asignar" and sum(
+                item["kind"] == "santos" and item["status"] == "encontrado" for item in day["catalogue"]) > 1:
+            editorial.append(f"{day['date']} | varios santos disponibles; falta elegir uno")
         for kind, comparison in day["assignment"]["comparison"].items():
             if comparison in {"no_coincide", "multiple"}:
                 editorial.append(f"{day['date']} | asignacion de {kind}: {comparison}")
@@ -267,6 +286,8 @@ def github_summary(report):
         lines.append(f"- Catálogo {kind}: {value['observed']} fichas observadas; {value['coverage']}.")
         if value.get("books"):
             lines.append("- Cobertura por libro acreditada: " + ", ".join(value["books"]) + ".")
+        if value.get("blank"):
+            lines.append(f"- Fichas sin cita en el inventario: {value['blank']}.")
         if value.get("search"):
             lines.append("- Filtros " + kind + ": " + ", ".join(f"{k}={v}" for k, v in value["search"].items()))
     lines.extend(("",
