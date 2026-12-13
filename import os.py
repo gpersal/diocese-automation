@@ -1,5 +1,7 @@
 import os
 import ssl
+import signal
+import subprocess
 import re
 import time
 import certifi
@@ -13,11 +15,12 @@ import sys
 import unicodedata
 from selenium import webdriver
 from selenium.common.exceptions import NoSuchElementException, TimeoutException, WebDriverException
+from selenium.webdriver.chrome.service import Service as ChromeService
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
-from urllib3.exceptions import MaxRetryError, ReadTimeoutError
+from urllib3.exceptions import ConnectTimeoutError, MaxRetryError, ProtocolError, ReadTimeoutError
 
 # 1. Cargar credenciales y URLs desde variables de entorno
 USERNAME = os.getenv("DIOCESIS_USERNAME")
@@ -33,6 +36,7 @@ GET_RETRY_WAIT = float(os.getenv("DIOCESIS_GET_RETRY_WAIT", "3"))
 LOGIN_TIMEOUT = int(os.getenv("DIOCESIS_LOGIN_TIMEOUT", "45"))
 LOGIN_COMMAND_TIMEOUT = 20
 LOGIN_MAX_ATTEMPTS = 3
+CHROME_STOP_TIMEOUT = 3
 PANEL_TZ = ZoneInfo("America/Bogota")
 VIDEO_MONTHS = "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre".split()
 EVANGELIO_TIMEOUT = int(os.getenv("DIOCESIS_EVANGELIO_TIMEOUT", "45"))
@@ -50,7 +54,8 @@ VIDEO_WIDTH = int(os.getenv("DIOCESIS_VIDEO_WIDTH", "840"))
 VIDEO_HEIGHT = int(os.getenv("DIOCESIS_VIDEO_HEIGHT", "472"))
 LOG_DIR = os.getenv("DIOCESIS_LOG_DIR", "/Users/gabops/Downloads/Diocesis/logs")
 LOG_LEVEL = os.getenv("DIOCESIS_LOG_LEVEL", "INFO").upper()
-NAVIGATION_RETRY_EXCEPTIONS = (TimeoutException, WebDriverException, ReadTimeoutError, MaxRetryError, TimeoutError)
+TRANSPORT_ERRORS = (ConnectTimeoutError, MaxRetryError, ProtocolError, ReadTimeoutError, TimeoutError)
+NAVIGATION_RETRY_EXCEPTIONS = (TimeoutException, WebDriverException, *TRANSPORT_ERRORS)
 VALID_PAGE_LOAD_STRATEGIES = {"normal", "eager", "none"}
 SENSITIVE_QUERY_KEYS = {"email", "password", "userEmail", "userPassword"}
 
@@ -387,6 +392,37 @@ def close_driver(driver, logger):
     except NAVIGATION_RETRY_EXCEPTIONS as exc:
         logger.warning("chrome_cierre_fallo tipo=%s", type(exc).__name__)
 
+class BoundedChromeService(ChromeService):
+    def __init__(self):
+        super().__init__(popen_kw={"start_new_session": True} if os.name == "posix" else {})
+
+    def stop(self):
+        # Selenium has already tried to quit the session. Do not query a stuck driver again.
+        process = getattr(self, "process", None)
+        if process is None:
+            return
+        try:
+            if process.poll() is not None:
+                return
+            if os.name == "posix":
+                os.killpg(process.pid, signal.SIGTERM)
+            else:
+                process.terminate()
+            try:
+                process.wait(CHROME_STOP_TIMEOUT)
+            except subprocess.TimeoutExpired:
+                if os.name == "posix":
+                    os.killpg(process.pid, signal.SIGKILL)
+                else:
+                    process.kill()
+                process.wait(CHROME_STOP_TIMEOUT)
+        except ProcessLookupError:
+            process.poll()
+        finally:
+            if process.stdin is not None:
+                process.stdin.close()
+
+
 def open_authenticated_browser(options, logger):
     failures = []
     for attempt in range(1, LOGIN_MAX_ATTEMPTS + 1):
@@ -394,28 +430,38 @@ def open_authenticated_browser(options, logger):
         authenticated = False
         try:
             logger.info("login_intento=%s/%s", attempt, LOGIN_MAX_ATTEMPTS)
-            driver = webdriver.Chrome(options=options)
+            driver = webdriver.Chrome(options=options, service=BoundedChromeService(), keep_alive=False)
             config = driver.command_executor.client_config
             old_timeout = config.timeout
             config.timeout = LOGIN_COMMAND_TIMEOUT
+            # The non-persistent executor reads these settings for every command.
+            # Retry the browser session, not a potentially non-idempotent HTTP command.
+            config.init_args_for_pool_manager = {"init_args_for_pool_manager": {"retries": False}}
             driver.set_page_load_timeout(min(PAGE_LOAD_TIMEOUT, LOGIN_COMMAND_TIMEOUT - 5))
             do_login(driver, logger)
-            config.timeout = old_timeout
             driver.set_page_load_timeout(PAGE_LOAD_TIMEOUT)
+            config.timeout = old_timeout
             authenticated = True
             logger.info("login_ok intento=%s/%s", attempt, LOGIN_MAX_ATTEMPTS)
             return driver
         except NAVIGATION_RETRY_EXCEPTIONS as exc:
             error_type = type(exc).__name__
             failures.append(error_type)
-            logger.warning("login_fallo intento=%s/%s tipo=%s", attempt, LOGIN_MAX_ATTEMPTS, error_type)
+            reason = exc.reason if isinstance(exc, MaxRetryError) else exc
+            logger.warning(
+                "login_fallo intento=%s/%s tipo=%s causa=%s",
+                attempt, LOGIN_MAX_ATTEMPTS, error_type, type(reason).__name__,
+            )
             if attempt == LOGIN_MAX_ATTEMPTS:
                 raise RuntimeError(
                     f"login_no_confirmado intentos_realizados={attempt} tipos={','.join(failures)}"
                 ) from None
         finally:
             if driver is not None and not authenticated:
-                close_driver(driver, logger)
+                try:
+                    close_driver(driver, logger)
+                except (OSError, subprocess.TimeoutExpired) as exc:
+                    logger.warning("chrome_servicio_cierre_fallo tipo=%s", type(exc).__name__)
 
 def find_day_button(driver, wait, day):
     buttons = wait.until(

@@ -1,6 +1,7 @@
 import importlib.util
 import logging
 import os
+import subprocess
 import unittest
 from datetime import date
 from pathlib import Path
@@ -8,7 +9,7 @@ from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 from selenium.common.exceptions import TimeoutException
-from urllib3.exceptions import ReadTimeoutError
+from urllib3.exceptions import MaxRetryError, ReadTimeoutError
 
 
 spec = importlib.util.spec_from_file_location("dios_hoy", Path(__file__).resolve().parents[1] / "import os.py")
@@ -42,6 +43,11 @@ class VideoSelectionTests(unittest.TestCase):
 
 
 class LoginTests(unittest.TestCase):
+    def setUp(self):
+        port = patch("selenium.webdriver.common.utils.free_port", return_value=9515)
+        port.start()
+        self.addCleanup(port.stop)
+
     def test_restarts_chrome_after_transport_timeout(self):
         logger = logging.getLogger("test_dios_hoy")
         sessions = [Mock(), Mock()]
@@ -49,13 +55,18 @@ class LoginTests(unittest.TestCase):
             session.command_executor.client_config.timeout = 120
 
         def login(driver, _logger):
-            self.assertEqual(driver.command_executor.client_config.timeout, 20)
+            config = driver.command_executor.client_config
+            self.assertEqual(config.timeout, 20)
+            self.assertEqual(config.init_args_for_pool_manager, {"init_args_for_pool_manager": {"retries": False}})
             if driver is sessions[0]:
                 raise ReadTimeoutError(None, None, "ChromeDriver unresponsive")
 
         with patch.object(app.webdriver, "Chrome", side_effect=sessions) as start, patch.object(app, "do_login", side_effect=login):
             self.assertIs(app.open_authenticated_browser(Mock(), logger), sessions[1])
         self.assertEqual(start.call_count, 2)
+        for call in start.call_args_list:
+            self.assertFalse(call.kwargs["keep_alive"])
+            self.assertIsInstance(call.kwargs["service"], app.BoundedChromeService)
         sessions[0].quit.assert_called_once_with()
         sessions[1].quit.assert_not_called()
         self.assertEqual(sessions[1].command_executor.client_config.timeout, 120)
@@ -102,20 +113,39 @@ class LoginTests(unittest.TestCase):
     def test_three_failures_report_all_attempts_and_close_all_browsers(self):
         sessions = [Mock(), Mock(), Mock()]
         logger = logging.getLogger("test_dios_hoy")
-        failures = [ReadTimeoutError(None, None, "details omitted"), TimeoutException(), ReadTimeoutError(None, None, "timeout")]
+        wrapped = MaxRetryError(None, "/session/private", ReadTimeoutError(None, None, "details omitted"))
+        failures = [wrapped, TimeoutException(), ReadTimeoutError(None, None, "timeout")]
         with patch.object(app.webdriver, "Chrome", side_effect=sessions) as start, patch.object(
             app, "do_login", side_effect=failures
         ), self.assertLogs(logger, level="WARNING") as logs:
             with self.assertRaisesRegex(
                 RuntimeError,
-                r"login_no_confirmado intentos_realizados=3 tipos=ReadTimeoutError,TimeoutException,ReadTimeoutError",
+                r"login_no_confirmado intentos_realizados=3 tipos=MaxRetryError,TimeoutException,ReadTimeoutError",
             ):
                 app.open_authenticated_browser(Mock(), logger)
         self.assertEqual(start.call_count, 3)
         self.assertEqual(logs.output, [
-            "WARNING:test_dios_hoy:login_fallo intento=1/3 tipo=ReadTimeoutError",
-            "WARNING:test_dios_hoy:login_fallo intento=2/3 tipo=TimeoutException",
-            "WARNING:test_dios_hoy:login_fallo intento=3/3 tipo=ReadTimeoutError",
+            "WARNING:test_dios_hoy:login_fallo intento=1/3 tipo=MaxRetryError causa=ReadTimeoutError",
+            "WARNING:test_dios_hoy:login_fallo intento=2/3 tipo=TimeoutException causa=TimeoutException",
+            "WARNING:test_dios_hoy:login_fallo intento=3/3 tipo=ReadTimeoutError causa=ReadTimeoutError",
         ])
         for session in sessions:
             session.quit.assert_called_once_with()
+
+
+    @unittest.skipUnless(os.name == "posix", "process-group cleanup requires POSIX")
+    def test_chromedriver_shutdown_does_not_wait_on_http(self):
+        service = app.BoundedChromeService()
+        process = service.process = Mock(pid=100)
+        process.poll.return_value = None
+        process.wait.side_effect = [subprocess.TimeoutExpired("chromedriver", 3), 0]
+        with patch.object(app.os, "killpg") as signal_group, patch.object(service, "send_remote_shutdown_command") as http:
+            service.stop()
+        self.assertEqual(
+            [call.args for call in signal_group.call_args_list],
+            [(100, app.signal.SIGTERM), (100, app.signal.SIGKILL)],
+        )
+        self.assertTrue(all(call.args == (3,) for call in process.wait.call_args_list))
+        http.assert_not_called()
+        process.stdin.close.assert_called_once()
+        service.process = None
