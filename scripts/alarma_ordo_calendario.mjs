@@ -3,7 +3,9 @@ import { rename, writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
 
 const source = "https://web-ordo-colombiano.cec.org.co/liturgico";
+const home = new URL("/inicio", source).href;
 const detail = new URL("/detalle-dia-liturgico", source).href;
+const readingView = new URL("/lectura-dia", source).href;
 const seasons = ["Tiempo de Adviento", "Tiempo de Navidad", "I Tiempo Ordinario", "Tiempo de Cuaresma",
   "Triduo pascual", "Tiempo pascual", "II Tiempo Ordinario"];
 const format = new Intl.DateTimeFormat("es-CO", { month: "long", weekday: "long", timeZone: "UTC" });
@@ -38,11 +40,44 @@ export function citationFromMisa(text) {
 
 const active = (page, name) => page.locator(name + ".ion-page:not(.ion-page-hidden)");
 
-async function openSeason(page, name) {
-  const response = await page.goto(source, { waitUntil: "domcontentloaded", timeout: 18_000 });
+async function readGospelCitation(page, view, date) {
+  const readingsLink = view.getByRole("heading", { name: "Lecturas del d\u00eda", exact: true }).filter({ visible: true });
+  if (!await readingsLink.count()) {
+    // The annual view can omit the daily readings that the home page offers.
+    await openOrdo(page, home);
+    const upcoming = active(page, "app-inicio").locator("ion-grid").filter({
+      has: page.getByRole("heading", { name: "Pr\u00f3ximas celebraciones", exact: true }),
+    });
+    const weekday = format.formatToParts(new Date(date + "T12:00:00Z")).find(part => part.type === "weekday").value;
+    const card = upcoming.locator("ion-row").last().locator(":scope > ion-col")
+      .filter({ hasText: new RegExp(String.raw`^\s*${weekday}\b`, "i"), visible: true });
+    await card.click();
+    await view.getByRole("heading", { name: label(date) }).waitFor();
+    if (page.url() !== detail) throw new Error("ordo_fecha_no_confirmada");
+  }
+  await readingsLink.click();
+  const readings = active(page, "app-lectura-dia");
+  await readings.getByRole("heading", { name: label(date) }).waitFor();
+  if (page.url() !== readingView) throw new Error("ordo_fecha_no_confirmada");
+  const heading = readings.getByRole("heading", { name: "Evangelio", exact: true });
+  await heading.waitFor();
+  const pattern = /^(?:Mt|Mc|Lc|Jn)\s*\d+\s*,\s*\d+[a-z]?(?:\s*-\s*\d+[a-z]?)?\.?$/i;
+  const lines = (await readings.locator("ion-content").innerText()).split(/\r?\n/).map(text => text.trim());
+  const start = lines.findIndex(text => text === "Evangelio");
+  const citation = start >= 0 ? lines.slice(start + 1).find(Boolean) : "";
+  if (!pattern.test(citation || "")) throw new Error("ordo_lectura_sin_cita_confirmada");
+  return citation.replace(/\.$/, "");
+}
+
+async function openOrdo(page, url) {
+  const response = await page.goto(url, { waitUntil: "domcontentloaded", timeout: 18_000 });
   if (response?.headers()["cf-mitigated"] === "challenge") throw new Error("cloudflare_desafio");
   if (response?.status() >= 400) throw new Error("http_" + response.status());
-  if (!response?.ok() || page.url() !== source) throw new Error("ordo_ruta_no_confirmada");
+  if (!response?.ok() || page.url() !== url) throw new Error("ordo_ruta_no_confirmada");
+}
+
+async function openSeason(page, name) {
+  await openOrdo(page, source);
   await active(page, "app-liturgico").getByRole("heading", { name, exact: true }).click();
   const list = active(page, "app-detalle-liturgico");
   await list.getByRole("heading", { level: 3 }).first().waitFor({ state: "visible" });
@@ -97,9 +132,12 @@ export async function collect(page, dates, save = async () => {}) {
               !candidate.querySelector("p, h2") && Boolean(candidate.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING))
               .map(candidate => candidate.innerText.trim()).filter(Boolean).join(" ");
           });
-          const citation = citationFromMisa(await misa.innerText());
-          if (!citation) throw new Error("ordo_cita_o_variante_no_verificada");
+          const summary = citationFromMisa(await misa.innerText());
+          if (!summary) throw new Error("ordo_cita_o_variante_no_verificada");
+          const checked = date === "2026-12-16";
+          const citation = checked ? await readGospelCitation(page, view, date) : summary;
           record(date, { ...year, source, detail, citation, celebration: celebration.trim() || header,
+            ...(checked ? { reading_view: readingView, summary_citation: summary } : {}),
             scope: "Colombia", variant: "misa_unica", extracted_at: new Date().toISOString(), attempts: attempt });
           break;
         } catch (error) {

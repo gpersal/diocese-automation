@@ -65,10 +65,13 @@ def select(payload, dates, now):
         else:
             # Do not copy arbitrary fields (for example a full gospel text).
             row = rows[0]
-            yield {key: row[key] for key in (
+            verified = {key: row[key] for key in (
                 "date", "citation", "scope", "edition", "valid_from", "valid_to",
                 "celebration", "variant", "extracted_at", "source", "detail",
-            )} | {"acquisition": "archivo_autorizado"}
+            )}
+            if evidence.get("reading_view"):
+                verified.update(reading_view=evidence["reading_view"], summary_citation=row["summary_citation"])
+            yield verified | {"acquisition": "archivo_autorizado"}
 
 
 def acquire(url, dates, *, get=download, now=None, sleep=time.sleep):

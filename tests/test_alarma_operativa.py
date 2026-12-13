@@ -22,6 +22,11 @@ def ordo(day, citation="Mt 5,13-16"):
                 edition="Ordo 2027", valid_from="2026-11-29", valid_to="2027-11-27")
 
 
+def sixteenth():
+    return dict(ordo("2026-12-16", "Lc 7,19-23"), celebration="Feria de Adviento",
+                reading_view=ORIGIN + "/lectura-dia", summary_citation="Lc 7,18b-23")
+
+
 class AlarmBehavior(unittest.TestCase):
     def test_public_backup_checks_date_heading_and_two_citations(self):
         html = """<link rel="canonical" href="https://recemoshoy.com/2026-12-13/lecturas">
@@ -41,25 +46,41 @@ class AlarmBehavior(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, reason):
                 parse_public(html.replace(value, replacement), "2026-12-13")
 
-    def test_public_backup_never_marks_acceptance_or_publishes_missing_gospel(self):
+    def test_secondary_citation_is_not_used_for_assignment_comparison(self):
         _, aci, index, assignments = self.inputs()
         day = "2026-12-12"
-        source = {"items": [{"date": day, "source": f"https://recemoshoy.com/{day}/lecturas",
-                             "citation": "Mt 5,13-16", "variant": "misa_unica"}]}
-        report = build("2026-12-11", {}, aci, index, assignments, public_ordo=source)
-        self.assertEqual(report["days"][0]["ordo"]["status"], "atribuido")
-        self.assertEqual(report["days"][0]["status"], "cotejo_provisional")
+        source = {"items": [dict(ordo(day), source=f"https://recemoshoy.com/{day}/lecturas")]}
+        assignments["items"][0]["saint"] = ["San Pedro"]
+        report = build("2026-12-11", source, aci, index, assignments)
+        self.assertEqual(report["days"][0]["ordo"]["status"], "sin_verificar")
+        self.assertEqual(report["days"][0]["assignment"]["comparison"],
+                         {"evangelio": "sin_verificar", "santo": "no_coincide"})
         self.assertEqual(report["verification_status"], "incomplete")
+
+    def test_sixteenth_requires_the_dated_gospel_view_and_keeps_summary_separate(self):
+        row = sixteenth()
+        self.assertEqual(reading([row], row["date"])[0], "Lc 7,19-23")
+        self.assertEqual(reading([row], row["date"])[2]["summary_citation"], "Lc 7,18b-23")
+        self.assertFalse(reading([dict(row, reading_view="")], row["date"])[0])
+        self.assertFalse(reading([dict(row, citation="Lc 7,18b-23")], row["date"])[0])
+        ordo_data, aci, index, assignments = self.inputs()
+        ordo_data["items"][4] = row
+        assignments["items"][4]["gospel"] = ["Lucas 7,18b-23"]
+        report = build("2026-12-11", ordo_data, aci, index, assignments)
+        self.assertEqual(report["days"][4]["assignment"]["comparison"],
+                         {"evangelio": "no_coincide", "santo": "coincide"})
+
     def test_authorized_file_can_supply_a_window_without_editorial_input(self):
         now = datetime(2026, 12, 12, 1, tzinfo=timezone.utc)
         dates = window("2026-12-11")
-        rows = [ordo(day) for day in dates]
+        rows = [sixteenth() if day == "2026-12-16" else ordo(day) for day in dates]
         rows[2]["text"] = "not forwarded"
         fetch = Mock(return_value={"schema_version": SCHEMA, "generated_at": now.isoformat(), "items": rows})
         acquired = acquire("https://example.fake", dates, get=fetch, now=now)
         self.assertEqual([item["date"] for item in acquired], dates)
         self.assertTrue(all(row["acquisition"] == "archivo_autorizado" for row in acquired))
         self.assertNotIn("text", acquired[2])
+        self.assertEqual(reading([acquired[4]], dates[4])[0], "Lc 7,19-23")
         fetch.return_value["items"] += [rows[2]]
         self.assertEqual(acquire("https://example.fake", dates, get=fetch, now=now)[2]["reason"], "ordo_fecha_duplicada")
 
@@ -82,7 +103,7 @@ class AlarmBehavior(unittest.TestCase):
         now = datetime(2026, 12, 12, 1, tzinfo=timezone.utc)
         dates = window("2026-12-11")
         valid = {"schema_version": SCHEMA, "generated_at": now.isoformat(),
-                 "items": [ordo(day) for day in dates]}
+                 "items": [sixteenth() if day == "2026-12-16" else ordo(day) for day in dates]}
         fetch = Mock(side_effect=[HTTPError(None, 503, "Unavailable", {}, None), valid])
         wait = Mock()
         rows = acquire("https://example.fake", dates, get=fetch, now=now, sleep=wait)
@@ -139,15 +160,18 @@ class AlarmBehavior(unittest.TestCase):
         index = {"evangelios": [{"admin_id": "A", "reference": "Mt 5,13-16"}],
                  "santos": [{"admin_id": "B", "name": "San Juan de la Cruz"}],
                  "coverage": {k: {"complete": True, "expected_total": 1} for k in ("santos", "evangelios")}}
-        return ({"items": [ordo(day) for day in dates]},
+        return ({"items": [sixteenth() if day == "2026-12-16" else ordo(day) for day in dates]},
                 {"items": [dict(date=day, status="verificado", candidates=[{"name": "San Juan de la Cruz"}])
                            for day in dates]}, index,
                 {"items": [dict(date=day, status="presente" if day_exists else "faltante",
-                                gospel=["Mateo 5,13-16"] if day_exists else [],
+                                gospel=["Lucas 7,19-23" if day == "2026-12-16" else "Mateo 5,13-16"] if day_exists else [],
                                 saint=["San Juan de la Cruz"] if day_exists else []) for day in dates]})
 
     def test_ya_asignado_and_all_clear_notification(self):
-        report = build("2026-12-11", *self.inputs())
+        inputs = self.inputs()
+        inputs[2]["evangelios"].append({"admin_id": "C", "reference": "Lc 7,19-23"})
+        inputs[2]["coverage"]["evangelios"]["expected_total"] = 2
+        report = build("2026-12-11", *inputs)
         self.assertEqual({row["status"] for row in report["days"]}, {"ya_asignado"})
         transport = Mock()
         deliver_notice(report, transport)

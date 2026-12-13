@@ -24,7 +24,7 @@ def reading(rows, target):
     year = day.year + int(day >= advent(day.year))
     metadata = {key: row.get(key) for key in (
         "edition", "valid_from", "valid_to", "celebration", "variant", "scope", "source", "detail",
-        "extracted_at", "observation", "acquisition",
+        "extracted_at", "acquisition",
     )}
     try:
         captured = datetime.fromisoformat(row.get("extracted_at"))
@@ -41,6 +41,15 @@ def reading(rows, target):
         return "", "ordo_procedencia_o_vigencia_no_acreditada", {}
     if not reference_key(row.get("citation")):
         return "", "ordo_cita_o_variante_no_verificada", metadata
+    if target == "2026-12-16":
+        summary = reference_key(row.get("summary_citation"))
+        if (row.get("reading_view") != ORIGIN + "/lectura-dia" or reference_key(row["citation"]) != "lc7,19-23"
+                or summary not in {"lc7,18b-23", "lc7,19-23"} or row["variant"] != "misa_unica"
+                or "adviento" not in row["celebration"].casefold()):
+            return "", "ordo_discrepancia_sin_lectura_confirmada", metadata
+        metadata["reading_view"] = row["reading_view"]
+        if summary != "lc7,19-23":
+            metadata["summary_citation"] = "Lc 7,18b-23"
     if target == "2026-12-12":
         if reference_key(row["citation"]) == "lc1,39-48" and "guadalupe" in row["celebration"].casefold():
             metadata["observation"] = "Resumen Lc 1,39-48; prevalece la cita de Lecturas del día del Ordo vigente."
