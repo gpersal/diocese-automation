@@ -2,6 +2,13 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-13: Ordo y cotejo de asignaciones en solo lectura
+
+- [x] Extracción automática local del Ordo oficial: siete citas del 14 al 20. Para el 16, `Lc 7,19-23` en «Lecturas del día → Evangelio»; `Lc 7,18b-23` se conserva como referencia del resumen de la Misa. No se enviaron las citas locales al runner.
+- [x] [Corrida real en Actions](https://github.com/gpersal/diocese-automation/actions/runs/49132278497): leyó el panel para las siete fechas. El día 14 tenía un evangelio y un santo; el santo no coincide con los dos candidatos de ACI y el evangelio no se pudo cotejar. Del 15 al 20 no existía el registro del día; eso no implica que falten las fichas.
+- [x] ACI verificó las siete fechas. El catálogo mostró 453 evangelios (identidades no reconciliadas en parte del inventario) y 400 santos (cobertura verificada); varias búsquedas quedaron sin acreditar. [CI sin credenciales](https://github.com/gpersal/diocese-automation/actions/runs/49132268162) pasó. Sin correo, escrituras en el panel, publicación de contenido ni cambios a `main`.
+- [ ] Aceptación técnica pendiente: Cloudflare detuvo el acceso del runner al Ordo antes de la primera fecha (0/7). No se ejecutó el respaldo secundario ni se sustituyeron citas. Para acreditar el cotejo completo se requiere acceso operativo al Ordo o su entrega automática autorizada.
+
 ### 2026-12-12: consulta pública sin canal directo
 
 - [x] Automatizar el [respaldo público de Recemos hoy](fuentes/ORDO_TABLA_ANUAL.md#alternativas-públicas-automáticas). En [Actions](https://github.com/gpersal/diocese-automation/actions/runs/48995116378) se recibieron seis citas atribuidas al Ordo sin ingresar datos a mano. El 16 se dejó sin verificar por discrepancia: Lc 7,18b-23 en las indicaciones atribuidas al Ordo y Lc 7,19-23 en la lectura. El Ordo directo sigue bloqueado desde el runner. No sustituir por calendarios de otros países, un RSS sin cobertura anticipada ni citas históricas.

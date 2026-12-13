@@ -2,12 +2,6 @@ name: Dios Hoy - Alarma editorial (solo resumen)
 
 on:
   workflow_dispatch:
-  workflow_call:
-    secrets:
-      DIOCESIS_USERNAME:
-        required: true
-      DIOCESIS_PASSWORD:
-        required: true
 
 permissions:
   contents: read
