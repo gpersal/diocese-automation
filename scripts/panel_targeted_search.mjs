@@ -34,7 +34,14 @@ export function retainObservations(results, rows, identity) {
   }
 }
 
-export async function search(page, kind, input, button, query) {
+export function confirmedFilter(evidence) {
+  if (evidence.failed || !evidence.sameView || !evidence.sameInput || !evidence.control) return false;
+  if (evidence.count) return Boolean(evidence.matched && (evidence.changed || evidence.response));
+  // This establishes that the request completed, not absence outside this filter.
+  return Boolean(evidence.response || (evidence.explicitEmpty && evidence.changed));
+}
+
+export async function search(page, kind, input, button, query, evidence = {}) {
   const before = page.url();
   const initial = JSON.stringify((await readListPage(page, kind)).rows);
   await input.fill(query, { timeout: 5000 });
@@ -54,10 +61,16 @@ export async function search(page, kind, input, button, query) {
         last = state;
       }
       const url = new URL(page.url());
-      if (url.origin !== origin || url.pathname !== "/espiritualidad/" + kind) return [];
+      if (url.origin !== origin || url.pathname !== "/espiritualidad/" + kind) return null;
       const elapsed = Date.now() - started;
-      if (!busy && (page.url() !== before || signature !== initial || elapsed >= 3000)
-        && elapsed >= (view.rows.length ? 1000 : 3000) && Date.now() - lastChange >= 500) return view.rows;
+      if (!busy && !view.busy && (page.url() !== before || signature !== initial || elapsed >= 3000)
+        && elapsed >= (view.rows.length ? 1000 : 3000) && Date.now() - lastChange >= 500) {
+        evidence.changed = signature !== initial;
+        evidence.sameView = true;
+        evidence.sameInput = (await input.inputValue({ timeout: 1500 })).trim() === query;
+        evidence.count = view.rows.length;
+        return view.rows;
+      }
     }
     await sleep(150);
   }
@@ -81,28 +94,47 @@ async function collect(page, kind, items, onProgress, diagnostic) {
   }
   const identity = kind === "evangelios" ? "reference" : "name";
   const established = new Set();
-  for (const query of orderedQueries(kind, items)) {
+  const queries = orderedQueries(kind, items);
+  const first = await readListPage(page, kind);
+  const control = first.rows.find(row => row[identity] && searchTerms(kind, row[identity]).length);
+  const check = control && searchTerms(kind, control[identity])[0];
+  const fold = value => value.normalize("NFD").replace(/\p{Diacritic}|\s/gu, "").toLowerCase();
+  for (const query of (check ? [check, ...queries] : queries)) {
+    const evidence = { control: diagnostic.control };
+    const observe = response => {
+      const target = new URL(response.url());
+      if (target.origin !== origin || response.request().method() !== "GET"
+        || !["document", "xhr", "fetch"].includes(response.request().resourceType())) return;
+      if (response.status() >= 400) evidence.failed = true;
+      if (response.ok() && [...target.searchParams.values()].includes(query)) evidence.response = true;
+    };
+    page.on("response", observe);
     try {
-      const before = page.url();
-      const rows = await search(page, kind, input, button, query);
+      const rows = await search(page, kind, input, button, query, evidence);
       if (!rows) {
         diagnostic.queries_failed++;
         continue;
       }
       diagnostic.queries_completed++;
       if (rows.length) diagnostic.queries_with_cards++;
-      // An empty DOM alone does not prove the filter ran or returned no results.
-      const url = new URL(page.url());
-      const confirmed = url.href !== before && [...url.searchParams.values()].includes(query)
-        && (rows.length || await page.locator("main").getByText(
-          /^(?:no se encontraron (?:registros|resultados)|sin resultados|no hay resultados)\.?$/i,
-          { exact: true },
-        ).filter({ visible: true }).count() === 1);
-      if (confirmed) established.add(query);
+      evidence.matched = rows.length && rows.every(row => fold(row[identity] || "").includes(fold(query)));
+      evidence.explicitEmpty = !rows.length && await page.locator("main").getByText(
+        /^(?:no se encontraron (?:registros|resultados|santos|evangelios)|sin resultados|no hay resultados)\.?$/i,
+      ).filter({ visible: true }).count() === 1;
+      if (evidence.response) diagnostic.responses++;
+      if (evidence.explicitEmpty) diagnostic.explicit_empty++;
+      if (query === check && rows.some(row => row.admin_id === control.admin_id)
+        && confirmedFilter({ ...evidence, control: true })) {
+        diagnostic.control = evidence.control = true;
+      }
+      if (confirmedFilter(evidence)) established.add(query);
+      diagnostic.confirmed = established.size;
       retainObservations(results, rows, identity);
     } catch {
       diagnostic.queries_failed++;
       continue;
+    } finally {
+      page.off("response", observe);
     }
     await onProgress([...results.values()], items.filter(item => {
       const queries = searchTerms(kind, item.identity);
@@ -140,7 +172,8 @@ async function main() {
     await loginPanelReadonly(page);
     stage = "read";
     for (const kind of ["evangelios", "santos"]) {
-      const diagnostic = { outcome: "skipped", queries_completed: 0, queries_failed: 0, queries_with_cards: 0 };
+      const diagnostic = { outcome: "skipped", queries_completed: 0, queries_failed: 0, queries_with_cards: 0,
+        control: false, responses: 0, explicit_empty: 0, confirmed: 0 };
       diagnostics[kind] = diagnostic;
       try {
         const items = report.items.filter(item => item.kind === kind && item.identity &&
@@ -153,6 +186,7 @@ async function main() {
       } catch {
         diagnostic.outcome = "read_failed";
       }
+      result.diagnostics = diagnostics;
       await save();
     }
     if (process.env.GITHUB_STEP_SUMMARY || process.env.ALARMA_SEARCH_DIAGNOSTICS) {

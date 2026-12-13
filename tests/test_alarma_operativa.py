@@ -109,6 +109,27 @@ class AlarmBehavior(unittest.TestCase):
         self.assertEqual(report["days"][2]["assignment"]["comparison"]["santo"], "coincide")
         self.assertNotIn("aci", [item["stage"] for item in report["issues"]])
 
+    def test_aci_titles_and_date_scoped_identities(self):
+        source, aci, panel, assignments = self.inputs()
+        for i, short, public in (
+            (3, "SANTA MARIA DE LA ROSA, Fundadora", "Santa Mar\u00eda de la Rosa"),
+            (4, "SANTA ADELAIDA, Viuda", "Santa Adelaida"),
+            (5, "SAN LAZARO", "San L\u00e1zaro de Betania"),
+            (6, "SAN MODESTO", "San Modesto de Jerusal\u00e9n"),
+            (6, "Santa Mar\u00eda de la O", "Nuestra Se\u00f1ora de la Dulce Espera"),
+        ):
+            with self.subTest(short=short):
+                aci["items"][i]["candidates"] = [{"name": short}]
+                panel["santos"][0]["name"] = public
+                assignments["items"][i]["saint"] = [public]
+                day = build("2026-12-11", source, aci, panel, assignments)["days"][i]
+                self.assertEqual(day["status"], "ya_asignado")
+                self.assertEqual(day["catalogue"][-1]["status"], "encontrado")
+        aci["items"][0]["candidates"] = [{"name": "San L\u00e1zaro"}]
+        assignments["items"][0]["saint"] = ["San L\u00e1zaro de Betania"]
+        day = build("2026-12-11", source, aci, panel, assignments)["days"][0]
+        self.assertNotEqual(day["status"], "ya_asignado")
+
     def test_unresolved_ordo_selection_never_picks_first_or_promotes_provisional_aci(self):
         source, aci, panel, assignments = self.inputs()
         row = source["items"][2]

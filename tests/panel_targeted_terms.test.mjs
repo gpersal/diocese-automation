@@ -1,6 +1,17 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { orderedQueries, retainObservations } from "../scripts/panel_targeted_search.mjs";
+import { orderedQueries, retainObservations, confirmedFilter } from "../scripts/panel_targeted_search.mjs";
+
+test("un filtro sin cambio de URL requiere respuesta o resultado positivo y control", () => {
+  const empty = { sameView: true, sameInput: true, control: true, changed: true, count: 0 };
+  assert.equal(confirmedFilter(empty), false);
+  assert.equal(confirmedFilter({ ...empty, response: true }), true);
+  assert.equal(confirmedFilter({ ...empty, response: true, failed: true }), false);
+  assert.equal(confirmedFilter({ ...empty, response: true, control: false }), false);
+  assert.equal(confirmedFilter({ ...empty, count: 1, matched: true }), true);
+  assert.equal(confirmedFilter({ ...empty, count: 1, matched: true, sameView: false }), false);
+  assert.equal(confirmedFilter({ ...empty, count: 1, matched: true, changed: false }), false);
+});
 
 test("prioritizes a search for each saint before spelling variants", () => {
   assert.deepEqual(orderedQueries("santos", [

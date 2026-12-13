@@ -102,7 +102,8 @@ def saint_key(value):
     if "," in value:
         name, suffix = value.rsplit(",", 1)
         roles = {"papa", "martir", "virgen", "obispo", "obispa", "presbitero", "religioso", "religiosa",
-                 "abad", "abadesa", "doctor de la iglesia", "presbitero y doctor de la iglesia"}
+                 "abad", "abadesa", "doctor de la iglesia", "presbitero y doctor de la iglesia",
+                 "fundadora", "viuda"}
         if normalize_text(suffix) in roles:
             return normalize_text(name)
     key = normalize_text(value)

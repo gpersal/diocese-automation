@@ -15,6 +15,11 @@ from panel_catalog_match import (attested_gospel_books, classify, coverage_reaso
 
 KINDS = {"evangelios": ("reference", panel_reference_key), "santos": ("name", saint_key)}
 EDITORIAL = {"faltante", "ambiguo"}
+ACI_DAY_ALIASES = {
+    "12-17": {"san lazaro de betania": "san lazaro"},
+    "12-18": {"san modesto de jerusalen": "san modesto",
+              "nuestra senora de la dulce espera": "santa maria de la o"},
+}
 
 
 def today():
@@ -77,6 +82,14 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None)
     coverage = {kind: coverage_reason(panel, kind, index) for kind, index in inventory.items()}
     catalogue_stage = {kind: {"coverage": coverage[kind], "observed": len(list_rows(panel, kind))} for kind in KINDS}
     books = attested_gospel_books(panel, coverage["evangelios"])
+    catalogue_stage["evangelios"]["books"] = sorted(books)
+    for kind in KINDS:
+        stats = targeted.get("diagnostics", {})
+        stats = stats.get(kind) if isinstance(stats, dict) else None
+        if isinstance(stats, dict):
+            catalogue_stage[kind]["search"] = {k: int(stats.get(k, 0)) for k in (
+                "control", "responses", "explicit_empty", "confirmed", "queries_completed", "queries_failed",
+            ) if isinstance(stats.get(k, 0), int)}
     searches = targeted.get("completed_identities", {})
     if not isinstance(searches, dict):
         searches = {}
@@ -91,10 +104,17 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None)
         attempts = attempts if type(attempts) is int else diag.get("attempts", 0)
         problems[stage, attempts, reason].append(target)
 
-    def compare(target, kind, identity, key):
+    def compare(target, kind, identity, key, aliases=None):
         complete = coverage[kind] == "cobertura_verificada" or kind == "evangelios" and key[:2] in books
-        status, reason, ids = classify(inventory[kind], key, complete)
-        found = observed[kind].get(key, {})
+        index = inventory[kind]
+        found = dict(observed[kind].get(key, {}))
+        if aliases:
+            index = {key: dict(index.get(key, {}))}
+            for alias, normalized in aliases.items():
+                if normalized == key:
+                    index[key].update(inventory[kind].get(alias, {}))
+                    found.update(observed[kind].get(alias, {}))
+        status, reason, ids = classify(index, key, complete)
         if len(set(ids) | set(found)) > 1:
             status, reason = "ambiguo", "varias_coincidencias"
         elif status == "faltante" and found:
@@ -118,13 +138,19 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None)
                         reason=reason, provenance={"source": ORIGIN + "/liturgico", **provenance})
         saint_day = one(aci_by_day[target])
         candidates = list_rows(saint_day, "candidates")
-        aci_names = {saint_key(row.get("name")): row.get("name") for row in candidates}
+        observance = saint_observance(provenance)
+        aliases = ACI_DAY_ALIASES.get(target[5:], {}) if observance == "sin_santo_aplicable" else {}
+
+        def day_key(name):
+            key = saint_key(name)
+            return aliases.get(key, key)
+
+        aci_names = {day_key(row.get("name")): row.get("name") for row in candidates}
         aci_status = saint_day.get("status")
         if "" in aci_names or not (aci_status == "verificado" and aci_names or
                                    aci_status == "sin_santo_en_aci" and saint_day.get("candidates") == []):
             aci_status = "sin_verificar"
             aci_names = {}
-        observance = saint_observance(provenance)
         selection = {"source": "ordo", "status": observance}
         if observance == "verificado":
             name = provenance["celebration"]
@@ -140,12 +166,11 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None)
                 issue("ordo", target, {"attempts": raw_ordo.get("attempts")}, "ordo_santoral_no_acreditado")
         known_saint = selection["status"] in {"verificado", "sin_santo_en_aci"}
         expectations = ([compare(target, "evangelios", citation, reference_key(citation))] if citation else [])
-        expectations += [compare(target, "santos", name, key) for key, name in names.items()]
+        expectations += [compare(target, "santos", name, key, aliases) for key, name in names.items()]
         for kind in KINDS:
             scoped = [item for item in expectations if item["kind"] == kind and
                       item["status"] in {"sin_verificar", "presente_sin_unicidad"}]
-            if scoped:
-                reason = scoped[0]["reason"]
+            for reason in sorted({item["reason"] for item in scoped}):
                 stage = "busqueda" if reason == "busqueda_dirigida_no_acreditada" else "catalogo"
                 reported = "" if diagnostics.get(stage, {}).get("reason") and (not panel_available or stage == "busqueda") else reason
                 issue(stage, target, {"reason": reported}, reason)
@@ -171,7 +196,7 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None)
                                            known=bool(citation), read=day_status in {"presente", "faltante"} or (
                                                day_status == "sin_verificar" and bool(assigned.get("day_observed"))
                                                and bool(assignment["gospel"]))),
-            "santo": match_assignment(assignment["saint"], names.keys(), saint_key,
+            "santo": match_assignment(assignment["saint"], names.keys(), day_key,
                                       known=known_saint, read=day_status in {"presente", "faltante"},
                                       optional=selection["status"] == "sin_santo_en_aci"),
         }
@@ -194,7 +219,7 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None)
                 state = "pendiente_editorial"
         days.append(dict(date=target, status=state, ordo=ordo_day, saint_selection=selection,
                          aci={"status": aci_status, "source": saint_day.get("source"),
-                              "candidates": [row for row in candidates if saint_key(row.get("name")) in aci_names]},
+                              "candidates": [row for row in candidates if day_key(row.get("name")) in aci_names]},
                          catalogue=expectations, assignment=assignment))
     return {"schema_version": "dios_hoy.alarma.operativa.v2", "timezone": "America/Bogota",
             "as_of": as_of, "days": days, "items": [item for day in days for item in day["catalogue"]],
@@ -219,7 +244,7 @@ def sections(report):
                 editorial.append(f"{day['date']} | asignacion de {kind}: {comparison}")
         if day["status"] == "listo_para_armar":
             ready.append(day["date"])
-    failures = [f"{item['stage']}: {item['reason']} ({item['attempts']} intentos) | {', '.join(item['dates'])}"
+    failures = [f"{item['stage']}: {item['reason']} (intentos: {item['attempts']}) | {', '.join(item['dates'])}"
                 for item in report["issues"]]
     return {"Faltantes o ambigüedades confirmados": editorial, "Listos para armar": ready, "Fallos técnicos": failures}
 
@@ -240,6 +265,10 @@ def github_summary(report):
     lines = ["# Alarma editorial · solo_resumen", "", f"Verificación: **{report['verification_status']}**", ""]
     for kind, value in report["catalogue_stage"].items():
         lines.append(f"- Catálogo {kind}: {value['observed']} fichas observadas; {value['coverage']}.")
+        if value.get("books"):
+            lines.append("- Cobertura por libro acreditada: " + ", ".join(value["books"]) + ".")
+        if value.get("search"):
+            lines.append("- Filtros " + kind + ": " + ", ".join(f"{k}={v}" for k, v in value["search"].items()))
     lines.extend(("",
                   "| Fecha | Ordo (cita y procedencia) | Santo y fuente | Catálogo (estados) | Asignación | Día |",
                   "| --- | --- | --- | --- | --- | --- |"))
@@ -248,7 +277,7 @@ def github_summary(report):
         p = ordo["provenance"]
         counts = defaultdict(int)
         for item in day["catalogue"]:
-            counts[item["status"]] += 1
+            counts[item["kind"] + " " + item["status"]] += 1
         origin = f"[{p['edition']}]({ORIGIN}/liturgico)" if p.get("edition") else "[Ordo](" + ORIGIN + "/liturgico)"
         evidence = (escape(ordo["citation"]) + " · " + origin + " · " + p["variant"]) if ordo["citation"] else "sin_verificar · " + origin
         if p.get("observation"):
