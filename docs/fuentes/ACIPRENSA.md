@@ -56,6 +56,9 @@ Si el Ordo no identifica un santo aplicable, la alarma revisa todos los candidat
 
 ## 3) Consideraciones operativas
 
+- El [Vaticano](https://www.vatican.va/news_services/liturgy/saints/ns_lit_doc_20040516_vives_po.html) usa José y Josep Manyanet y Vives para la misma persona; se aplica al candidato de ACI del 16 de diciembre. [EWTN](https://www.ewtnnews.com/es/mundo/cada-18-de-diciembre-celebramos-a-la-virgen-de-la-o-amparo-y-proteccion-de-las-mujeres-embarazadas) identifica a la Virgen de la O y la Virgen de la Esperanza; la biografía de San Modesto de ACI confirma el título de patriarca arzobispo de Jerusalén. Solo se admiten las grafías acotadas de esas fechas.
+- Comprobación del 14 de diciembre de 2026: la ruta mensual legada entregó 31 fechas de diciembre y 30 de enero (sin el 6). Una fecha sin cobertura no acredita ausencia. Si se anuncia una página siguiente con una ruta desconocida, la extracción mensual queda sin verificar.
+
 - Respetar rate limits (p.ej. 1 request/segundo) para evitar bloqueos.
 - Usar `User-Agent` estable.
 - Cachear respuestas del mes si la ejecución corre con frecuencia (opcional).

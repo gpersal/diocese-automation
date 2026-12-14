@@ -2,12 +2,53 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-14: semana móvil y validación del PR #1
+
+- [x] **Aceptación técnica del piloto de fase 2 en `solo_resumen`.** [Corrida real del 14 a las 09:41 en Bogotá](https://github.com/gpersal/diocese-automation/actions/runs/49311923591) en `3c008f0`: 7/7 citas oficiales con metadatos de captura, 11 candidatos de ACI en siete fechas, GET del panel HTTP 200 en 420 ms, una sesión de lectura y siete estados del día comprobados al primer intento. Se observaron 453 evangelios y 400 santos. Se confirmaron 10 filtros de evangelios y 9 de santos, con controles positivos y sin errores de búsqueda. [CI del mismo código](https://github.com/gpersal/diocese-automation/actions/runs/49311830216): 120 pruebas de Python y 14 de Node, sin fallos ni omisiones. [PR #1 para revisar](https://github.com/gpersal/diocese-automation/pull/1).
+- [ ] **Verificación editorial incompleta.** Dos fichas sin cita legible impiden acreditar unicidad para Lucas y Juan. Verificar la identidad relacionada con San Modesto y las varias coincidencias de Lc 1,26-38. Las opciones faltantes se listan aunque ya exista un santo válido. Ninguna de las cuatro asignaciones existentes difiere. El estado `incomplete` preserva estos límites; no equivale a siete días validados para publicación.
+- [ ] **Producción no activada.** La prueba no habilita el horario, el correo, la escritura, la publicación ni la fusión a `main`. Acordar por separado equipo de ejecución, disparador tras la integración, responsable y permisos para avisos. No se modificó el video.
+
+| Diciembre de 2026 | [Ordo 2027](https://web-ordo-colombiano.cec.org.co/liturgico) | [Candidatos de ACI](https://www.aciprensa.com/santos/mes/12) y catálogo | Resultado del día |
+| --- | --- | --- | --- |
+| 15 | Mt 21,28-32 | Santa María de la Rosa. Las dos fichas son únicas. | Ya asignado; ambos coinciden. |
+| 16 | [Lc 7,19-23](https://web-ordo-colombiano.cec.org.co/lectura-dia), no el resumen Lc 7,18b-23 | Santa Adelaida presente. Falta la alternativa San Josep Manyanet y Vives. Evangelio presente sin unicidad acreditada. | Ya asignado; ambos coinciden. |
+| 17 | Mt 1,1-17 | Evangelio y San Lázaro disponibles. Falta la alternativa Beata Matilde del Sagrado Corazón Téllez Robles. | Sin registro; listo para armar. |
+| 18 | Mt 1,18-24 | Evangelio y Santa María de la O disponibles. San Modesto por cotejar. Falta Beata Julia Nemesia Valle. | Sin registro; pendiente editorial. |
+| 19 | Lc 1,5-25 | Beato Urbano V disponible. Evangelio presente sin unicidad acreditada. | Sin registro; sin verificar la selección. |
+| 20 | Lc 1,26-38 | Santo Domingo de Silos disponible. Varias fichas del evangelio. | Sin registro; pendiente editorial. |
+| 21 | Lc 1,39-45 | San Pedro Canisio disponible. Evangelio presente sin unicidad acreditada. | Sin registro; sin verificar la selección. |
+
+### Evidencia y diagnóstico del 14
+
+- [x] El encargo de Planeación se recibió el 11; su recepción es independiente de la aceptación. [Procedimiento del piloto](runbook/PILOTO_ALARMA_EDITORIAL.md): el operador inicia `python3 scripts/alarma_lanzar.py --solo-resumen`; la consulta del Ordo, el envío y la revisión son automáticos. La ventana pasó del 14–20 al 15–21 por el cambio de día en Bogotá. No hay insumo manual, tabla privada, API interna, sustitución de evangelios ni resolución de desafíos. El acceso directo desde el runner sigue sin acreditarse.
+- [x] [Primera corrida del 14](https://github.com/gpersal/diocese-automation/actions/runs/49302699518): 7/7 citas, 7/7 días leídos por separado, 453 evangelios, 400 santos y 19 consultas con control. Dos fichas sin cita legible impidieron certificar unicidad por libro para Lucas y Juan. No se infirieron citas a partir del título, cuerpo o texto histórico. El 17 se informó listo con un solo santo disponible, manteniendo la otra opción en el aviso.
+- [x] [Incidencia de preparación](https://github.com/gpersal/diocese-automation/actions/runs/49304116704): se agotaron 4 minutos al instalar dependencias de Ubuntu antes de iniciar sesión. Se conservaron las siete citas y se reportó el panel sin verificar, no vacío. Se retiró la instalación de paquetes del sistema, se comprueba el arranque de Chromium y solo entonces se entregan los secretos al paso de lectura.
+- [x] [Incidencia de acceso](https://github.com/gpersal/diocese-automation/actions/runs/49305252278): el navegador ya arrancó, pero se agotó la espera al abrir el formulario antes de enviar credenciales. Las dos etapas iniciaban sesión por separado. En `98b3abf` se comparte una sesión efímera, se separa la respuesta inicial del GET de la espera de los controles y se registran etapa e intentos reales. Máximo tres GET ante fallos transitorios y ningún reenvío de credenciales por parte de la alarma.
+- [x] [Repetición con sesión única](https://github.com/gpersal/diocese-automation/actions/runs/49307116984): las siete citas y los once candidatos de ACI llegaron, pero se agotaron los tres GET. La alarma marcó el panel sin verificar para las siete fechas; la finalización del job no acredita acceso. El mismo formulario respondió HTTP 200 en el equipo del operador. En `3c008f0` se distingue el último paso alcanzado (DNS, conexión, TLS, espera de respuesta o HTTP) con un GET sin credenciales dentro del límite de tres. No se registran cabeceras, direcciones de red, contenido de la respuesta ni credenciales.
+- [x] Pruebas con transporte simulado, incluso sin pendientes y con fallo total. La CI incluye cambio de mes y edición, datos incompletos, desafío en mitad de la lectura, paginación desconocida, aviso sin datos privados, duplicados, fichas alternativas, caída parcial de la sesión y asignaciones simuladas con HTML local.
+
+## 2026-12-13: productor web y contraste en Actions
+
+- [x] [Primera entrega automática](https://github.com/gpersal/diocese-automation/actions/runs/49165603966) del Ordo público desde el equipo del operador. El lector inicia el flujo y no admite citas ni fechas manuales. No requiere tabla anual ni transmite sesiones. El acceso directo del runner al Ordo no se considera habilitado.
+- [x] El [listado de ACI](https://www.aciprensa.com/santos/mes/12?page=2) sí incluye a San Juan de la Cruz y San Nimattullah Kassab Al-Hardini el 14. El Ordo identifica a San Juan de la Cruz como memoria obligatoria. Se reconocen los títulos «doctor de la Iglesia», «presbítero y doctor de la Iglesia», «Fundadora» y «Viuda» sin eliminar calificativos arbitrarios. ACI es respaldo cuando la celebración verificada no indica santo y provisional si falta evidencia del Ordo.
+- [x] [Segunda corrida](https://github.com/gpersal/diocese-automation/actions/runs/49166684040): 7/7 citas oficiales, 7/7 fechas del panel, 453 evangelios y 400 santos. Se corrigieron los falsos positivos del 14, 15 y 16. El filtro se valida con control positivo y respuesta para la consulta; ni una pantalla vacía ni una búsqueda aislada acreditan ausencia. [CI: 115 pruebas de Python y 9 de Node](https://github.com/gpersal/diocese-automation/actions/runs/49166624848).
+
+| Diciembre | Ordo 2027 | Estado del panel al consultar |
+| --- | --- | --- |
+| 14 | Mt 21,23-27 | Ambas asignaciones coinciden. Santo del Ordo. |
+| 15 | Mt 21,28-32 | Ambas coinciden. Santa María de la Rosa (ACI). |
+| 16 | Lc 7,19-23 | Ambas coinciden. Santa Adelaida (ACI). Lecturas del día prevalece sobre el resumen Lc 7,18b-23. Unicidad de la ficha de Lucas no certificada. |
+| 17 | Mt 1,1-17 | Sin día. Evangelio y un santo encontrados; faltaba otra opción de ACI. |
+| 18 | Mt 1,18-24 | Sin día. Una identidad relacionada por resolver y una opción faltante. |
+| 19 | Lc 1,5-25 | Sin día. Presencia sin unicidad del evangelio. |
+| 20 | Lc 1,26-38 | Sin día. Varias coincidencias para el evangelio. |
+
 ## 2026-12-13: Ordo y cotejo de asignaciones en solo lectura
 
 - [x] Extracción automática local del Ordo oficial: siete citas del 14 al 20. Para el 16, `Lc 7,19-23` en «Lecturas del día → Evangelio»; `Lc 7,18b-23` se conserva como referencia del resumen de la Misa. No se enviaron las citas locales al runner.
 - [x] [Corrida real en Actions](https://github.com/gpersal/diocese-automation/actions/runs/49132278497): leyó el panel para las siete fechas. El día 14 tenía un evangelio y un santo; el santo no coincide con los dos candidatos de ACI y el evangelio no se pudo cotejar. Del 15 al 20 no existía el registro del día; eso no implica que falten las fichas.
 - [x] ACI verificó las siete fechas. El catálogo mostró 453 evangelios (identidades no reconciliadas en parte del inventario) y 400 santos (cobertura verificada); varias búsquedas quedaron sin acreditar. [CI sin credenciales](https://github.com/gpersal/diocese-automation/actions/runs/49132268162) pasó. Sin correo, escrituras en el panel, publicación de contenido ni cambios a `main`.
-- [ ] Aceptación técnica pendiente: Cloudflare detuvo el acceso del runner al Ordo antes de la primera fecha (0/7). No se ejecutó el respaldo secundario ni se sustituyeron citas. Para acreditar el cotejo completo se requiere acceso operativo al Ordo o su entrega automática autorizada.
+- En esta prueba inicial Cloudflare detuvo el acceso del runner al Ordo antes de la primera fecha (0/7). No se ejecutó el respaldo secundario ni se sustituyeron citas. La entrega automática se acreditó después con el productor web.
 
 ### 2026-12-12: consulta pública sin canal directo
 
@@ -15,14 +56,14 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 - [x] Registrar los fallos del panel por etapa y preservar evidencia parcial sin mover estados editoriales. ACI mantuvo siete fechas y doce candidatos. El 14 se leyeron ambas asignaciones; para el 15–19 el calendario indicó que el día no existía.
 - [x] Diagnosticar [timeout del panel](https://github.com/gpersal/diocese-automation/actions/runs/48995357548) antes de abrir el formulario de acceso. Se añadió reintento acotado del GET inicial (no del envío de credenciales) y pruebas de 503 recuperable y 403 sin reintento.
 - [x] En la [corrida posterior](https://github.com/gpersal/diocese-automation/actions/runs/48995915677) se verificó el estado de asignaciones de las siete fechas: un evangelio y un santo leídos para el 13 y el 14; ausencia del registro del día para el 15–19. Leer una asociación no prueba que su identidad coincida con las fuentes. El informe conserva las discrepancias y no escribe en el panel.
-- [ ] La aceptación técnica sigue pendiente: el respaldo público no se presenta como acceso oficial ni activa publicaciones; sigue faltando resolver la discrepancia para automatización plena.
+- En esta prueba seguía pendiente la discrepancia del 16, resuelta después con la vista del Evangelio del Ordo. El respaldo secundario no se presenta como acceso oficial ni activa publicaciones.
 
 ## 2026-12-12: entrega del Ordo y asignaciones
 
 - [x] El exportador local del Ordo produjo y validó 7/7 citas del 13 al 19. El [piloto en Actions](https://github.com/gpersal/diocese-automation/actions/runs/48989789760) produjo las siete filas, pero Cloudflare bloqueó 7/7 antes de escoger fecha. No se intentó eludirlo ni se subieron las citas.
 - [x] ACI verificó las siete fechas y devolvió 12 candidatos en el listado mensual original. La migración de marca a EWTN no impidió esta consulta, pero no valida su nuevo santoral ni las biografías.
 - [x] Se corrigió el alcance del selector de asignaciones, la conservación de evidencia parcial y la duplicación de fechas tras fallos. El [diagnóstico aislado](https://github.com/gpersal/diocese-automation/actions/runs/48991324362) confirmó el 13: evangelio observado y santo asignado por el control de quitar, identidad no acreditada; el 14: una cita y un santo observados. En el piloto, del 15 al 19 no existía el día. Esto no prueba ausencia de fichas.
-- [ ] [Canal autorizado del Ordo](fuentes/ORDO_TABLA_ANUAL.md#canal-de-entrega-para-actions): acordar una fuente con la CEC o un productor autorizado, configurar `ORDO_REFERENCIAS_URL` y repetir una ventana móvil completa. Verificar la identidad del santo pendiente y cotejar catálogo y asignaciones con las citas reales. La aceptación técnica sigue abierta. No se escribió en el panel ni se enviaron correos.
+- [Canal de entrega del Ordo](fuentes/ORDO_TABLA_ANUAL.md#canal-de-entrega-para-actions): entonces se consideró configurar `ORDO_REFERENCIAS_URL`. El productor web posterior no requiere esa variable. No se escribió en el panel ni se enviaron correos.
 
 ## 2026-12-11: fase 2 operativa, alarma editorial
 
@@ -30,7 +71,7 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 - [x] Sustituir el piloto de tres días e input manual por siete fechas móviles en Bogotá, adquisición directa del Ordo y catálogo y asignaciones separados. La corrida no envía correos, no escribe ni tiene horario.
 - [x] Verificar el lector automático en local para el 12 al 18 de diciembre: el Ordo aportó siete citas (incluida la regla de Guadalupe) y ACI aportó 12 candidatos. Esta prueba no acredita el acceso desde GitHub.
 - [x] La [CI inicial en Linux](https://github.com/gpersal/diocese-automation/actions/runs/48903853199) pasó 100 pruebas de Python y 6 de Node. El aviso se probó con transporte simulado, incluso sin pendientes y con fallos parciales.
-- [ ] Aceptación técnica: acreditar siete citas automáticas y lectura real de catálogo y asignaciones en GitHub Actions, en modo solo resumen. Mantener el PR en borrador mientras falte esa evidencia.
+- [x] Aceptación técnica acreditada el 14 de diciembre: siete citas automáticas y lectura real de catálogo y asignaciones en GitHub Actions, en modo solo resumen. Ver la entrada del 14.
 - [x] Ejecutar el [piloto real en GitHub Actions](https://github.com/gpersal/diocese-automation/actions/runs/48903876228) en `solo_resumen`, calculando el 12–18 de diciembre en Bogotá. El informe preservó las siete fechas. ACI verificó las siete (12 candidatos); el Ordo quedó 0/7 por desafío de Cloudflare antes de abrir las fechas, en un intento y sin eludirlo. Ambos secrets permitieron la lectura del panel: 453 evangelios observados con identidades no reconciliadas y 400 santos con cobertura de inventario verificada. No se declararon fichas faltantes ni días listos.
 
 | Fecha (diciembre de 2026) | Ordo en Actions | Candidatos ACI | Día y asignaciones en el panel |

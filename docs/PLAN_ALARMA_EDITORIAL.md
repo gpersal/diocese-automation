@@ -1,6 +1,12 @@
 # Plan de construcción de la alarma editorial
 
-## Decisión vigente: Ordo como única fuente de evangelios anticipados
+## Ejecución vigente: semana del Ordo en línea
+
+Desde el 13 de diciembre de 2026, en la rama del [PR #1](https://github.com/gpersal/diocese-automation/pull/1), ejecutar `python3 scripts/alarma_lanzar.py --solo-resumen` en el equipo del operador. El [procedimiento](runbook/PILOTO_ALARMA_EDITORIAL.md) automatiza la lectura pública del Ordo y la entrega de las siete referencias a GitHub Actions. No requiere tabla privada, correo ni runner propio. El piloto no activa ejecución diaria.
+
+Rigen la [fase 2 operativa](fases/FASE_2_ALARMA_EDITORIAL.md) y la [especificación](specs/revision_anticipada_dios_hoy.spec.md): mañana a D+7 en Bogotá; evangelios del Ordo; santo de la celebración aplicable del Ordo y, en su defecto, ACI; catálogo y asignaciones independientes. El historial a continuación documenta el prototipo, no instrucciones de activación ni insumos para la prueba actual.
+
+## Antecedentes: Ordo como única fuente de evangelios anticipados
 
 **10 de diciembre de 2026.** El RSS y el listado de «Evangelio diario» de la CEC no son respaldo para la ventana futura de la alarma. El RSS devolvió la entrada del día 10, pero ninguna para el 11, 12 o 13 (Bogotá). Las entradas se identifican por fecha civil, no por una clave de semana, ciclo y celebración litúrgica. No se extrapola desde años anteriores ni desde otro calendario. Los apartados sobre la CEC que siguen registran pruebas anteriores a esta decisión. ACI Prensa sigue siendo la fuente del santoral.
 

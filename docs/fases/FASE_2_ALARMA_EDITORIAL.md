@@ -36,4 +36,4 @@ El [ensayo Ordo–CEC del 17 al 19 de diciembre](../fuentes/LECTURAS_OFICIALES_A
 
 El informe de fase 2 entrega identidades y solo ausencias confirmadas; no genera contenido. La fase 3 debe obtener el texto completo del Evangelio de «Lecturas del día» del Ordo o, cuando no aparezca, de un texto litúrgico aprobado y cotejado con la misma cita y variante. El archivo de la CEC es un candidato comprobado para recuperar pasajes, no una autorización general de reutilización. Para el santo se mantiene ACI Prensa, con verificación de identidad y citas editoriales. Si falta texto o imagen aprobada, no se publica la ficha. La creación de «Dios Hoy» reutiliza lo que ya existe, no duplica registros y nunca modifica el video.
 
-Este documento deja listo el encargo, no ejecuta la implementación ni habilita la alarma.
+La prueba de extremo a extremo se inicia con el [productor web del PR #1](../runbook/PILOTO_ALARMA_EDITORIAL.md). Los resultados reales y las limitaciones del inventario se registran en el [ToDo](../TODO.md). La ejecución periódica, el envío de avisos y la publicación no quedan habilitados.
