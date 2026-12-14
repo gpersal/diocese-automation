@@ -4,7 +4,7 @@ from datetime import date, timedelta
 import re
 from unicodedata import normalize
 
-from alarma_ordo import advent, valid_heading
+from alarma_ordo import advent, saint_observance, valid_heading
 
 
 WEEKDAYS = ("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
@@ -24,11 +24,12 @@ WEEKS = {
 ROMAN = tuple(tens + units for tens in ("", "X", "XX", "XXX")
               for units in ("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX"))
 WEEK = re.compile(r"([1-9][0-9]?|[IVX]+)\s*[ªºoa]?\s*(Sem\.|Semana|Dom\.|Domingo)\s+(.+)", re.I)
-RANKS = ("Feria", "Feria privilegiada", "Domingo", "Memoria", "Memoria obligatoria",
-         "Memoria libre", "Fiesta", "Solemnidad", "Conmemoración")
 FERIAS = ("feria", "feria privilegiada")
-COLORS = {"verde": "Verde", "morado": "Morado", "rojo": "Rojo", "rosa": "Rosado",
-          "rosado": "Rosado", "negro": "Negro", "azul": "Azul", "blanco": "Blanco"}
+NAMED_RANKS = ("memoria", "memoria obligatoria", "memoria libre", "fiesta", "solemnidad", "conmemoración")
+RANKS = (*FERIAS, "domingo", *NAMED_RANKS)
+COLORS = {"verde": "Verde", "morado": "Morado", "morada": "Morado", "rojo": "Rojo", "roja": "Rojo",
+          "rosa": "Rosado", "rosado": "Rosado", "rosada": "Rosado", "azul": "Azul",
+          "negro": "Negro", "negra": "Negro", "blanco": "Blanco", "blanca": "Blanco"}
 TRIDUUM_DETAILS = {
     "Jueves Santo": "Misa vespertina de la Cena del Señor",
     "Viernes Santo": "Celebración de la Pasión del Señor",
@@ -59,9 +60,11 @@ def _date(target, row):
 
 
 def _parts(day, heading):
-    if not valid_heading(day.isoformat(), heading) or "." not in heading:
+    prefix, _, description = heading.partition(".")
+    if (not valid_heading(day.isoformat(), heading)
+            or not re.fullmatch(r"[0-9]{1,2} (?:de )?\w+ *, *\w+ *", prefix, re.I)):
         raise _Blocked("liturgia_encabezado_no_confirmado")
-    parts = [part.strip() for part in heading.split(".", 1)[1].split(",")]
+    parts = [part.strip() for part in description.split(",")]
     # Solo el sufijo del día identifica colores. Una opción desconocida no
     # convierte las demás en una selección inequívoca.
     colors = []
@@ -77,6 +80,16 @@ def _parts(day, heading):
     if not parts or not all(parts):
         raise _Blocked("liturgia_descripcion_incompleta")
     return parts, colors, unknown
+
+
+def _color(colors, unknown):
+    if unknown or not colors:
+        return "", "liturgia_color_no_confirmado"
+    if len(colors) != 1:
+        return "", "liturgia_color_alternativo"
+    if colors[0] == "Azul":
+        return "", "liturgia_color_sin_politica"
+    return colors[0], ""
 
 
 def _week(day, season, match):
@@ -132,6 +145,15 @@ def _names(day, season):
     return []
 
 
+def _check_named_week(name, week):
+    if name and week:
+        if name == "Domingo de la Misericordia" and week == 2:
+            return
+        if (name == "Domingo de Pascua" or name.endswith(" de la Octava de Pascua")) and week == 1:
+            return
+        raise _Blocked("liturgia_semana_en_conflicto")
+
+
 def _describe(day, season, parts):
     rank = ""
     week = None
@@ -142,7 +164,7 @@ def _describe(day, season, parts):
             if week is not None:
                 raise _Blocked("liturgia_semana_en_conflicto")
             week = _week(day, season, match)
-        elif not rank and part.casefold() in (name.casefold() for name in RANKS):
+        elif not rank and part.casefold() in RANKS:
             rank = part
         else:
             descriptors.append(part)
@@ -159,9 +181,30 @@ def _describe(day, season, parts):
                 break
         if not name:
             raise _Blocked("liturgia_descripcion_no_confirmada")
-        if week and (name != "Domingo de la Misericordia" or week != 2):
-            raise _Blocked("liturgia_semana_en_conflicto")
+        _check_named_week(name, week)
     return week, rank, name
+
+
+def _celebration(day, row, rank, name, week):
+    value = _text(row.get("celebration"))
+    heading = _text(row["heading"])
+    if not value:
+        raise _Blocked("liturgia_celebracion_ausente")
+    if name:
+        if value != heading and value.casefold() != name.casefold():
+            raise _Blocked("liturgia_celebracion_en_conflicto")
+        return name
+    if value != heading and rank.casefold() in NAMED_RANKS:
+        for candidate in _names(day, row["season"]):
+            if value.casefold() == candidate.casefold():
+                _check_named_week(candidate, week)
+                return candidate
+        if saint_observance(row) == "verificado":
+            return value
+    allowed = ("", "domingo") if day.weekday() == 6 else ("", *FERIAS)
+    if value != heading or row["season"] not in WEEKS or rank.casefold() not in allowed:
+        raise _Blocked("liturgia_celebracion_no_confirmada")
+    return ""
 
 
 def _confirm_week(day, row, week, required):
@@ -172,9 +215,7 @@ def _confirm_week(day, row, week, required):
         if required and week is None:
             raise _Blocked("liturgia_domingo_sin_evidencia")
         return week, "encabezado" if week else "", {}
-    if (not isinstance(headings, list) or len(headings) != distance + 1
-            or sunday.isoformat() < row["valid_from"]
-            or _text(headings[-1]).casefold() != _text(row["heading"]).casefold()):
+    if not isinstance(headings, list) or len(headings) != distance + 1 or sunday.isoformat() < row["valid_from"]:
         raise _Blocked("liturgia_semana_sin_continuidad")
     anchor_week = None
     for offset, heading in enumerate(headings[:-1]):
@@ -192,6 +233,20 @@ def _confirm_week(day, row, week, required):
     return anchor_week, "domingo", {"date": sunday.isoformat(), "heading": headings[0]}
 
 
+def _title(day, season, name, week):
+    if name:
+        if name not in _names(day, season):
+            raise _Blocked("liturgia_titulo_sin_regla")
+        return name
+    weekday = WEEKDAYS[day.weekday()]
+    if season == EASTER and week == 1:
+        return "Domingo de Pascua" if day.weekday() == 6 else f"{weekday} de la Octava de Pascua"
+    suffix = WEEKS[season][0]
+    if day.weekday() == 6:
+        return f"Domingo {ROMAN[week]} {suffix}"
+    return f"{weekday} de la {ROMAN[week]} semana {suffix}"
+
+
 def liturgy(target, row) -> dict:
     """Analiza una fila ya validada por reading(); solo reason vacío habilita el armado."""
     row = row if isinstance(row, dict) else {}
@@ -206,32 +261,21 @@ def liturgy(target, row) -> dict:
         heading = _text(row.get("heading"))
         parts, colors, unknown = _parts(day, heading)
         result["colors"] = colors
+        headings = row.get("season_headings")
+        if isinstance(headings, list) and headings and _text(headings[-1]).casefold() != heading.casefold():
+            raise _Blocked("liturgia_listado_en_conflicto")
         week, rank, name = _describe(day, season, parts)
         result["rank"] = rank
-        celebration = _text(row.get("celebration"))
-        if not celebration or (celebration != heading and celebration.casefold() != name.casefold()):
-            raise _Blocked("liturgia_celebracion_en_conflicto")
-        if not name:
-            allowed = ("", "domingo") if day.weekday() == 6 else FERIAS
-            if season not in WEEKS or rank.casefold() not in allowed:
-                raise _Blocked("liturgia_celebracion_no_confirmada")
+        name = _celebration(day, row, rank, name, week)
         result["celebration"] = name or rank
-        if not unknown and len(colors) == 1:
-            result["color"] = colors[0]
+        result["color"], result["reason"] = _color(colors, unknown)
         week, source, anchor = _confirm_week(day, row, week, required=not name)
         result.update(week=week, week_source=source, week_anchor=anchor)
-        if name:
-            result["title"] = name
-        elif day.weekday() == 6:
-            suffix = WEEKS[season][0]
-            result["celebration"] = f"{ROMAN[week]} Domingo {suffix}"
-            result["title"] = f"Domingo {ROMAN[week]} {suffix}"
-        else:
-            result["title"] = f"{WEEKDAYS[day.weekday()]} de la {ROMAN[week]} semana {WEEKS[season][0]}"
-        if unknown or not colors:
-            raise _Blocked("liturgia_color_no_confirmado")
-        if len(colors) != 1:
-            raise _Blocked("liturgia_color_alternativo")
+        result["title"] = _title(day, season, name, week)
+        if not name and day.weekday() == 6:
+            result["celebration"] = f"{ROMAN[week]} Domingo {WEEKS[season][0]}"
+        elif not result["celebration"]:
+            result["celebration"] = result["title"]
     except _Blocked as exc:
         result["reason"] = str(exc)
     return result

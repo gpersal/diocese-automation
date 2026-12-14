@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 from zoneinfo import ZoneInfo
 
 from alarma_ordo import ORIGIN, reading, saint_observance
@@ -18,6 +19,8 @@ from panel_catalog_match import (attested_gospel_books, classify, coverage_reaso
 
 KINDS = {"evangelios": ("reference", panel_reference_key), "santos": ("name", saint_key)}
 EDITORIAL = {"faltante", "ambiguo"}
+NAME_PART = r"[^\W\d_]+(?:['’.-][^\W\d_]+)*"
+AUTHOR = re.compile(rf"Monseñor {NAME_PART}(?: {NAME_PART})+")
 ACI_DAY_ALIASES = {
     "12-16": {"san jose manyanet y vives": "san josep manyanet y vives"},
     "12-17": {"san lazaro de betania": "san lazaro"},
@@ -255,7 +258,7 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
                 elif fields.get("reason") or not fields.get("title") or not fields.get("color"):
                     issue("armado", target, {"attempts": raw_ordo.get("attempts", 1)},
                           fields.get("reason") or "metadatos_liturgicos_incompletos")
-                elif not author or not re.fullmatch(r"Monseñor [^\W\d_][^\W\d_'.-]*(?: [^\W\d_][\w'’.-]*)+", author):
+                elif not author or not AUTHOR.fullmatch(author):
                     issue("armado", target, {}, "autor_diocesano_no_configurado")
                 else:
                     state = "listo_para_armar"
@@ -302,6 +305,8 @@ def sections(report):
                 editorial.append(f"{day['date']} | asignacion de {kind}: {comparison}")
         if day["status"] == "listo_para_armar":
             ready.append(day["date"])
+        elif day.get("proposal") and day["status"] in {"ambiguo", "pendiente_editorial"}:
+            editorial.append(f"{day['date']} | revisión previa al armado: {day['status']}")
     failures = [f"{item['stage']}: {item['reason']} (intentos: {item['attempts']}) | {', '.join(item['dates'])}"
                 for item in report["issues"]]
     for item in report["items"]:
@@ -397,12 +402,30 @@ def load(path):
         return {}
 
 
+def remote_inputs_verified(report, panel, diagnostics):
+    # Editorial conflicts or a missing author must not hide successful acquisition.
+    return (
+        panel.get("source") == "panel-readonly-playwright"
+        and all(stage["observed"] and stage["coverage"] in {"cobertura_verificada", "identidades_no_validas"}
+                for stage in report["catalogue_stage"].values())
+        and not any(diagnostics.get(stage, {}).get("reason") for stage in
+                    ("panel", "catalogo", "asignaciones", "busqueda"))
+        and len(report["days"]) == 7
+        and all(day["ordo"]["status"] == "verificado"
+                and day["ordo"]["provenance"].get("acquisition") == "browser_run"
+                and day["assignment"]["status"] != "sin_verificar"
+                and day["saint_selection"]["status"] != "sin_verificar"
+                for day in report["days"])
+    )
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--as-of", default=today())
     parser.add_argument("--directory", type=Path)
     parser.add_argument("--dates", action="store_true")
     parser.add_argument("--preliminary", action="store_true")
+    parser.add_argument("--check-remote", action="store_true")
     args = parser.parse_args()
     if args.dates:
         print(*window(args.as_of))
@@ -417,7 +440,11 @@ def main():
             if item["status"] not in {"encontrado", "ambiguo"}]}), encoding="utf-8")
     else:
         (args.directory / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(github_summary(report), end="")
+        print(github_summary(report), end="", flush=True)
+        if args.check_remote and not remote_inputs_verified(report, inputs[2], inputs[5]):
+            print("::error::Lectura remota incompleta. Consulte las siete fechas y el diagnóstico del resumen.",
+                  file=sys.stderr)
+            raise SystemExit(1)
 
 
 if __name__ == "__main__":

@@ -2,7 +2,28 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
-## 2026-12-14: semana móvil y validación del PR #1
+## 2026-12-14: fase 2 remota y armado simulado
+
+- [x] Recibido el nuevo encargo de Planeación: consulta del Ordo en Cloudflare Browser Run iniciada por Actions, sin Mac, tablas precargadas ni sesiones personales. El armado con fichas existentes se prueba solo en memoria. Ni la recepción ni el piloto anterior acreditan esta entrega.
+- [x] Integrar en la rama del [PR #1](https://github.com/gpersal/diocese-automation/pull/1) la consulta directa desde Actions a Browser Run y el informe en el mismo job. Se usa una sola fecha base en Bogotá, incluso si durante la lectura cambia el día. El archivo temporal no lo aporta el operador. No hay Worker nuevo, fuente secundaria de citas ni cron.
+- [x] Probar en memoria títulos, rango, colores alternativos, semanas explícitas y ancladas en domingo con continuidad de tiempo y edición, autor y reflexión. Revalidar antes de armar, conservar días existentes y comprobar concurrencia, reintento y lectura independiente de las asociaciones. El aviso simulado separa cada alta confirmada de un guardado incierto, un fallo técnico o un caso editorial. Se probaron también la revisión sin pendientes y los fallos parciales y totales.
+- [ ] **Aceptación técnica remota pendiente.** [Corrida del 14 de diciembre en Actions](https://github.com/gpersal/diocese-automation/actions/runs/49388762373) sobre `0a18b38`, `solo_resumen`: `browser_run_no_configurado`, cero llamadas a la API y 0/7 citas. No fue un rechazo del Ordo. Faltan los dos secretos de Cloudflare del [procedimiento remoto](runbook/PILOTO_ALARMA_EDITORIAL.md). La variable de autor solo es necesaria para declarar un día listo. Repetir con los insumos automáticos en el mismo job; la prueba aislada de Planeación no completa este informe.
+
+**Resultado real por fecha.** GET del panel HTTP 200 (707 ms), ambos secretos del panel presentes. Las siete lecturas del día se confirmaron al primer intento. Catálogo: 453 evangelios, dos sin cita (cobertura acreditada solo para Marcos y Mateo), y 400 santos. Sin referencias oficiales no se ejecutaron filtros dirigidos. No se acreditan ausencias de fichas, discrepancias oficiales ni días listos. No se guardó, publicó ni envió nada.
+
+| Diciembre 2026 | [Ordo](https://web-ordo-colombiano.cec.org.co/liturgico) vía Browser Run | [ACI](https://www.aciprensa.com/santos/mes/12) de respaldo | «Dios Hoy» en el panel |
+| --- | --- | --- | --- |
+| 15 | Sin verificar | Santo coincide provisionalmente | Existe; un evangelio y un santo. Cotejo oficial pendiente. |
+| 16 | Sin verificar | Santo coincide provisionalmente | Existe; un evangelio y un santo. Sin cotejo con «Lecturas del día». |
+| 17 | Sin verificar | Provisional, sin asignación | Ausencia del día confirmada. |
+| 18 | Sin verificar | Provisional, sin asignación | Ausencia del día confirmada. |
+| 19 | Sin verificar | Provisional, sin asignación | Ausencia del día confirmada. |
+| 20 | Sin verificar | Provisional, sin asignación | Ausencia del día confirmada. |
+| 21 | Sin verificar | Provisional, sin asignación | Ausencia del día confirmada. |
+
+**Pruebas.** La [CI del primer cambio](https://github.com/gpersal/diocese-automation/actions/runs/49388768985) pasó 155 pruebas Python y 18 Node. La corrida real terminó en verde con un informe `incomplete`. Se agregó después una prueba de regresión y un control al final del job: publicar primero las siete filas en el resumen de Actions y terminar con error si la adquisición remota no se acredita. Los pendientes editoriales por sí solos no son fallos de acceso.
+
+## 2026-12-14: piloto anterior con productor en el Mac (no acredita autonomía remota)
 
 - [x] **Aceptación técnica del piloto de fase 2 en `solo_resumen`.** [Corrida real del 14 a las 09:41 en Bogotá](https://github.com/gpersal/diocese-automation/actions/runs/49311923591) en `3c008f0`: 7/7 citas oficiales con metadatos de captura, 11 candidatos de ACI en siete fechas, GET del panel HTTP 200 en 420 ms, una sesión de lectura y siete estados del día comprobados al primer intento. Se observaron 453 evangelios y 400 santos. Se confirmaron 10 filtros de evangelios y 9 de santos, con controles positivos y sin errores de búsqueda. [CI del mismo código](https://github.com/gpersal/diocese-automation/actions/runs/49311830216): 120 pruebas de Python y 14 de Node, sin fallos ni omisiones. [PR #1 para revisar](https://github.com/gpersal/diocese-automation/pull/1).
 - [ ] **Verificación editorial incompleta.** Dos fichas sin cita legible impiden acreditar unicidad para Lucas y Juan. Verificar la identidad relacionada con San Modesto y las varias coincidencias de Lc 1,26-38. Las opciones faltantes se listan aunque ya exista un santo válido. Ninguna de las cuatro asignaciones existentes difiere. El estado `incomplete` preserva estos límites; no equivale a siete días validados para publicación.

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -eu
-date_of_run=$(TZ=America/Bogota date +%F)
+date_of_run=${ALARMA_AS_OF:-$(TZ=America/Bogota date +%F)}
 umask 077
 dir=$(mktemp -d)
 trap 'rm -rf "$dir"' EXIT
@@ -54,4 +54,4 @@ else
     printf '\n'
   fi
 fi
-python3 scripts/alarma_operativa.py --as-of "$date_of_run" --directory "$dir"
+python3 scripts/alarma_operativa.py --as-of "$date_of_run" --directory "$dir" --check-remote

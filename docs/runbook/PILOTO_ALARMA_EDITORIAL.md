@@ -1,22 +1,30 @@
-# Piloto de aceptación de la alarma editorial
+# Piloto remoto de la alarma editorial
 
-## Piloto en línea de siete días (PR #1)
+## Antes de la prueba
 
-En una copia limpia y actualizada de `codex/alarma-editorial`, con Python 3.11 o posterior, Node 22 o posterior y GitHub CLI autenticada con permiso de ejecutar Actions, preparar una vez `npm ci` y `npx playwright install chromium`. El comando de prueba es:
+- Usar la rama `codex/alarma-editorial` del [PR de la alarma](https://github.com/gpersal/diocese-automation/pull/1). Ningún componente operativo depende de un Mac, de una sesión previa ni de una tabla de referencias.
+- Configurar como [secretos de Actions](https://github.com/gpersal/diocese-automation/settings/secrets/actions) `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_BROWSER_RUN_TOKEN` con un token dedicado de la cuenta y permiso [Browser Run - Edit](https://developers.cloudflare.com/browser-run/script/). El paso de extracción no recibe credenciales del panel. No copiar el token en el código, el chat o las entradas.
+- El panel utiliza los secretos existentes `DIOCESIS_USERNAME` y `DIOCESIS_PASSWORD` en un paso separado. Para evaluar el armado, definir la [variable de Actions](https://github.com/gpersal/diocese-automation/settings/variables/actions) `DIOCESIS_AUTHOR_NAME` con el valor aprobado en formato `Monseñor Nombre Apellidos`. La reflexión base es el literal diocesano `Reflexión del día:`. Si falta el autor, no se inventa ni se da por lista una fecha.
+- Para iniciar desde GitHub mientras la alarma no esté en la rama por defecto, usar el [workflow de diagnóstico](https://github.com/gpersal/diocese-automation/actions/workflows/diocesis-panel-readonly-dry-run.yml) únicamente en la rama del PR, con `alarma_remota=true` y `probe_real_panel=false`. Si la interfaz de la rama predeterminada aún no muestra ese campo, usar la CLI de GitHub **solo como disparador** de la revisión, desde cualquier cliente autorizado:
 
 ```bash
-python3 scripts/alarma_lanzar.py --solo-resumen
+gh workflow run diocesis-panel-readonly-dry-run.yml -R gpersal/diocese-automation --ref codex/alarma-editorial -f alarma_remota=true -f probe_real_panel=false
 ```
 
-Para comprobar solo la fuente pública, sin disparar Actions ni acceder al panel, usar `--solo-local`. No hay argumento para fechas, citas o archivos de entrada. No lanzar la prueba del panel desde su formulario para este fin: el comando genera los datos de la semana y despacha la alarma por sí mismo.
+## Evidencia de una corrida
 
-1. El productor local calcula mañana a D+7 en Bogotá, consulta el calendario web público del Ordo y comprueba los encabezados de cada día. No recibe ni reutiliza una sesión del panel. Si se le presenta un desafío, se detiene la consulta, conserva lo ya verificado y comunica el motivo; no cambia de red, calendario o navegador. No responde a peticiones del runner ni reenvía su tráfico.
-2. El productor transfiere a Actions mediante GitHub CLI únicamente las referencias y metadatos públicos acotados o los diagnósticos. No se transmiten textos bíblicos, credenciales del panel ni cookies. El permiso de disparo en GitHub es el límite de confianza del productor; no hay una firma de la CEC. No suministrar entradas a mano. Un disparo manual sin el productor no acredita la validación.
-3. Actions recalcula la semana y comprueba edición, fecha y día de la semana, antigüedad máxima de una hora, revisión de código, URL, cita, variante y duplicados. No usa entregas vencidas al reejecutar un job. Para otra corrida, volver a iniciar **el comando**. Las credenciales de lectura quedan en GitHub; el resumen público no incluye los identificadores ni rótulos privados del panel.
-4. Actions comprueba el arranque de Chromium y usa una sola sesión temporal del panel. El primer GET comprueba el acceso sin credenciales ni redirecciones. `Acceso GET` informa etapa, código HTTP (0 si no hubo respuesta) y milisegundos. Si hay un rechazo o desafío, se detiene. Hasta dos GET de navegador completan el límite de tres: solo se reintenta ante fallos transitorios. No se repite el envío de credenciales. Después de iniciar sesión se permite únicamente GET y HEAD. El catálogo, las asignaciones y las búsquedas dirigidas usan páginas y límites de tiempo independientes. Las lecturas realizadas se conservan si falla la siguiente etapa. Los archivos de trabajo se eliminan al salir.
-5. Abrir el enlace que devuelve el comando y revisar el resumen del job `alarma / solo-resumen`, no solo el resultado verde. Confirmar siete filas con cita, procedencia y hora de extracción, los conteos del catálogo, los controles de búsqueda y el estado de cada fecha. `incomplete` indica evidencia pendiente: consultar los motivos agrupados por etapa, intentos y fechas. `login_abrir_formulario_tiempo_agotado` es un problema anterior al envío de credenciales; no significa contraseña incorrecta. Una respuesta vacía no acredita ausencia. `faltante` en el registro diario no implica fichas ausentes; `listo_para_armar` tampoco crea el día.
+1. El runner alojado de GitHub calcula mañana a D+7 en Bogotá y envía a [Browser Run](https://developers.cloudflare.com/browser-run/script/) únicamente el código del lector y esas fechas. No hay sesión persistente ni despliegue de Worker. No reintentar ante un desafío o rechazo. No existe fuente secundaria de evangelios.
+2. El mismo job filtra la respuesta, verifica las fechas, la edición, la vigencia, la celebración, la variante y las citas. Se conserva la evidencia litúrgica del día y del domingo que confirma la semana, si aplica. El JSON temporal no es una entrada del operador ni se publica como artefacto.
+3. El cotejo conserva las fechas válidas aun si falla una fuente. Prioridad al santo aplicable del Ordo; ACI de respaldo y solo provisional si falta el Ordo. Una portada o paginación no comprobada no acredita ausencia de santos.
+4. El panel se lee en una sesión temporal: GET inicial sin credenciales, hasta dos GET del navegador, sin repetir credenciales. Tras el inicio de sesión solo se admiten GET y HEAD. Un GET HTTP 200 no prueba que el catálogo ni el calendario se hayan leído. Se evalúan por separado.
+5. Revisar las siete filas, sus fuentes, controles de búsqueda, asignaciones y diagnósticos en `alarma / solo-resumen`. El control final conserva el resumen y marca el job con error si no se acredita la lectura remota de las siete fechas o el catálogo. Un job verde no implica que no queden pendientes editoriales. `browser_run_no_configurado` significa que la configuración no permitió iniciar la API. No contar datos de otro job para completar la semana. Consultar [evidencia por fecha](../TODO.md).
+6. No hay interruptor de escritura en el workflow. El armado solo acepta el panel de prueba en memoria; valida asociaciones y relectura y prepara el [aviso simulado](../PLAN_ALARMA_EDITORIAL.md#detalle-de-días-creados-en-el-correo). El informe público no contiene el detalle privado de la relectura.
 
-Mientras la alarma no esté en la rama predeterminada, el flujo de prueba de panel tiene una entrada de productor limitada a la rama del PR, sin cambiar la prueba ordinaria. La corrida no instala un runner local, no inicia un servicio persistente y no necesita una tabla anual. Depende de que el equipo que inicia el proceso tenga acceso normal a la web oficial. Para pasar a producción hay que revisar el disparador al integrar la rama, acordar el equipo autorizado y aprobar horario y avisos por separado.
+La prueba no activa un horario ni prueba puntualidad. No hay Gmail, publicación ni cambio en el video. Para probar que el equipo estuvo físicamente apagado, registrar esta condición aparte; la independencia del código no demuestra el estado eléctrico del equipo.
+
+## Historial: piloto local anterior
+
+El piloto con productor en el equipo del operador quedó retirado. Su éxito no valida la ruta remota. Los apartados siguientes conservan antecedentes y no son instrucciones para activar el correo.
 
 ## Antecedentes del piloto de tres días
 
@@ -40,4 +48,4 @@ Mientras la alarma no esté en la rama predeterminada, el flujo de prueba de pan
 
 ## Aceptación
 
-Para la [aceptación técnica de fase 2](../specs/revision_anticipada_dios_hoy.spec.md) se requiere evidencia de una semana real en Actions sin datos manuales y las pruebas del aviso con transporte simulado. El correo real y la activación diaria requieren autorización explícita separada.
+Para la [aceptación técnica remota de fase 2](../specs/revision_anticipada_dios_hoy.spec.md) se requiere evidencia de una semana real en Actions con Browser Run, sin equipo personal ni datos manuales y las pruebas del aviso con transporte simulado. El correo real y la activación diaria requieren autorización explícita separada.

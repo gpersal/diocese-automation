@@ -2,9 +2,7 @@
 
 ## Ejecución vigente: semana del Ordo en línea
 
-Desde el 13 de diciembre de 2026, en la rama del [PR #1](https://github.com/gpersal/diocese-automation/pull/1), ejecutar `python3 scripts/alarma_lanzar.py --solo-resumen` en el equipo del operador. El [procedimiento](runbook/PILOTO_ALARMA_EDITORIAL.md) automatiza la lectura pública del Ordo y la entrega de las siete referencias a GitHub Actions. No requiere tabla privada, correo ni runner propio. El piloto no activa ejecución diaria.
-
-Rigen la [fase 2 operativa](fases/FASE_2_ALARMA_EDITORIAL.md) y la [especificación](specs/revision_anticipada_dios_hoy.spec.md): mañana a D+7 en Bogotá; evangelios del Ordo; santo de la celebración aplicable del Ordo y, en su defecto, ACI; catálogo y asignaciones independientes. El historial a continuación documenta el prototipo, no instrucciones de activación ni insumos para la prueba actual.
+Usar la [guía del piloto remoto](runbook/PILOTO_ALARMA_EDITORIAL.md). El mismo job de Actions calcula las fechas, consulta el Ordo con Browser Run, comprueba los candidatos de ACI y lee catálogo y asignaciones. No usa ordenador personal ni tabla preparada. El informe se consulta en Actions. La [fase 2](fases/FASE_2_ALARMA_EDITORIAL.md) incluye el armado con fichas existentes, por ahora exclusivamente simulado. La fase 3 crea fichas faltantes. El historial del prototipo no autoriza activación ni correo.
 
 ## Antecedentes: Ordo como única fuente de evangelios anticipados
 
@@ -151,7 +149,29 @@ Para la primera revisión del panel se puede usar el equipo local con una sesió
 
 ## Decisión sobre el correo
 
-**Avisos al buzón.** Enviar un correo agrupado cuando se confirme un faltante o haya una coincidencia ambigua. Incluir fecha, cita o nombre, estado y enlace al módulo del panel. Si falla una fuente o el acceso, conservar el estado `sin_verificar` y marcar la corrida como técnicamente incompleta en Actions. Si se elige explícitamente `avisos` desde `main`, enviar un diagnóstico técnico con estados de las etapas y enlace a la corrida, incluso si no hay faltantes confirmados. No incluir registros sin verificar como pendientes editoriales. El envío técnico aceptado se registra una vez por fecha base; un fallo de envío no se registra como entregado. El modo por defecto sigue siendo `solo_resumen`, sin programación. La recepción del aviso ficticio quedó confirmada; queda pendiente validar un aviso de una revisión real y acordar un canal independiente para fallos del propio correo.
+**Diseño de avisos al buzón.** Preparar un informe agrupado con fecha, cita o nombre, estado y enlace al módulo del panel cuando corresponda. Separar faltantes y ambigüedades confirmados de los días listos para armar y los fallos técnicos. Una corrida incompleta conserva los resultados sanos y explica qué quedó `sin_verificar`; una corrida verificada sin pendientes lo confirma. No enviar ahora. Para la operación programada sigue pendiente acordar un canal independiente para fallos del propio correo.
+
+### Detalle de días creados en el correo
+
+Cuando se habilite el envío, agregar una sección «Días creados y verificados», ordenada por fecha. Para cada alta de esa corrida, indicar la fecha y un enlace al día si existe un enlace estable sin parámetros sensibles. Mostrar en líneas separadas los valores **releídos del panel**: título del día; fecha; evangelio (nombre visible y cita completa verificada); santo (nombre visible); color aplicado (indicar si se seleccionó o fue el valor por defecto); autor; y texto visible de la reflexión que se guardó. En el alta inicial, la reflexión debe ser `Reflexión del día:`. No sustituir la relectura por los valores que se intentó guardar ni incluir IDs internos, credenciales, HTML del editor, biografía o texto completo del Evangelio.
+
+Formato de cada bloque (plantilla, no un alta real):
+
+```text
+Día creado y verificado: [fecha]
+Título del día: [título mostrado en el panel]
+Fecha: [fecha releída]
+Evangelio del día: [nombre visible] ([cita completa])
+Santo del día: [nombre visible]
+Color del día: [color aplicado] ([seleccionado | por defecto])
+Autor: [nombre visible]
+Reflexión del día: «[texto visible guardado]»
+Ver día: [enlace, si está disponible]
+```
+
+Un registro que ya existía no se cuenta como creado. Si falta confirmar un campo o el guardado no coincide con lo esperado, ubicarlo en «Guardados sin confirmar» con la fecha, el campo y el motivo; cuando se hayan podido leer ambos valores, mostrar esperado y observado. No presentarlo como alta verificada ni repetir el guardado automáticamente sin comprobar si el día existe. El correo simulado debe cubrir un alta completa, un color por defecto, una diferencia o lectura incompleta y una repetición sin altas nuevas.
+
+### Opciones de envío
 
 **Primera opción: Gmail API.** Autorizar `gmail.send` para una cuenta remitente, idealmente dedicada a avisos. Google limita el token a enviar correo en nombre de esa cuenta. El destinatario se fija en la configuración del workflow. El alcance de Google por sí solo permite enviar a cualquier destinatario. Para una restricción exigible incluso si el token se copia, haría falta un servicio intermediario que custodie la credencial y valide la lista de destinatarios. Si el correo solo debe llegar a Gmail, un proveedor transaccional puede entregarlo allí sin autorizar la cuenta receptora. [Permisos de Gmail API](https://developers.google.com/workspace/gmail/api/auth/scopes)
 
@@ -236,10 +256,10 @@ Abrir **Google Auth Platform → Audience** en el proyecto al que pertenece el `
 
 Guardar en el diagnóstico solo el código breve del error o una captura de **Audience** con los datos privados ocultos. El consentimiento sigue pendiente hasta que el comando local confirme que guardó la autorización. [Audiencia de Google Auth Platform](https://support.google.com/cloud/answer/15549945?hl=en-MC) · [Códigos de error](https://support.google.com/accounts/answer/16668185)
 
-## Criterio de cierre
+## Criterio de cierre del prototipo anterior
 
 La revisión queda validada cuando una corrida real obtiene un resultado sustentado por fecha y por tipo de registro para los tres días. Una ausencia requiere evidencia de cobertura. Un fallo de origen o acceso queda `sin_verificar` con motivo explícito y mantiene el piloto pendiente de validación. La alarma queda operativa cuando, además, se verifica la recepción del aviso en el buzón designado. El Orquestador reporta ambos estados por separado.
 
-## Encargo para el Orquestador
+## Encargo histórico para el Orquestador
 
 > Toma la unidad `alarma_dios_hoy` registrada en `docs/agentes/MATRIZ_EJECUCION.md` y usa este plan como alcance. Parte del PR #1 y del resultado del piloto de diciembre. Prioriza el diagnóstico del panel y la verificación de las fuentes para tres fechas móviles. Conserva los resultados parciales y trabaja el canal de entrega con una muestra independiente. Entrega el reporte por fecha, la evidencia redactada del acceso, las pruebas de la clasificación y el siguiente paso concreto por cada bloqueo. Valida primero la operación de solo lectura. Deja el guardado de «Dios Hoy» y la generación de contenido para las etapas siguientes.

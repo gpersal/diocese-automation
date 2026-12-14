@@ -2,16 +2,32 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from alarma_lanzar import collect, prepare
+from alarma_lanzar import collect, main, prepare
 from alarma_operativa import window
 from alarma_ordo import ORIGIN
 
 
 class OnlineProduction(unittest.TestCase):
+    def test_runner_freezes_bogota_date_before_midnight_during_collection(self):
+        with TemporaryDirectory() as folder:
+            env_file = Path(folder) / "env"
+            start = datetime(2026, 12, 1, 4, 59, 59, tzinfo=timezone.utc)
+            with patch.dict("os.environ", GITHUB_ACTIONS="true", RUNNER_ENVIRONMENT="github-hosted",
+                            GITHUB_ENV=str(env_file)), patch.object(sys, "argv", [
+                    "alarma_lanzar.py", "--output", str(Path(folder) / "data.json")]), \
+                    patch("alarma_lanzar.datetime") as clock, patch("alarma_lanzar.collect") as reader, \
+                    patch("builtins.print"):
+                clock.now.return_value = start
+                reader.return_value = prepare({}, start)
+                main()
+                reader.assert_called_once_with(start)
+                self.assertEqual(env_file.read_text(), "ALARMA_AS_OF=2026-11-30\n")
+
     def setUp(self):
         self.now = datetime(2026, 12, 14, 1, tzinfo=timezone.utc)
         self.dates = window("2026-12-13")

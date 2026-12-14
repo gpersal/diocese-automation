@@ -12,7 +12,8 @@ const credentials = { account: "a".repeat(32), token: "private-test-token" };
 test("el listado conserva el domingo, no cruza ediciones ni sustituye un detalle distinto", () => {
   assert.deepEqual(weekHeadings(dates[2], headers, headers[4]), headers);
   assert.deepEqual(weekHeadings(dates[2], headers.slice(1), headers[4]), []);
-  assert.deepEqual(weekHeadings(dates[2], headers, headers[4] + " o Rojo"), []);
+  assert.deepEqual(weekHeadings(dates[2], headers, headers[4] + " o Rojo"), [headers[4]]);
+  assert.deepEqual(weekHeadings(dates[2], headers.slice(2), headers[4] + " o Rojo"), [headers[4]]);
   assert.deepEqual(weekHeadings(dates[2], [...headers, headers[1]], headers[4]), []);
 });
 

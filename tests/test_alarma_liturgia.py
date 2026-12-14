@@ -75,6 +75,7 @@ class AdventTest(unittest.TestCase):
             [full[0], full[2], full[1], *full[3:]], [None, *full[1:]],
             [full[0].replace("13 diciembre", "6 diciembre"), *full[1:]],
             [full[0].replace("domingo", "lunes"), *full[1:]],
+            [full[0].replace("domingo.", "domingo / 14 diciembre, lunes."), *full[1:]],
             ["13 diciembre, domingo. Morado", *full[1:]],
             [full[0].replace("Adviento", "Cuaresma"), *full[1:]],
             [full[0].replace("3ª", "4ª"), *full[1:]],
@@ -142,6 +143,32 @@ class AdventTest(unittest.TestCase):
     def test_explicit_week_does_not_require_derivation(self):
         row = dict(advent(15), season_headings=[])
         self.assertEqual(liturgy(row["date"], row)["week_source"], "encabezado")
+
+    def test_no_invented_rank_when_the_header_only_has_a_week(self):
+        heading = ADVENT[2].replace(", Feria", "")
+        row = dict(advent(15), season_headings=[], heading=heading, celebration=heading)
+        info = liturgy(row["date"], row)
+        self.assertEqual(info["rank"], "")
+        self.assertEqual(info["title"], "Martes de la III semana de Adviento")
+        self.assertEqual(info["reason"], "")
+
+    def test_listing_and_detail_must_agree_on_the_target_color(self):
+        row = advent(16)
+        row["season_headings"][-1] = row["heading"].replace("Morado", "Blanco")
+        info = liturgy(row["date"], row)
+        self.assertTrue(info["reason"])
+        self.assertEqual(info["color"], "")
+        self.assertEqual(info["title"], "")
+
+    def test_named_memorial_is_preserved_without_inventing_a_title(self):
+        name = "San Juan de la Cruz, presbítero y doctor de la Iglesia"
+        info = liturgy("2026-12-14", dict(advent(14), celebration=name))
+        self.assertEqual(info["celebration"], name)
+        self.assertEqual(info["week"], 3)
+        self.assertEqual(info["rank"], "Memoria obligatoria")
+        self.assertEqual(info["color"], "Blanco")
+        self.assertTrue(info["reason"])
+        self.assertEqual(info["title"], "")
 
 
 def fixture(target, season, heading, name="", history=()):
@@ -241,6 +268,11 @@ class SeasonsTest(unittest.TestCase):
         info = liturgy("2026-04-13", row)
         self.assertEqual(info["title"], "Lunes de la II semana de Pascua")
         self.assertEqual(info["week_anchor"], dict(date="2026-04-12", heading=sunday))
+        row["season_headings"][0] = sunday.replace("II Dom.", "III Dom.")
+        info = liturgy("2026-04-13", row)
+        self.assertTrue(info["reason"])
+        self.assertEqual(info["title"], "")
+        self.assertIsNone(info["week"])
 
     def test_variants_and_unverified_names_are_not_portal_titles(self):
         for target, season, heading, name in [
@@ -265,3 +297,38 @@ class SeasonsTest(unittest.TestCase):
         self.assertEqual(info["colors"], ["Verde", "Blanco"])
         self.assertEqual(info["color"], "")
         self.assertTrue(info["reason"])
+
+    def test_separate_known_solemnity_and_rank(self):
+        target = "2026-12-25"
+        row = fixture(target, "Tiempo de Navidad", "25 diciembre, viernes. Solemnidad, Blanco",
+                      "Navidad del Señor")
+        info = liturgy(target, row)
+        self.assertEqual(info["reason"], "")
+        self.assertEqual(info["title"], "Navidad del Señor")
+        self.assertEqual(info["rank"], "Solemnidad")
+        self.assertEqual(info["color"], "Blanco")
+
+    def test_easter_first_week_never_produces_an_ordinary_numbered_title(self):
+        row = fixture("2026-04-06", "Tiempo pascual", "6 abril, lunes. I Sem. de Pascua, Feria, Blanco")
+        info = liturgy("2026-04-06", row)
+        self.assertEqual(info["title"], "Lunes de la Octava de Pascua")
+        self.assertEqual(info["week"], 1)
+        self.assertEqual(info["week_source"], "encabezado")
+
+    def test_color_aliases_and_unapproved_blue(self):
+        for target, season, description, literal, expected in [
+            ("2026-04-03", "Triduo pascual", "3 abril, viernes. Viernes Santo", "Roja", "Rojo"),
+            ("2026-04-05", "Tiempo pascual", "5 abril, domingo. Domingo de Pascua", "blanca", "Blanco"),
+            ("2026-12-13", "Tiempo de Adviento", "13 diciembre, domingo. 3ª Sem. de Adviento", "Rosa", "Rosado"),
+            ("2026-03-15", "Tiempo de Cuaresma", "15 marzo, domingo. IV Dom. de Cuaresma", "Rosada", "Rosado"),
+            ("2027-01-01", "Tiempo de Navidad", "1 enero, viernes. Santa María, Madre de Dios", "Azul", "Azul"),
+        ]:
+            with self.subTest(literal=literal):
+                row = fixture(target, season, f"{description}, {literal}")
+                info = liturgy(target, row)
+                self.assertEqual(info["colors"], [expected])
+                if expected == "Azul":
+                    self.assertTrue(info["reason"])
+                    self.assertEqual(info["color"], "")
+                else:
+                    self.assertEqual(info["color"], expected)

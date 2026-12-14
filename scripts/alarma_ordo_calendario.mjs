@@ -31,6 +31,12 @@ export function calendarReader() {
   }
 
   function weekHeadings(date, headings, detailHeading) {
+    // Retain a conflicting listing even if the Sunday is missing. An empty list
+    // would otherwise allow an explicit week to hide a conflicting color.
+    const normalized = text => text.trim().replace(/\s+/g, " ").toLowerCase();
+    const targetLabel = label(date);
+    const listed = headings.find(text => targetLabel.test(text.trim()));
+    if (listed && normalized(listed) !== normalized(detailHeading)) return [listed.trim()];
     const day = new Date(date + "T12:00:00Z");
     const count = day.getUTCDay() + 1;
     const rows = [];
@@ -45,8 +51,7 @@ export function calendarReader() {
       rows.push(headings[index].trim());
       previous = index;
     }
-    const normalized = text => text.trim().replace(/\s+/g, " ").toLowerCase();
-    return normalized(rows.at(-1)) === normalized(detailHeading) ? rows : [];
+    return rows;
   }
 
   function citationFromMisa(text) {

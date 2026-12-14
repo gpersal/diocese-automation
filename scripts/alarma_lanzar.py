@@ -93,6 +93,10 @@ def main():
     if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
         parser.error("La adquisición requiere un runner alojado por GitHub.")
     now = datetime.now(timezone.utc)
+    # A browser session may cross midnight before the panel is opened.
+    if os.environ.get("GITHUB_ENV"):
+        with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as env:
+            env.write(f"ALARMA_AS_OF={now.astimezone(BOGOTA).date().isoformat()}\n")
     data = collect(now)
     args.output.write_text(json.dumps(data), encoding="utf-8")
     print("Browser Run: intentos de API:", data["browser_attempts"],

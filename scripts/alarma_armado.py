@@ -10,8 +10,8 @@ from panel_catalog_match import coverage_reason, indexed, panel_reference_key, r
 
 FORM = ("date", "title", "author", "reflection", "color", "color_mode")
 LINKS = ("gospel_id", "saint_id")
-ASSOCIATIONS = LINKS + ("gospel_name", "gospel", "variant", "saint")
-VISIBLE = FORM + ("gospel_name", "gospel", "variant", "saint")
+DETAILS = ("gospel_name", "gospel", "variant", "saint")
+VISIBLE = FORM + DETAILS
 LABELS = {
     "date": "Fecha", "title": "Título del día", "author": "Autor", "reflection": "Reflexión del día",
     "color": "Color del día", "color_mode": "Modo de color", "gospel_name": "Nombre del evangelio",
@@ -70,6 +70,18 @@ def _visible(value):
             and len(value) <= 240 and "<" not in value and ">" not in value and "://" not in value)
 
 
+def _valid_form(form, liturgy):
+    return (
+        all(_visible(form.get(key)) for key in FORM + ("saint", "gospel", "variant"))
+        and all(type(form.get(key)) in (str, int) and str(form[key]).strip() for key in LINKS)
+        and form["author"].startswith("Monseñor ") and len(form["author"].split()) >= 3
+        and form["reflection"] == "Reflexión del día:"
+        and form["color_mode"] in ("seleccionado", "por defecto")
+        and isinstance(liturgy, dict) and not liturgy.get("reason")
+        and liturgy.get("title") == form["title"] and liturgy.get("color") == form["color"]
+    )
+
+
 def _eligible(day):
     if not all(isinstance(day.get(k), dict) for k in ("proposal", "assignment", "ordo", "saint_selection")):
         return False
@@ -78,13 +90,9 @@ def _eligible(day):
     form, assignment = day["proposal"], day["assignment"]
     ordo, selection = day["ordo"], day["saint_selection"]
     return (
-        form.get("date") == day["date"]
-        and all(_visible(form.get(key)) for key in FORM + ("saint", "gospel", "variant"))
-        and all(type(form.get(key)) in (str, int) and str(form[key]).strip() for key in LINKS)
-        and form["author"].startswith("Monseñor ") and len(form["author"].split()) > 1
-        and form["reflection"] == "Reflexión del día:"
-        and form["color_mode"] in ("seleccionado", "por defecto")
+        form.get("date") == day["date"] and _valid_form(form, ordo.get("liturgy"))
         and assignment.get("status") == "faltante" and assignment.get("day_observed") is False
+        and not assignment.get("saint_identity_unverified")
         and assignment.get("gospel") == [] and assignment.get("saint") == []
         and assignment.get("comparison") == {"evangelio": "sin_asignar", "santo": "sin_asignar"}
         and ordo.get("status") == "verificado"
@@ -142,7 +150,7 @@ def _references(day, catalogue):
             expected.update(gospel_name=match.get("title"), gospel=match["reference"], variant=match.get("variant"))
         else:
             expected["saint"] = match["name"]
-    if expected["variant"] != form["variant"] or not all(_visible(expected[k]) for k in ASSOCIATIONS if k not in LINKS):
+    if expected["variant"] != form["variant"] or not all(_visible(expected[k]) for k in DETAILS):
         return "sin_verificar", {}
     return "", expected
 
@@ -179,7 +187,7 @@ def _assemble(day, panel, evidence):
             return "sin_verificar"
         if any(current.get(k) and current[k] != references[k] for k in LINKS):
             return "ambiguo"
-        if not all(current.get(k) for k in ASSOCIATIONS):
+        if not all(current.get(k) for k in LINKS + DETAILS):
             return "pendiente_editorial"
         return "ambiguo" if _compare(references, current) else "ya_asignado"
     if day["status"] != "listo_para_armar" or target not in panel.absent:
@@ -192,13 +200,19 @@ def _assemble(day, panel, evidence):
     panel.absent.remove(target)
     problems = []
     try:
-        if not panel._save(form):
-            return "sin_verificar"
+        saved = panel._save(form)
     except (TimeoutError, ConnectionError):
+        saved = None
+    if saved is False:
+        return "sin_verificar"
+    if saved is not True:
         problems.append(dict(field="Guardado", reason="respuesta incierta"))
     try:
         observed = panel._read(target)
-        problems.extend(_compare(expected, observed))
+        if not isinstance(observed, dict) or not observed:
+            problems.append(dict(field="Relectura", reason="lectura incompleta"))
+        else:
+            problems.extend(_compare(expected, observed))
     except (TimeoutError, ConnectionError):
         problems.append(dict(field="Relectura", reason="lectura interrumpida"))
     if problems:
@@ -213,21 +227,30 @@ def simulate(report, panel):
     if type(panel) is not FixturePanel:
         raise TypeError("Se requiere un FixturePanel en memoria")
     result = deepcopy(report)
-    evidence = result["armado"] = {}
+    result.pop("armado", None)
+    evidence = {}
     dates = Counter(day.get("date") for day in result["days"])
     for day in result["days"]:
-        if day.get("status") not in ("listo_para_armar", "dia_creado", "guardado_no_confirmado") or not day.get("proposal"):
+        if not day.get("proposal") or day.get("status") not in (
+                "listo_para_armar", "dia_creado", "guardado_no_confirmado"):
             continue
         target = day.get("date")
         lock = panel._locks.get(target)
         if not lock or dates[target] != 1:
             day["status"] = "sin_verificar"
-            continue
-        with lock:
-            if result.get("timezone") != "America/Bogota" or result.get("as_of") != panel.as_of:
-                day["status"] = "sin_verificar"
-            else:
-                day["status"] = _assemble(day, panel, evidence)
+        else:
+            with lock:
+                if result.get("timezone") != "America/Bogota" or result.get("as_of") != panel.as_of:
+                    day["status"] = "sin_verificar"
+                else:
+                    day["status"] = _assemble(day, panel, evidence)
+        if day["status"] in {"sin_verificar", "guardado_no_confirmado"}:
+            result["verification_status"] = "incomplete"
+        if day["status"] == "sin_verificar":
+            result["issues"].append(dict(stage="armado", reason="revalidacion_no_acreditada",
+                                         dates=[target], attempts=1))
+    if evidence:
+        result["armado"] = evidence
     return result
 
 

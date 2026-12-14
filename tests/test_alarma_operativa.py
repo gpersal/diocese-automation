@@ -1,5 +1,7 @@
 import json
+import subprocess
 import sys
+from tempfile import TemporaryDirectory
 import unittest
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -265,6 +267,36 @@ class AlarmBehavior(unittest.TestCase):
         transport = Mock()
         deliver_notice(report, transport)
         self.assertIn("Sin pendientes", transport.call_args.args[0])
+
+    def test_remote_check_preserves_the_report_but_fails_on_unavailable_inputs(self):
+        script = Path(__file__).resolve().parents[1] / "scripts" / "alarma_operativa.py"
+        source, aci, panel, assignments = self.inputs()
+        panel["source"] = "panel-readonly-playwright"
+        for row in source["items"]:
+            row["acquisition"] = "browser_run"
+        with TemporaryDirectory() as folder:
+            def check(ok):
+                for key, data in (("ordo", source), ("aci", aci), ("catalogue", panel), ("assignments", assignments)):
+                    Path(folder, key + ".json").write_text(json.dumps(data))
+                result = subprocess.run([sys.executable, str(script), "--directory", folder,
+                                         "--as-of", "2026-12-11", "--check-remote"], capture_output=True, text=True)
+                self.assertEqual(result.returncode, 0 if ok else 1, result.stderr)
+                self.assertEqual(sum(line.startswith("| 2026-12-") for line in result.stdout.splitlines()), 7)
+                self.assertEqual("::error::" in result.stderr, not ok)
+            check(True)  # Editorial issues alone do not mean the reader failed.
+            panel["coverage"]["santos"]["complete"] = False
+            check(False)
+            panel["coverage"]["santos"]["complete"] = True
+            aci["items"][1]["status"] = "sin_verificar"
+            check(False)
+            aci["items"][1]["status"] = "verificado"
+            source["items"][0]["acquisition"] = "archivo_autorizado"
+            check(False)
+            source["items"][0]["acquisition"] = "browser_run"
+            assignments["items"].pop()
+            check(False)
+            source["items"] = []
+            check(False)
 
     def test_ready_when_absent_but_not_when_interrupted(self):
         inputs = self.inputs(False)
