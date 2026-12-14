@@ -4,6 +4,40 @@ import { chromium } from "playwright";
 import { citationFromMisa, collect, edition } from "../scripts/alarma_ordo_calendario.mjs";
 import { readDay, readWithRetry } from "../scripts/alarma_asignaciones.mjs";
 import { loadLoginForm } from "../scripts/panel_manifest_probe.mjs";
+import { runPanel } from "../scripts/alarma_panel.mjs";
+
+test("una sola sesión para todas las lecturas, incluso si falla el catálogo", async () => {
+  const calls = [];
+  const diagnostics = {};
+  await runPanel({
+    login: async () => calls.push("login"),
+    catalogo: async () => { calls.push("catalogo"); throw new Error("dato privado"); },
+    asignaciones: async () => calls.push("asignaciones"),
+    busqueda: async () => calls.push("busqueda"),
+    record: async (stage, result) => { diagnostics[stage] = result; },
+  });
+  assert.deepEqual(calls, ["login", "catalogo", "asignaciones"]);
+  assert.equal(diagnostics.catalogo.reason, "lectura_no_completada");
+  assert.equal(diagnostics.asignaciones.reason, "");
+});
+
+test("fallo de inicio no reenvía credenciales y preserva los intentos del GET", async () => {
+  let count = 0;
+  const diagnostics = {};
+  await runPanel({
+    login: async progress => {
+      count++;
+      progress("reintento_formulario_1");
+      progress("reintento_formulario_2");
+      progress("abrir_formulario");
+      throw Object.assign(new Error("privado"), { name: "TimeoutError" });
+    },
+    record: async (stage, result) => { diagnostics[stage] = result; },
+  });
+  assert.equal(count, 1);
+  assert.deepEqual(diagnostics.catalogo, { attempts: 3, reason: "login_abrir_formulario_tiempo_agotado" });
+  assert.deepEqual(diagnostics.asignaciones, diagnostics.catalogo);
+});
 
 test("el calendario conserva puntuacion y rechaza variantes sin resolver", () => {
   assert.equal(citationFromMisa("Misa\nIs 7,1 / Sal 1,4 / Jn 1,6-8.19-28."), "Jn 1,6-8.19-28");

@@ -225,19 +225,33 @@ export async function readDay(page, date, catalogue = []) {
   }
 }
 
+async function saveAssignments(output, items) {
+  await writeFile(output + ".tmp", JSON.stringify({ items }), { mode: 0o600 });
+  await rename(output + ".tmp", output);
+}
+
+export async function readAssignments(page, output, dates, inventory) {
+  const items = [];
+  const names = Array.isArray(inventory?.santos) ? inventory.santos.map(row => row?.name)
+    .filter(value => typeof value === "string" && value.length > 2 && value.length < 160) : [];
+  for (const date of dates) {
+    items.push(await readWithRetry(date, () => readDay(page, date, names)));
+    const result = items.at(-1);
+    if (process.env.GITHUB_ACTIONS === "true") {
+      console.log([date, result.status, result.attempts, result.reason || "lectura_confirmada",
+        result.signals?.join(",")].filter(value => value !== undefined).join(" "));
+    }
+    await saveAssignments(output, items);
+  }
+}
+
 async function main(output, dates) {
   const items = [];
   const inventory = process.env.ALARMA_CATALOGUE_FILE
     ? await readFile(process.env.ALARMA_CATALOGUE_FILE, "utf8").then(JSON.parse).catch(() => null) : null;
-  const names = Array.isArray(inventory?.santos) ? inventory.santos.map(row => row?.name)
-    .filter(value => typeof value === "string" && value.length > 2 && value.length < 160) : [];
-  const save = async () => {
-    await writeFile(output + ".tmp", JSON.stringify({ items }), { mode: 0o600 });
-    await rename(output + ".tmp", output);
-  };
   if (!process.env.DIOCESIS_USERNAME || !process.env.DIOCESIS_PASSWORD) {
     for (const date of dates) items.push({ date, status: "sin_verificar", reason: "secrets_no_disponibles", attempts: 0 });
-    return save();
+    return saveAssignments(output, items);
   }
   const browser = await chromium.launch();
   try {
@@ -260,18 +274,10 @@ async function main(output, dates) {
       const reason = "login_" + loginStage + "_" + (code ? "http_" + code : observed ||
         (error.name === "TimeoutError" ? "tiempo_agotado" : "no_confirmado"));
       for (const date of dates) items.push({ date, status: "sin_verificar", reason, attempts: loginAttempts });
-      return save();
+      return saveAssignments(output, items);
     }
     phase = "read";
-    for (const date of dates) {
-      items.push(await readWithRetry(date, () => readDay(page, date, names)));
-      const result = items.at(-1);
-      if (process.env.GITHUB_ACTIONS === "true") {
-        console.log([date, result.status, result.attempts, result.reason || "lectura_confirmada",
-          result.signals?.join(",")].filter(value => value !== undefined).join(" "));
-      }
-      await save();
-    }
+    await readAssignments(page, output, dates, inventory);
   } finally {
     await browser.close();
   }

@@ -323,7 +323,8 @@ export async function loginPanelReadonly(page, onProgress = () => {}) {
 export async function loadLoginForm(page, onProgress = () => {}, wait = ms => new Promise(resolve => setTimeout(resolve, ms))) {
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      const response = await page.goto(LOGIN_URL, { waitUntil: "domcontentloaded", timeout: 20_000 });
+      // A slow DOM is not a failed GET. Wait for the controls separately before login.
+      const response = await page.goto(LOGIN_URL, { waitUntil: "commit", timeout: 35_000 });
       if (!response || ![408, 500, 502, 503, 504].includes(response.status()) || attempt === 3) return response;
     } catch (error) {
       if (attempt === 3 || (error.name !== "TimeoutError" &&

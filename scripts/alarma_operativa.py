@@ -70,7 +70,10 @@ def match_assignment(values, expected, normalize, *, known, read, optional=False
 def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None):
     ordo_by_day, aci_by_day, assignments_by_day = map(by_date, (ordo, aci, assignments))
     dates = window(as_of)
-    targeted, diagnostics = targeted or {}, diagnostics or {}
+    targeted, diagnostics = targeted or {}, dict(diagnostics or {})
+    if diagnostics.get("panel", {}).get("reason"):
+        for stage in ("catalogo", "asignaciones", "busqueda"):
+            diagnostics.setdefault(stage, diagnostics["panel"])
     panel_available = bool(panel)
     panel = dict(panel)
     for kind in KINDS:

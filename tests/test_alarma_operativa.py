@@ -332,6 +332,26 @@ class AlarmBehavior(unittest.TestCase):
                              "docs/specs/contratos/alarma_operativa.schema.json").read_text())
         self.assertEqual(validate_value(value=failed, schema=schema, root_schema=schema, path="$"), [])
 
+    def test_shared_login_failure_and_interrupted_session_preserve_verified_stages(self):
+        source, aci, panel, assignments = self.inputs()
+        login = {"attempts": 3, "reason": "login_abrir_formulario_tiempo_agotado"}
+        report = build("2026-12-11", source, aci, {}, {},
+                       diagnostics={"catalogo": login, "asignaciones": login})
+        self.assertEqual({row["stage"] for row in report["issues"]}, {"catalogo", "asignaciones"})
+        for issue in report["issues"]:
+            self.assertEqual(issue["reason"], login["reason"])
+            self.assertEqual(issue["attempts"], 3)
+            self.assertEqual(issue["dates"], window("2026-12-11"))
+        assignments["items"] = assignments["items"][:1]
+        report = build("2026-12-11", source, aci, panel, assignments,
+                       diagnostics={"catalogo": {"attempts": 1, "reason": ""},
+                                    "panel": {"attempts": 1, "reason": "tiempo_agotado"}})
+        self.assertEqual(report["days"][0]["status"], "ya_asignado")
+        self.assertTrue(all(row["status"] == "sin_verificar" for row in report["days"][1:]))
+        issue = next(row for row in report["issues"] if row["stage"] == "asignaciones")
+        self.assertEqual(issue["reason"], "tiempo_agotado")
+        self.assertEqual(issue["dates"], window("2026-12-11")[1:])
+
     def test_directed_search_and_reconciled_inventory_are_required_for_absence(self):
         ordo_data, aci, index, assignments = self.inputs(False)
         index["evangelios"][0]["reference"] = "Mt 5,17-19"

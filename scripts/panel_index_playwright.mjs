@@ -561,6 +561,14 @@ async function fromFixtures(args) {
   });
 }
 
+export async function readPanelIndex(page, args) {
+  const payload = await readCatalogues(page, { evangelios: EVANGELIOS_URL, santos: SANTOS_URL }, args.maxItems,
+    (kind) => args.debug ? dumpDebug(page, args.debugDir, kind).catch(() => {}) : undefined,
+    args.readAttempts);
+  if (payload.coverage.evangelios.complete) await readDeclaredBooks(page, payload);
+  return payload;
+}
+
 async function fromPanel(args) {
   if (!args.manualLogin && (!process.env.DIOCESIS_USERNAME || !process.env.DIOCESIS_PASSWORD)) {
     throw new Error("Faltan variables de entorno: DIOCESIS_USERNAME, DIOCESIS_PASSWORD.");
@@ -586,11 +594,7 @@ async function fromPanel(args) {
       await loginPanelReadonly(page, (event) => loginEvents.add(event));
     }
     stage = "read";
-    const payload = await readCatalogues(page, { evangelios: EVANGELIOS_URL, santos: SANTOS_URL }, args.maxItems,
-      (kind) => args.debug ? dumpDebug(page, args.debugDir, kind).catch(() => {}) : undefined,
-      args.readAttempts);
-    if (payload.coverage.evangelios.complete) await readDeclaredBooks(page, payload);
-    return payload;
+    return await readPanelIndex(page, args);
   } catch (error) {
     if (args.debug) {
       await dumpDebug(page, args.debugDir, "error");

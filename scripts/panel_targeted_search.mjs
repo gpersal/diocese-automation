@@ -145,12 +145,7 @@ async function collect(page, kind, items, onProgress, diagnostic) {
   return [...results.values()];
 }
 
-async function main() {
-  const [input, output] = process.argv.slice(2);
-  if (!process.env.DIOCESIS_USERNAME || !process.env.DIOCESIS_PASSWORD) {
-    throw new Error("Faltan variables de entorno: DIOCESIS_USERNAME, DIOCESIS_PASSWORD.");
-  }
-  if (!input || !output) throw new Error("La búsqueda necesita un informe de entrada y una salida privada.");
+export async function searchPanel(page, input, output) {
   const report = JSON.parse(await readFile(input, "utf8"));
   const result = { evangelios: [], santos: [], completed_identities: {} };
   const diagnostics = {};
@@ -158,6 +153,42 @@ async function main() {
     await writeFile(output + ".tmp", JSON.stringify(result), { mode: 0o600 });
     await rename(output + ".tmp", output);
   };
+  for (const kind of ["evangelios", "santos"]) {
+    const diagnostic = { outcome: "skipped", queries_completed: 0, queries_failed: 0, queries_with_cards: 0,
+      control: false, responses: 0, explicit_empty: 0, confirmed: 0 };
+    diagnostics[kind] = diagnostic;
+    try {
+      const items = report.items.filter(item => item.kind === kind && item.identity &&
+        (item.status === "sin_verificar" || item.status === "faltante"));
+      if (items.length) result[kind] = await collect(page, kind, items, async (rows, completed) => {
+        result[kind] = rows;
+        result.completed_identities[kind] = completed;
+        await save();
+      }, diagnostic);
+    } catch {
+      diagnostic.outcome = "read_failed";
+    }
+    result.diagnostics = diagnostics;
+    await save();
+  }
+  if (process.env.GITHUB_STEP_SUMMARY || process.env.ALARMA_SEARCH_DIAGNOSTICS) {
+    const lines = Object.entries(diagnostics).map(([kind, d]) => {
+      const ids = new Set(result[kind].map(row => String(row.admin_id)));
+      const uuids = [...ids].filter(id => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)).length;
+      return `- ${kind}: ${d.outcome}; consultas terminadas ${d.queries_completed}, con fichas ${d.queries_with_cards}, con error ${d.queries_failed}; IDs UUID observados: ${uuids}.`;
+    });
+    const summary = "\n### Consultas al catálogo\n\n" + lines.join("\n") + "\n";
+    if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
+    if (process.env.ALARMA_SEARCH_DIAGNOSTICS) await writeFile(process.env.ALARMA_SEARCH_DIAGNOSTICS, summary, { mode: 0o600 });
+  }
+}
+
+async function main() {
+  const [input, output] = process.argv.slice(2);
+  if (!process.env.DIOCESIS_USERNAME || !process.env.DIOCESIS_PASSWORD) {
+    throw new Error("Faltan variables de entorno: DIOCESIS_USERNAME, DIOCESIS_PASSWORD.");
+  }
+  if (!input || !output) throw new Error("La búsqueda necesita un informe de entrada y una salida privada.");
   const browser = await chromium.launch({
     channel: process.env.ALARMA_CHROME_CHANNEL === "chrome" ? "chrome" : undefined,
   });
@@ -171,34 +202,7 @@ async function main() {
     const page = await context.newPage();
     await loginPanelReadonly(page);
     stage = "read";
-    for (const kind of ["evangelios", "santos"]) {
-      const diagnostic = { outcome: "skipped", queries_completed: 0, queries_failed: 0, queries_with_cards: 0,
-        control: false, responses: 0, explicit_empty: 0, confirmed: 0 };
-      diagnostics[kind] = diagnostic;
-      try {
-        const items = report.items.filter(item => item.kind === kind && item.identity &&
-          (item.status === "sin_verificar" || item.status === "faltante"));
-        if (items.length) result[kind] = await collect(page, kind, items, async (rows, completed) => {
-          result[kind] = rows;
-          result.completed_identities[kind] = completed;
-          await save();
-        }, diagnostic);
-      } catch {
-        diagnostic.outcome = "read_failed";
-      }
-      result.diagnostics = diagnostics;
-      await save();
-    }
-    if (process.env.GITHUB_STEP_SUMMARY || process.env.ALARMA_SEARCH_DIAGNOSTICS) {
-      const lines = Object.entries(diagnostics).map(([kind, d]) => {
-        const ids = new Set(result[kind].map(row => String(row.admin_id)));
-        const uuids = [...ids].filter(id => /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)).length;
-        return `- ${kind}: ${d.outcome}; consultas terminadas ${d.queries_completed}, con fichas ${d.queries_with_cards}, con error ${d.queries_failed}; IDs UUID observados: ${uuids}.`;
-      });
-      const summary = "\n### Consultas al catálogo\n\n" + lines.join("\n") + "\n";
-      if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
-      if (process.env.ALARMA_SEARCH_DIAGNOSTICS) await writeFile(process.env.ALARMA_SEARCH_DIAGNOSTICS, summary, { mode: 0o600 });
-    }
+    await searchPanel(page, input, output);
   } catch (error) {
     throw new Error(`Panel: ${stage} (${error?.name === "TimeoutError" ? "tiempo_agotado" : "error_de_lectura"}).`);
   } finally {
