@@ -40,8 +40,9 @@ jobs:
         timeout-minutes: 4
         continue-on-error: true
         run: |
-          npm ci
-          npx playwright install --with-deps chromium
+          npm ci --no-audit --no-fund
+          npx playwright install chromium
+          node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch(); await browser.close()'
       - name: Validar entrega del lector web antes de abrir el panel
         if: ${{ !cancelled() && inputs.ordo_web != '' }}
         env:
@@ -53,9 +54,10 @@ jobs:
           ALARMA_BROWSER_READY: ${{ steps.browser.outcome == 'success' && '1' || '0' }}
           ORDO_REFERENCIAS_URL: ${{ vars.ORDO_REFERENCIAS_URL }}
           ALARMA_ORDO_WEB: ${{ inputs.ordo_web != '' && '1' || '0' }}
-          DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
-          DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
+          DIOCESIS_USERNAME: ${{ steps.browser.outcome == 'success' && secrets.DIOCESIS_USERNAME || '' }}
+          DIOCESIS_PASSWORD: ${{ steps.browser.outcome == 'success' && secrets.DIOCESIS_PASSWORD || '' }}
         run: |
+          set -o pipefail
           if [[ -n "$DIOCESIS_USERNAME" && -n "$DIOCESIS_PASSWORD" ]]; then
             echo 'Ambos secrets del panel están disponibles.' >> "$GITHUB_STEP_SUMMARY"
           fi
