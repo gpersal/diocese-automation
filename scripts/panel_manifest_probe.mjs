@@ -7,7 +7,7 @@ import { pathToFileURL } from "node:url";
 
 const SCHEMA_VERSION = "panel.manifest_probe.v1";
 const TIMEZONE = "America/Bogota";
-const LOGIN_URL = "https://admin.diocesisdeneiva.org/auth/login?callbackUrl=%2Fdashboard";
+export const LOGIN_URL = "https://admin.diocesisdeneiva.org/auth/login?callbackUrl=%2Fdashboard";
 const PANEL_ORIGIN = new URL(LOGIN_URL).origin;
 const PANEL_PATH = "/espiritualidad/dios-hoy";
 
@@ -291,11 +291,11 @@ async function saveObservedArtifacts(page, args) {
   return artifacts;
 }
 
-export async function loginPanelReadonly(page, onProgress = () => {}) {
+export async function loginPanelReadonly(page, onProgress = () => {}, firstAttempt = 1) {
   const username = process.env.DIOCESIS_USERNAME;
   const password = process.env.DIOCESIS_PASSWORD;
   onProgress("abrir_formulario");
-  const response = await loadLoginForm(page, onProgress);
+  const response = await loadLoginForm(page, onProgress, undefined, firstAttempt);
   if (response && response.status() >= 400) throw new Error(`Formulario HTTP ${response.status()}`);
   const loginPage = new URL(page.url());
   if (loginPage.origin !== PANEL_ORIGIN || loginPage.pathname !== "/auth/login") {
@@ -320,11 +320,15 @@ export async function loginPanelReadonly(page, onProgress = () => {}) {
     /^\/(?:dashboard|espiritualidad)(?:\/|$)/.test(url.pathname), { timeout: 45_000, waitUntil: "domcontentloaded" });
 }
 
-export async function loadLoginForm(page, onProgress = () => {}, wait = ms => new Promise(resolve => setTimeout(resolve, ms))) {
-  for (let attempt = 1; attempt <= 3; attempt++) {
+export async function loadLoginForm(page, onProgress = () => {}, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), firstAttempt = 1) {
+  for (let attempt = firstAttempt; attempt <= 3; attempt++) {
     try {
       // A slow DOM is not a failed GET. Wait for the controls separately before login.
       const response = await page.goto(LOGIN_URL, { waitUntil: "commit", timeout: 35_000 });
+      if (response?.headers?.()["cf-mitigated"] === "challenge") {
+        onProgress("desafio");
+        throw new Error("Desafio de acceso");
+      }
       if (!response || ![408, 500, 502, 503, 504].includes(response.status()) || attempt === 3) return response;
     } catch (error) {
       if (attempt === 3 || (error.name !== "TimeoutError" &&

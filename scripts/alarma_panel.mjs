@@ -1,12 +1,41 @@
 import { execFileSync } from "node:child_process";
 import { readFile, rename, writeFile } from "node:fs/promises";
+import { get } from "node:https";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
-import { installReadonlyGuard, loginPanelReadonly } from "./panel_manifest_probe.mjs";
+import { installReadonlyGuard, loginPanelReadonly, LOGIN_URL } from "./panel_manifest_probe.mjs";
 import { readPanelIndex } from "./panel_index_playwright.mjs";
 import { readAssignments } from "./alarma_asignaciones.mjs";
 import { searchPanel } from "./panel_targeted_search.mjs";
+
+// One ordinary GET without cookies, credentials, redirects or a saved response body.
+export function probeLogin(request = get) {
+  return new Promise(resolve => {
+    let stage = "dns";
+    const start = Date.now();
+    const finish = (ok, retry, status = 0) => {
+      clearTimeout(timer);
+      resolve({ stage, status, ok, retry, ms: Date.now() - start });
+    };
+    const req = request(LOGIN_URL, response => {
+      const status = response.statusCode;
+      stage = response.headers["cf-mitigated"] === "challenge" ? "desafio" : "http";
+      finish(stage === "http" && status === 200, stage === "http" && [408, 500, 502, 503, 504].includes(status), status);
+      response.destroy();
+    });
+    const timer = setTimeout(() => {
+      finish(false, true);
+      req.destroy();
+    }, 15_000);
+    req.on("socket", socket => {
+      socket.once("lookup", error => { if (!error) stage = "conexion"; });
+      socket.once("connect", () => { stage = "tls"; });
+      socket.once("secureConnect", () => { stage = "respuesta"; });
+    });
+    req.on("error", error => finish(false, ["ETIMEDOUT", "EAI_AGAIN", "ECONNRESET", "ECONNREFUSED"].includes(error.code)));
+  });
+}
 
 export async function runPanel({ login, catalogo, asignaciones, busqueda, record }) {
   let attempts = 1;
@@ -15,7 +44,7 @@ export async function runPanel({ login, catalogo, asignaciones, busqueda, record
   try {
     await login(event => {
       if (/^reintento_formulario_\d+$/.test(event)) attempts++;
-      else if (/^(http_[45]\d\d|post_no_permitido|navegacion_no_permitida|post_sin_respuesta)$/.test(event)) observed = event;
+      else if (/^(http_[45]\d\d|desafio|preconsulta_(?:dns|conexion|tls|respuesta|http_\d{3})|post_no_permitido|navegacion_no_permitida|post_sin_respuesta)$/.test(event)) observed = event;
       else if (["abrir_formulario", "esperar_formulario", "enviar_formulario", "esperar_sesion"].includes(event)) stage = event;
     });
   } catch (error) {
@@ -73,9 +102,18 @@ async function main(dir, asOf, ...dates) {
     }
     await runPanel({
       login: async progress => {
+        const check = await probeLogin();
+        console.log("Acceso GET: etapa=" + check.stage + " http=" + check.status + " ms=" + check.ms);
+        if (!check.ok && !check.retry) {
+          progress(check.stage === "desafio" ? check.stage :
+            "preconsulta_" + (check.status ? "http_" + check.status : check.stage));
+          throw new Error("Acceso no confirmado");
+        }
+        if (check.retry) await new Promise(resolve => setTimeout(resolve, 3000));
+        progress("reintento_formulario_1");
         await installReadonlyGuard(context, () => phase, progress);
         await withPage(220_000, async page => {
-          await loginPanelReadonly(page, progress);
+          await loginPanelReadonly(page, progress, 2);
           phase = "read";
         });
       },

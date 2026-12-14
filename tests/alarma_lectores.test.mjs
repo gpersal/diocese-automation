@@ -4,7 +4,43 @@ import { chromium } from "playwright";
 import { citationFromMisa, collect, edition } from "../scripts/alarma_ordo_calendario.mjs";
 import { readDay, readWithRetry } from "../scripts/alarma_asignaciones.mjs";
 import { loadLoginForm } from "../scripts/panel_manifest_probe.mjs";
-import { runPanel } from "../scripts/alarma_panel.mjs";
+import { runPanel, probeLogin } from "../scripts/alarma_panel.mjs";
+import { EventEmitter } from "node:events";
+
+test("diagnóstico GET sin datos privados distingue conexión, TLS y respuesta", async () => {
+  for (const [events, reason] of [[[], "dns"], [["lookup"], "conexion"], [["lookup", "connect"], "tls"],
+    [["lookup", "connect", "secureConnect"], "respuesta"]]) {
+    const result = await probeLogin((url, callback) => {
+      assert.equal(new URL(url).pathname, "/auth/login");
+      const request = new EventEmitter();
+      request.destroy = () => {};
+      queueMicrotask(() => {
+        const socket = new EventEmitter();
+        request.emit("socket", socket);
+        for (const event of events) socket.emit(event);
+        request.emit("error", Object.assign(new Error("privado"), { code: "ETIMEDOUT" }));
+      });
+      return request;
+    });
+    assert.equal(result.stage, reason);
+    assert.equal(result.retry, true);
+    assert.equal(JSON.stringify(result).includes("privado"), false);
+  }
+});
+
+test("sin sesión no se siguen redirecciones ni se reintentan rechazos o desafíos", async () => {
+  for (const [statusCode, challenge, retry] of [[403, false, false], [302, false, false],
+    [503, true, false], [503, false, true], [200, false, false]]) {
+    const result = await probeLogin((url, callback) => {
+      const request = new EventEmitter();
+      queueMicrotask(() => callback({ statusCode, headers: challenge ? { "cf-mitigated": "challenge" } : {},
+        destroy: () => {} }));
+      return request;
+    });
+    assert.equal(result.retry, retry);
+    assert.equal(result.ok, statusCode === 200 && !challenge);
+  }
+});
 
 test("una sola sesión para todas las lecturas, incluso si falla el catálogo", async () => {
   const calls = [];
