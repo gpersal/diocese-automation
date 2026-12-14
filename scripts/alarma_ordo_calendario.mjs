@@ -103,7 +103,7 @@ export async function collect(page, dates, save = async () => {}) {
   } catch (error) {
     const reason = error.message === "cloudflare_desafio" || /^http_\d{3}$|^ordo_[a-z_]+$/.test(error.message)
       ? error.message : error.name === "TimeoutError" ? "tiempo_agotado" : "ordo_navegacion_no_confirmada";
-    if (!periods.size || reason === "ordo_edicion_no_confirmada") {
+    if (!periods.size || ["ordo_edicion_no_confirmada", "cloudflare_desafio", "http_401", "http_403"].includes(reason)) {
       for (const date of dates) record(date, { status: "sin_verificar", reason });
       return flush();
     }
@@ -153,7 +153,7 @@ export async function collect(page, dates, save = async () => {}) {
           if (!/^(http_(408|429|50[0234])|tiempo_agotado)$/.test(reason)) break;
         }
       }
-      if (reason === "cloudflare_desafio" || reason === "http_403") {
+      if (["cloudflare_desafio", "http_401", "http_403"].includes(reason)) {
         for (const pending of dates) if (!rows.has(pending)) record(pending, { status: "sin_verificar", reason, attempts: 0 });
         return flush();
       }

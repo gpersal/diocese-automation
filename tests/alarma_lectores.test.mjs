@@ -38,6 +38,25 @@ test("un fallo de selector conserva una sola fecha y el evangelio verificado", a
   assert.deepEqual(result, { date: "2026-12-13", status: "sin_verificar", reason: "santo_asignado_selector_no_confirmado", attempts: 1, ...evidence });
 });
 
+test("un desafío al cambiar de tiempo litúrgico impide cualquier nueva apertura", async () => {
+  let requests = 0;
+  const headings = ["29 noviembre, domingo. Adviento", "24 diciembre, jueves. Adviento"];
+  const locator = {
+    click: async () => {}, first: () => locator, waitFor: async () => {},
+    getByRole: () => locator, allTextContents: async () => headings,
+  };
+  const page = {
+    url: () => "https://web-ordo-colombiano.cec.org.co/liturgico",
+    goto: async () => ++requests === 1 ? { ok: () => true, headers: () => ({}), status: () => 200 }
+      : { headers: () => ({ "cf-mitigated": "challenge" }), status: () => 403 },
+    locator: () => locator,
+  };
+  let result;
+  await collect(page, ["2026-12-24", "2026-12-25"], async value => { result = value; });
+  assert.equal(requests, 2);
+  assert.deepEqual(result.items.map(row => row.reason), ["cloudflare_desafio", "cloudflare_desafio"]);
+});
+
 test("la carga del login reintenta GET transitorio pero no un rechazo", async () => {
   const events = [];
   const statuses = [503, 200];

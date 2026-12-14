@@ -219,6 +219,16 @@ class AlarmBehavior(unittest.TestCase):
         self.assertEqual(results[0]["status"], "verificado")
         self.assertEqual(results[1]["status"], "sin_verificar")
 
+    def test_missing_day_in_aci_is_not_an_empty_saint_list(self):
+        results = collect(["2027-01-05", "2027-01-06", "2027-01-07"], fetch=lambda _: {
+            5: [{"name": "San Ejemplo"}], 7: [{"name": "Santa Ejemplo"}]})
+        self.assertEqual([row["status"] for row in results], ["verificado", "sin_verificar", "verificado"])
+        self.assertEqual(results[1]["reason"], "aci_fecha_sin_cobertura")
+        base = "https://www.aciprensa.com/santos/mes/12"
+        broken = '<li><a href="/santo/10/ejemplo">San Ejemplo</a> 12 diciembre</li>'
+        with self.assertRaisesRegex(ValueError, "aci_paginacion_incompleta"):
+            read_month(date(2026, 12, 1), get=lambda _: broken + f'<a rel="next" href="{base}/p/2">2</a>')
+
     def test_aci_does_not_turn_unknown_format_or_incomplete_pages_into_absence(self):
         december = date(2026, 12, 1)
         fixture = '<li><a href="/santo/10/ejemplo">San Ejemplo</a> 12 diciembre</li>'
@@ -287,6 +297,23 @@ class AlarmBehavior(unittest.TestCase):
         self.assertEqual(report["days"][0]["catalogue"][0]["status"], "presente_sin_unicidad")
         self.assertNotEqual(report["days"][0]["status"], "listo_para_armar")
         self.assertIn("fichas_sin_cita_del_libro", notice(report))
+
+    def test_related_identity_mentions_public_candidate_but_no_private_label(self):
+        source, aci, panel, assignments = self.inputs(False)
+        aci["items"][0]["candidates"] = [{"name": "San Ejemplo"}]
+        panel["santos"][0].update(name="San Ejemplo, nota privada", admin_id="id-interno")
+        report = build("2026-12-11", source, aci, panel, assignments)
+        for output in (notice(report), github_summary(report)):
+            self.assertIn("San Ejemplo", output)
+            self.assertNotIn("nota privada", output)
+            self.assertNotIn("id-interno", output)
+        transport = Mock()
+        deliver_notice(build("2026-12-11", {}, {}, {}, {}), transport)
+        failed = transport.call_args.args[0]
+        self.assertIn("Fallos técnicos", failed)
+        self.assertNotIn("Sin pendientes", failed)
+        for day in window("2026-12-11"):
+            self.assertIn(day, failed)
 
     def test_gaps_empty_search_duplicates_and_total_failure(self):
         ordo_data, aci, index, assignments = self.inputs(False)

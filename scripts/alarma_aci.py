@@ -22,13 +22,16 @@ class Pagination(HTMLParser):
         self.pages = {1}
 
     def handle_starttag(self, tag, attrs):
-        href = dict(attrs).get("href")
-        if tag != "a" or not href:
+        attributes = dict(attrs)
+        href = attributes.get("href")
+        if tag not in ("a", "link") or not href:
             return
         target = urljoin(self.base, href)
         prefix = self.base + "?page="
         if target.startswith(prefix) and target[len(prefix):].isascii() and target[len(prefix):].isdigit():
             self.pages.add(int(target[len(prefix):]))
+        elif "next" in (attributes.get("rel") or "").lower().split():
+            raise ValueError("aci_paginacion_incompleta")
 
 
 def download(url):

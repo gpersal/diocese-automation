@@ -265,6 +265,9 @@ def sections(report):
             ready.append(day["date"])
     failures = [f"{item['stage']}: {item['reason']} (intentos: {item['attempts']}) | {', '.join(item['dates'])}"
                 for item in report["issues"]]
+    for item in report["items"]:
+        if item["reason"] == "ficha_relacionada":
+            failures.append(f"{item['date']} | identidad de la fuente por cotejar: {item['identity']}")
     return {"Faltantes o ambigüedades confirmados": editorial, "Listos para armar": ready, "Fallos técnicos": failures}
 
 
