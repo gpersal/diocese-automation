@@ -3,10 +3,10 @@ name: Dios Hoy - Panel dry-run (solo lectura)
 on:
   workflow_dispatch:
     inputs:
-      ordo_web:
-        description: "Uso exclusivo del lector automatico de la alarma en la rama del piloto. Dejar vacio."
-        type: string
-        required: false
+      alarma_remota:
+        description: "Alarma remota del PR: Ordo, catálogo y asignaciones en solo lectura"
+        type: boolean
+        default: false
       probe_real_panel:
         description: "Validar el panel real, sin cambios. Desmarcado: solo fixture local."
         type: boolean
@@ -21,15 +21,15 @@ permissions:
 
 jobs:
   alarma:
-    if: ${{ github.ref == 'refs/heads/codex/alarma-editorial' && inputs.ordo_web != '' && !inputs.probe_real_panel }}
+    if: ${{ github.ref == 'refs/heads/codex/alarma-editorial' && inputs.alarma_remota && !inputs.probe_real_panel }}
     uses: ./.github/workflows/diocesis-alarma.yml
-    with:
-      ordo_web: ${{ inputs.ordo_web }}
     secrets:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_BROWSER_RUN_TOKEN: ${{ secrets.CLOUDFLARE_BROWSER_RUN_TOKEN }}
       DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
       DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
   panel-readonly:
-    if: ${{ inputs.ordo_web == '' }}
+    if: ${{ !inputs.alarma_remota }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

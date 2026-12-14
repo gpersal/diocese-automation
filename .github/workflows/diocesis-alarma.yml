@@ -3,11 +3,11 @@ name: Dios Hoy - Alarma editorial (solo resumen)
 on:
   workflow_dispatch:
   workflow_call:
-    inputs:
-      ordo_web:
-        type: string
-        required: true
     secrets:
+      CLOUDFLARE_ACCOUNT_ID:
+        required: true
+      CLOUDFLARE_BROWSER_RUN_TOKEN:
+        required: true
       DIOCESIS_USERNAME:
         required: true
       DIOCESIS_PASSWORD:
@@ -23,7 +23,7 @@ concurrency:
 jobs:
   solo-resumen:
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
         with:
@@ -35,7 +35,14 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-      - name: Preparar navegador
+      - name: Leer el Ordo en Cloudflare Browser Run
+        timeout-minutes: 4
+        continue-on-error: true
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_BROWSER_RUN_TOKEN: ${{ secrets.CLOUDFLARE_BROWSER_RUN_TOKEN }}
+        run: python3 scripts/alarma_lanzar.py --output "$RUNNER_TEMP/ordo-web.json"
+      - name: Preparar navegador del panel
         id: browser
         timeout-minutes: 4
         continue-on-error: true
@@ -43,17 +50,11 @@ jobs:
           npm ci --no-audit --no-fund
           npx playwright install chromium
           node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch(); await browser.close()'
-      - name: Validar entrega del lector web antes de abrir el panel
-        if: ${{ !cancelled() && inputs.ordo_web != '' }}
-        env:
-          ORDO_WEB: ${{ inputs.ordo_web }}
-        run: python3 scripts/alarma_lanzar.py --recibir "$RUNNER_TEMP/ordo-web.json"
       - name: Revisar siete fechas en solo_resumen
         if: ${{ !cancelled() }}
         env:
           ALARMA_BROWSER_READY: ${{ steps.browser.outcome == 'success' && '1' || '0' }}
-          ORDO_REFERENCIAS_URL: ${{ vars.ORDO_REFERENCIAS_URL }}
-          ALARMA_ORDO_WEB: ${{ inputs.ordo_web != '' && '1' || '0' }}
+          DIOCESIS_AUTHOR_NAME: ${{ vars.DIOCESIS_AUTHOR_NAME }}
           DIOCESIS_USERNAME: ${{ steps.browser.outcome == 'success' && secrets.DIOCESIS_USERNAME || '' }}
           DIOCESIS_PASSWORD: ${{ steps.browser.outcome == 'success' && secrets.DIOCESIS_PASSWORD || '' }}
         run: |

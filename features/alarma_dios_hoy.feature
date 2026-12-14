@@ -29,12 +29,23 @@ Feature: Revision editorial anticipada
     And una ficha encontrada solo se declara lista para armar si se comprueba que no está asignada
     And el aviso simulado distingue faltantes confirmados, días listos y fallos técnicos
 
-  Scenario: El productor web inicia la revisión desde el equipo del operador
-    Given una copia actualizada del PR y una consulta pública permitida al Ordo
-    When se lanza solo_resumen sin indicar fechas ni subir archivos
-    Then el productor envía solo referencias y metadatos de la semana a Actions
-    And el runner valida la misma revisión, la antigüedad y el día en Bogotá
-    And el navegador del Ordo no recibe secretos del panel
+  Scenario: Una sola ejecución remota sin equipo personal
+    Given un disparo en Actions sin fechas, citas, sesión ni archivos del operador
+    When Browser Run consulta el calendario del Ordo para la semana calculada en Bogotá
+    Then se validan las siete fechas y la vigencia dentro de esa ejecución
+    And el navegador del Ordo no recibe secretos del panel ni se reintenta un desafío
+
+  Scenario: Una feria privilegiada no señala número de semana
+    Given un domingo acreditado en la misma edición y una serie continua del mismo tiempo
+    When se prepara el título del portal
+    Then se registra la fecha y encabezado del domingo sin heredar sus colores
+    And sin evidencia suficiente se conserva la cita pero se bloquea el armado
+
+  Scenario: Solo se notifica el armado que se pudo releer
+    Given dos fichas exactas, campos completos y un día ausente confirmado
+    When el panel simulado guarda el día y se compara cada campo y asociación
+    Then el aviso simulado incluye solo los valores releídos de cada alta confirmada
+    And un guardado incierto se informa por separado sin duplicarlo ni sobrescribir
 
   Scenario: La fuente principal no está disponible
     Given un desafío de acceso al Ordo y un santoral de ACI disponible

@@ -5,11 +5,14 @@ from collections import defaultdict
 from datetime import date, datetime, timedelta
 from html import escape
 import json
+import os
 from pathlib import Path
 import re
 from zoneinfo import ZoneInfo
 
 from alarma_ordo import ORIGIN, reading, saint_observance
+from alarma_liturgia import liturgy
+from alarma_armado import notice_sections
 from panel_catalog_match import (attested_gospel_books, classify, coverage_reason, indexed,
                                  panel_reference_key, reference_key, related_saint_keys, saint_key)
 
@@ -67,7 +70,7 @@ def match_assignment(values, expected, normalize, *, known, read, optional=False
     return "coincide" if key in expected else "no_coincide"
 
 
-def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None):
+def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None, *, author=""):
     ordo_by_day, aci_by_day, assignments_by_day = map(by_date, (ordo, aci, assignments))
     dates = window(as_of)
     targeted, diagnostics = targeted or {}, dict(diagnostics or {})
@@ -138,16 +141,22 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None)
             status, reason = "sin_verificar", "ficha_relacionada"
         if status == "faltante" and not (isinstance(searches.get(kind), list) and key in searches[kind]):
             status, reason = "sin_verificar", "busqueda_dirigida_no_acreditada"
+        if status == "encontrado":
+            selected[kind, key] = index[key][ids[0]]
         return {"date": target, "kind": kind, "identity": identity, "key": key, "status": status, "reason": reason}
 
     days = []
     for target in dates:
+        selected = {}
+        proposal = None
         raw_ordo = one(ordo_by_day[target])
         citation, reason, provenance = reading(ordo_by_day[target], target)
         if not citation:
             issue("ordo", target, {**raw_ordo, "reason": reason if raw_ordo or not diagnostics.get("ordo") else ""}, reason)
         ordo_day = dict(status="verificado" if citation else "sin_verificar", citation=citation,
                         reason=reason, provenance={"source": ORIGIN + "/liturgico", **provenance})
+        fields = liturgy(target, raw_ordo) if provenance else {}
+        ordo_day["liturgy"] = fields
         saint_day = one(aci_by_day[target])
         candidates = list_rows(saint_day, "candidates")
         observance = saint_observance(provenance)
@@ -192,7 +201,8 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None)
         if (day_status not in {"presente", "faltante", "ambiguo", "sin_verificar"}
                 or not all(isinstance(values, list) and all(isinstance(value, str) for value in values)
                            for values in (observed_gospel, observed_saint))
-                or day_status == "faltante" and (observed_gospel or observed_saint)):
+                or day_status == "faltante" and (observed_gospel or observed_saint or
+                    assigned.get("day_observed") or assigned.get("saint_observed"))):
             day_status = "sin_verificar"
         assignment = {"status": day_status, "reason": assigned.get("reason", ""),
                       "gospel": observed_gospel if isinstance(observed_gospel, list) else [],
@@ -224,14 +234,36 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None)
             # Only one saint is assigned. Missing alternatives stay in the notice.
             saints = [item for item in expectations if item["kind"] == "santos"]
             available = [item for item in saints if item["status"] == "encontrado"]
-            ready_saint = (not saints or len(available) == 1 and
+            ready_saint = (len(available) == 1 and
                            all(item["status"] in {"encontrado", "faltante"} for item in saints))
             if "sin_verificar" in comparisons:
                 issue("asignaciones", target, assigned, "asignacion_identidad_no_acreditada")
             elif comparisons == {"coincide"}:
                 state = "ya_asignado"
-            elif expectations[0]["status"] == "encontrado" and ready_saint:
-                state = "listo_para_armar"
+            elif day_status == "presente":
+                state = "pendiente_editorial"
+            elif not saints:
+                issue("armado", target, {}, "santo_no_elegido")
+            elif day_status == "faltante" and expectations[0]["status"] == "encontrado" and ready_saint:
+                gospel = selected["evangelios", expectations[0]["key"]]
+                saint = selected["santos", available[0]["key"]]
+                variant = provenance["variant"]
+                # A single Mass is identified by its complete citation. Special
+                # variants require an explicit matching declaration in the catalogue.
+                if gospel.get("variant", "misa_unica") != variant:
+                    issue("armado", target, {}, "variante_de_ficha_no_acreditada")
+                elif fields.get("reason") or not fields.get("title") or not fields.get("color"):
+                    issue("armado", target, {"attempts": raw_ordo.get("attempts", 1)},
+                          fields.get("reason") or "metadatos_liturgicos_incompletos")
+                elif not author or not re.fullmatch(r"Monseñor [^\W\d_][^\W\d_'.-]*(?: [^\W\d_][\w'’.-]*)+", author):
+                    issue("armado", target, {}, "autor_diocesano_no_configurado")
+                else:
+                    state = "listo_para_armar"
+                    proposal = dict(date=target, title=fields["title"], author=author,
+                                    reflection="Reflexión del día:", color=fields["color"],
+                                    color_mode="seleccionado", gospel=citation, variant=variant,
+                                    saint=available[0]["identity"], gospel_id=gospel["admin_id"],
+                                    saint_id=saint["admin_id"])
             elif len(available) > 1:
                 state = "ambiguo"
             elif any(item["status"] in EDITORIAL for item in expectations):
@@ -240,6 +272,8 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None)
                          aci={"status": aci_status, "source": saint_day.get("source"),
                               "candidates": [row for row in candidates if day_key(row.get("name")) in aci_names]},
                          catalogue=expectations, assignment=assignment))
+        if proposal:
+            days[-1]["proposal"] = proposal
     return {"schema_version": "dios_hoy.alarma.operativa.v2", "timezone": "America/Bogota",
             "as_of": as_of, "days": days, "items": [item for day in days for item in day["catalogue"]],
             "catalogue_stage": catalogue_stage,
@@ -256,6 +290,8 @@ def sections(report):
                 editorial.append(f"{day['date']} | {item['kind']} | {item['identity']} | {item['status']}")
         if day["assignment"]["status"] == "ambiguo":
             editorial.append(f"{day['date']} | registro del dia ambiguo")
+        if day["assignment"]["status"] == "presente" and "sin_asignar" in day["assignment"]["comparison"].values():
+            editorial.append(f"{day['date']} | día existente incompleto; no se modifica")
         if day["saint_selection"]["status"] == "ambiguo":
             editorial.append(f"{day['date']} | celebraciones alternativas del Ordo sin resolver")
         if day["status"] == "ambiguo" and day["assignment"]["comparison"]["santo"] == "sin_asignar" and sum(
@@ -276,6 +312,7 @@ def sections(report):
 
 def notice(report):
     groups = sections(report)
+    groups.update(notice_sections(report))
     if not any(groups.values()):
         return "Sin pendientes: las siete fechas quedaron verificadas."
     return "\n\n".join(title + "\n" + "\n".join("- " + row for row in rows) for title, rows in groups.items() if rows)
@@ -311,8 +348,8 @@ def github_summary(report):
             evidence += " (rango del resumen corregido)"
         if p.get("acquisition") == "archivo_autorizado" and ordo["citation"]:
             evidence += " · archivo autorizado"
-        if p.get("acquisition") == "lector_web_local" and ordo["citation"]:
-            evidence += " · lector web local " + escape(p["extracted_at"])
+        if p.get("acquisition") == "browser_run" and ordo["citation"]:
+            evidence += " · Browser Run " + escape(p["extracted_at"])
         if p.get("reading_view") and ordo["citation"]:
             evidence += " · [Lecturas del día](" + p["reading_view"] + ")"
             if p.get("summary_citation"):
@@ -333,11 +370,22 @@ def github_summary(report):
         lines.append(f"| {day['date']} | {evidence} | {saint} | "
                      f"{', '.join(f'{status}: {count}' for status, count in sorted(counts.items())) or 'sin cotejo'} | "
                      f"{assignment['status']}{observed} | {day['status']} |")
+    if any(day["ordo"].get("liturgy") for day in report["days"]):
+        lines.extend(("", "## Metadatos litúrgicos", ""))
+        for day in report["days"]:
+            info = day["ordo"].get("liturgy") or {}
+            if not info:
+                continue
+            anchor = info["week_anchor"]
+            provenance = (f"domingo {anchor['date']}: {anchor['heading']}" if anchor else info["week_source"])
+            color = " o ".join(info["colors"]) or "sin verificar"
+            pieces = [day["date"], info["title"], info["celebration"], color, provenance, info["reason"]]
+            lines.append("- " + " · ".join(escape(str(value)) for value in pieces if value))
     for title, rows in sections(report).items():
         if rows:
             lines.extend(("", "## " + title, "", *("- " + escape(row) for row in rows)))
-    if not any(sections(report).values()):
-        lines += ["", notice(report)]
+    if not any(sections(report).values()) and not report.get("armado"):
+        lines += ["", "Sin pendientes: las siete fechas quedaron verificadas."]
     return "\n".join(lines) + "\n"
 
 
@@ -361,7 +409,7 @@ def main():
         return
     inputs = [load(args.directory / (name + ".json")) for name in
               ("ordo", "aci", "catalogue", "assignments", "targeted", "diagnostics")]
-    report = build(args.as_of, *inputs)
+    report = build(args.as_of, *inputs, author=os.environ.get("DIOCESIS_AUTHOR_NAME", "").strip())
     if args.preliminary:
         # Search all known identities, including apparent misses, before confirming absence.
         (args.directory / "preliminary.json").write_text(json.dumps({"items": [

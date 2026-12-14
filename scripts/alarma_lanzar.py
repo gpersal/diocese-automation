@@ -1,4 +1,4 @@
-"""Produce a live public Ordo week before dispatching the read-only GitHub job."""
+"""Obtain the Ordo in Browser Run from the current hosted Actions job."""
 
 import argparse
 from datetime import datetime, timedelta, timezone
@@ -15,9 +15,6 @@ from alarma_ordo import reading, valid_heading
 from alarma_ordo_fuente import SCHEMA, capture_time
 
 ROOT = Path(__file__).resolve().parents[1]
-REPO = "gpersal/diocese-automation"
-BRANCH = "codex/alarma-editorial"
-WORKFLOW = "diocesis-panel-readonly-dry-run.yml"
 BOGOTA = ZoneInfo("America/Bogota")
 
 
@@ -49,84 +46,57 @@ def clean(rows, day, now):
         "date", "heading", "celebration", "edition", "valid_from", "valid_to",
         "source", "detail", "scope", "extracted_at",
     )}
+    season, headings = row.get("season"), row.get("season_headings")
+    if isinstance(season, str) and len(season) <= 60:
+        result["season"] = season
+    if isinstance(headings, list) and len(headings) <= 7 and all(
+            isinstance(h, str) and 0 < len(h) <= 220 for h in headings):
+        result["season_headings"] = headings
     if evidence.get("reading_view"):
         result.update(reading_view=evidence["reading_view"], summary_citation=row["summary_citation"])
     return result | {"citation": row["citation"].strip() if citation else "", "attempts": attempts,
-                     "variant": row["variant"] if citation else "sin_verificar", "acquisition": "lector_web_local"}
+                     "variant": row["variant"] if citation else "sin_verificar", "acquisition": "browser_run"}
 
 
-def prepare(rows, now, sha):
-    indexed = by_date({"items": rows})
-    return dict(schema_version=SCHEMA, generated_at=now.isoformat(), revision=sha,
-                items=[clean(indexed[day], day, now) for day in week(now)])
+def prepare(data, now):
+    indexed = by_date(data)
+    reason = data.get("reason")
+    if not isinstance(reason, str) or not re.fullmatch(r"browser_run_[a-z0-9_]+|cloudflare_desafio", reason):
+        reason = "ordo_fecha_sin_cobertura"
+    attempts = data.get("attempts")
+    attempts = attempts if type(attempts) is int and attempts in (0, 1, 2) else 1
+    return dict(schema_version=SCHEMA, generated_at=now.isoformat(), browser_attempts=attempts,
+                items=[clean(indexed[day], day, now) if indexed[day] else failure(day, reason, attempts)
+                       for day in week(now)])
 
 
-def receive(body, now, sha):
-    try:
-        data = json.loads(body)
-        generated = capture_time(data.get("generated_at")) if isinstance(data, dict) else None
-        if (not generated or data.get("schema_version") != SCHEMA
-                or not re.fullmatch("[a-f0-9]{40}", sha) or data.get("revision") != sha
-                or not now - timedelta(hours=1) <= generated <= now + timedelta(minutes=5)
-                or week(generated) != week(now) or not isinstance(data.get("items"), list)):
-            raise ValueError
-        return prepare(data["items"], now, sha)["items"]
-    except (ValueError, TypeError, OverflowError, RecursionError):
-        return [failure(day, "ordo_entrega_no_valida_o_caducada") for day in week(now)]
-
-
-def collect(now, sha, run=subprocess.run):
+def collect(now, run=subprocess.run):
     with tempfile.TemporaryDirectory() as folder:
         output = Path(folder) / "ordo.json"
-        env = {k: os.environ[k] for k in ("PATH", "HOME", "TMPDIR", "PLAYWRIGHT_BROWSERS_PATH") if k in os.environ}
+        env = {k: os.environ[k] for k in ("PATH", "CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_BROWSER_RUN_TOKEN")
+               if k in os.environ}
         try:
-            run(["node", "scripts/alarma_ordo_calendario.mjs", str(output), *week(now)],
-                cwd=ROOT, env=env, timeout=215, check=True)
-            reason = "ordo_fecha_sin_cobertura"
+            run(["node", "scripts/alarma_browser_run.mjs", str(output), *week(now)],
+                cwd=ROOT, env=env, timeout=190, check=True)
+            data = load(output) or {"reason": "browser_run_formato_invalido"}
         except subprocess.TimeoutExpired:
-            reason = "tiempo_agotado"
+            data = {"reason": "browser_run_tiempo_agotado"}
         except (subprocess.CalledProcessError, OSError):
-            reason = "ordo_navegador_no_disponible"
-        rows = load(output).get("items", [])
-        recorded = by_date({"items": rows})
-        for day in week(now):
-            if day not in recorded:
-                rows.append(failure(day, reason, 1))
-        return prepare(rows, now, sha)
-
-
-def dispatch(payload, run=subprocess.run):
-    # The dispatch is authenticated by gh. Never place the JSON on the command line.
-    run(["gh", "workflow", "run", WORKFLOW, "--repo", REPO, "--ref", BRANCH, "--json"],
-        input=json.dumps({"ordo_web": json.dumps(payload, ensure_ascii=False)}), text=True, check=True)
+            data = {"reason": "browser_run_no_disponible"}
+        return prepare(data, now)
 
 
 def main():
     parser = argparse.ArgumentParser()
-    mode = parser.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--recibir", type=Path)
-    mode.add_argument("--solo-local", action="store_true")
-    mode.add_argument("--solo-resumen", action="store_true")
+    parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
+    if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
+        parser.error("La adquisición requiere un runner alojado por GitHub.")
     now = datetime.now(timezone.utc)
-    if args.recibir:
-        rows = receive(os.environ.get("ORDO_WEB", ""), now, os.environ.get("GITHUB_SHA", ""))
-        args.recibir.write_text(json.dumps({"items": rows}), encoding="utf-8")
-        return
-    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
-    if args.solo_resumen:
-        subprocess.run(["git", "diff", "--quiet", "HEAD", "--", "scripts", ".github/workflows"],
-                       cwd=ROOT, check=True)
-        head = subprocess.check_output(["gh", "api", f"repos/{REPO}/commits/{BRANCH}", "--jq", ".sha"],
-                                       text=True).strip()
-        if head != sha:
-            parser.error("El productor y la rama de Actions no tienen la misma revision.")
-    payload = collect(now, sha)
-    for row in payload["items"]:
-        print(row["date"], row.get("citation") or row.get("reason", "sin_verificar"),
-              row.get("celebration", ""), flush=True)
-    if args.solo_resumen:
-        dispatch(payload)
+    data = collect(now)
+    args.output.write_text(json.dumps(data), encoding="utf-8")
+    print("Browser Run: intentos de API:", data["browser_attempts"],
+          "| citas verificadas:", sum(bool(r.get("citation")) for r in data["items"]), "/ 7")
 
 
 if __name__ == "__main__":

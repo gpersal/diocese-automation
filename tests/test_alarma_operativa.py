@@ -8,6 +8,7 @@ from urllib.error import HTTPError
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from alarma_operativa import build, deliver_notice, github_summary, notice, window
+from alarma_armado import FixturePanel, simulate
 from alarma_ordo import ORIGIN, reading
 from alarma_ordo_fuente import SCHEMA, acquire, download
 from alarma_ordo_publico import parse as parse_public
@@ -267,8 +268,9 @@ class AlarmBehavior(unittest.TestCase):
 
     def test_ready_when_absent_but_not_when_interrupted(self):
         inputs = self.inputs(False)
+        self.prepare_fields(inputs)
         inputs[3]["items"][1]["status"] = "sin_verificar"
-        report = build("2026-12-11", *inputs)
+        report = build("2026-12-11", *inputs, author="Monseñor Juan Ejemplo")
         self.assertEqual(report["days"][0]["status"], "listo_para_armar")
         self.assertEqual(report["days"][1]["status"], "sin_verificar")
         transport = Mock()
@@ -278,15 +280,69 @@ class AlarmBehavior(unittest.TestCase):
 
     def test_one_verified_saint_suffices_but_missing_alternatives_are_reported(self):
         source, aci, panel, assignments = self.inputs(False)
+        self.prepare_fields((source, aci, panel, assignments))
         aci["items"][0]["candidates"].append({"name": "San Alternativo"})
         searches = {"completed_identities": {"santos": ["san alternativo"]}}
-        report = build("2026-12-11", source, aci, panel, assignments, searches)
+        report = build("2026-12-11", source, aci, panel, assignments, searches, author="Monseñor Juan Ejemplo")
         self.assertEqual(report["days"][0]["status"], "listo_para_armar")
         self.assertIn("San Alternativo", notice(report))
         panel["santos"].append({"admin_id": "Z", "name": "San Juan de la Cruz"})
         panel["coverage"]["santos"]["expected_total"] = 2
-        report = build("2026-12-11", source, aci, panel, assignments, searches)
+        report = build("2026-12-11", source, aci, panel, assignments, searches, author="Monseñor Juan Ejemplo")
         self.assertNotEqual(report["days"][0]["status"], "listo_para_armar")
+
+    def prepare_fields(self, inputs):
+        source, _, panel, _ = inputs
+        heading = "12 diciembre, sábado. 2ª Sem. de Adviento, Feria, Morado"
+        source["items"][0].update(heading=heading, celebration=heading, season="Tiempo de Adviento",
+                                  acquisition="browser_run")
+        panel["evangelios"][0].update(title="Luz del mundo", variant="misa_unica")
+
+    def test_assembly_requires_author_correct_variant_both_records_and_no_existing_day(self):
+        for problem in ("autor", "variante", "dia_existente", "sin_santo", "sin_tiempo", "contradiccion"):
+            with self.subTest(problem=problem):
+                inputs = self.inputs(False)
+                self.prepare_fields(inputs)
+                source, aci, panel, assignments = inputs
+                author = "" if problem == "autor" else "Monseñor Juan Ejemplo"
+                if problem == "variante":
+                    panel["evangelios"][0]["variant"] = "otra"
+                if problem == "dia_existente":
+                    assignments["items"][0]["status"] = "presente"
+                if problem == "sin_santo":
+                    aci["items"][0].update(status="sin_santo_en_aci", candidates=[])
+                if problem == "sin_tiempo":
+                    del source["items"][0]["season"]
+                if problem == "contradiccion":
+                    assignments["items"][0]["day_observed"] = True
+                report = build("2026-12-11", *inputs, author=author)
+                first = report["days"][0]
+                self.assertNotIn("proposal", first)
+                self.assertNotEqual(first["status"], "listo_para_armar")
+                self.assertEqual(first["ordo"]["status"], "verificado")
+                self.assertIn("2026-12-12", notice(report))
+
+    def test_full_chain_with_mock_notice_and_no_private_fields_in_actions(self):
+        inputs = self.inputs(False)
+        self.prepare_fields(inputs)
+        inputs[2]["evangelios"][0]["admin_id"] = "id-privado"
+        report = build("2026-12-11", *inputs, author="Monseñor Juan Ejemplo")
+        day = report["days"][0]
+        self.assertEqual(day["proposal"]["title"], "Sábado de la II semana de Adviento")
+        panel = FixturePanel(as_of=report["as_of"], catalogue=inputs[2], absent={day["date"]})
+        result = simulate(report, panel)
+        self.assertEqual(result["days"][0]["status"], "dia_creado")
+        mail = Mock()
+        deliver_notice(result, mail)
+        self.assertIn("Días creados y verificados", mail.call_args.args[0])
+        self.assertIn("Luz del mundo (Mt 5,13-16)", mail.call_args.args[0])
+        self.assertNotIn("id-privado", mail.call_args.args[0])
+        for output in (github_summary(report), github_summary(result)):
+            self.assertIn("Browser Run", output)
+            self.assertNotIn("id-privado", output)
+            self.assertNotIn("Juan Ejemplo", output)
+        again = simulate(report, panel)
+        self.assertNotIn("Días creados y verificados", notice(again))
 
     def test_missing_citation_is_never_a_unique_match_for_its_declared_book(self):
         source, aci, panel, assignments = self.inputs(False)
