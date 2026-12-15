@@ -2,6 +2,7 @@
 
 ## Índice
 
+- [Fase 2 operativa: alarma editorial](fases/FASE_2_ALARMA_EDITORIAL.md), [límites de Cloudflare y criterio de parada](PLAN_ALARMA_EDITORIAL.md#límites-de-cloudflare-y-criterio-de-parada) y [guía de prueba](runbook/PILOTO_ALARMA_EDITORIAL.md). Los archivos numerados del diseño inicial se conservan como referencia.
 - `docs/PLAN_AUTOMATIZACION.md`: plan maestro, alcance, arquitectura y preguntas abiertas.
 - `docs/liturgia/TIEMPOS_LITURGICOS_Y_TITULOS.md`: especificación de tiempos litúrgicos, colores y reglas para el **“Título del día”**.
 - `docs/liturgia/FUENTES_OFICIALES_VATICANO.md`: fuentes oficiales para resolver dudas de colores litúrgicos.

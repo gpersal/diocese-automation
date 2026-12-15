@@ -8,17 +8,67 @@ Mantener los tiempos y reintentos actuales; el posible tope de 15 minutos se ree
 
 Usar la [guía del piloto remoto](runbook/PILOTO_ALARMA_EDITORIAL.md). El mismo job de Actions calcula las fechas, consulta el Ordo con Browser Run, comprueba los candidatos de ACI y lee catálogo y asignaciones. No usa ordenador personal ni tabla preparada. El informe se consulta en Actions. La [fase 2](fases/FASE_2_ALARMA_EDITORIAL.md) incluye el armado con fichas existentes, por ahora exclusivamente simulado. La fase 3 crea fichas faltantes. El historial del prototipo no autoriza activación ni correo.
 
+## Límites de Cloudflare y criterio de parada
+
+**Plan gratuito, confirmado el 15 de diciembre de 2026.** Referencia previa a cualquier prueba,
+incluidas las que usen datos ficticios. Actualizar esta sección si cambia el plan o la documentación.
+
+| Recurso | Límite de plataforma | Aplicación |
+| --- | --- | --- |
+| [Workers](https://developers.cloudflare.com/workers/platform/limits/#cpu-time) y [Workflows](https://developers.cloudflare.com/workflows/reference/limits/) | 10 ms de CPU por invocación del Worker o por paso del Workflow. | La espera de red no equivale a CPU. Sí cuenta procesar respuestas. El límite no se traslada al runner de GitHub. No asumir que el script aislado recibe esa misma CPU ni que es ilimitada. |
+| [Browser Run](https://developers.cloudflare.com/browser-run/limits/) | 600 s de navegador por cuenta y día UTC; renueva a las 19:00 de Bogotá. Hasta 3 navegadores simultáneos, 1 nueva instancia cada 20 s. | Cuenta toda la vida de cada sesión, incluso desconectada. El saldo puede actualizarse con retraso. No son 24 horas desde el último uso. |
+| [Scripts](https://developers.cloudflare.com/browser-run/script/) | 60 s por defecto, hasta 120 s por llamada. Inactividad predeterminada de 60 s. | El híbrido pide 60 s de script, 10 s de inactividad y cierre explícito. El piloto nativo pide 90 s de script para el Ordo. No confundirlo con la duración del navegador. |
+
+**Antes de iniciar:** solo con autorización, verificar el contador de la cuenta sin abrir navegador.
+Si no hay lectura reciente, hay sesiones activas, falta margen o existe otra corrida, no iniciar.
+Para el ensayo híbrido reservar como mínimo 160 s (dos posibles intentos de 60 s, 10 s de
+inactividad por intento y 20 s de margen); es una precaución del proyecto, no otra cuota ni una
+garantía. La alternativa nativa por pasos exige 450 s disponibles, no el mínimo del híbrido.
+**El control previo del híbrido es de procedimiento, no un bloqueo automático implementado.**
+Antes de programar la alarma, automatizar esta comprobación y respetar la cadencia de adquisición
+en los reintentos. El retardo actual de 3 s por fallo transitorio no garantiza esos 20 s.
+
+**Al terminar:** confirmar cierre y volver a medir el saldo estabilizado. Sin cierre confirmado,
+no repetir a ciegas. Separar CPU, duración del paso y variación del contador. Ante falta de cuota,
+desafío, rechazo o corte de CPU, detener la operación afectada, conservar evidencia válida y marcar
+lo demás como `sin_verificar`, no como faltante. No intentar eludir el desafío.
+
+### Mediciones y decisión técnica
+
+El 15 de diciembre, [el piloto nativo](https://github.com/gpersal/diocese-automation/blob/7de79d08add7757c1462feebdcab7f9fb8abddbc/docs/TODO.md)
+confirmó el acceso aislado al calendario, pero el paso semanal conjunto excedió CPU tras 83,285 s
+de reloj. El consumo de la cuenta pasó de 416,449 a 563,893 s tras el cierre. Los 36,107 s
+restantes en esa observación **no son un saldo actual**. No atribuir el fallo a la contraseña.
+
+Diagnóstico local del mismo día, no dependencia operativa. Chromium nuevo y Ordo real del 16 al
+22 de diciembre de 2026: 7/7 al primer intento en ambas lecturas. El lector inicial tardó 25,246 s
+y el experimental, reutilizando el listado verificado, 13,661 s. Las dos lecturas previas en
+Cloudflare tardaron 31,082 y 38,383 s. No extrapolar la mejora local a la nube. ACI real devolvió
+11 candidatos. Validar la semana en Node consumió 2,056 ms de CPU del hilo en la primera pasada.
+En 4 de 26 reconexiones locales de Playwright, solo preparar y soltar una pestaña en blanco
+superó 10 ms. No fue una medición del panel ni de CPU facturada por Cloudflare.
+
+**Mantener la vía híbrida.** Si se retoma la alternativa nativa, evaluar [pasos con resultados
+persistentes](https://developers.cloudflare.com/workflows/build/rules-of-workflows/) y
+[scripts secuenciales sobre la misma sesión](https://developers.cloudflare.com/browser-run/script/):
+un acceso, búsquedas agrupadas con control de lectura, verificación de asignaciones por fecha y
+cierre. No insertar claves en el código de los scripts ni conservar sesiones en registros. Validar
+las restricciones de solo lectura y la continuidad de la sesión antes de usar el panel real.
+La [simulación local](https://developers.cloudflare.com/browser-run/faq/) no certifica la CPU de
+Cloudflare, la persistencia remota ni el consumo de cuenta. La aceptación exige los siete días en
+una corrida real autorizada, sin correos, escrituras ni dependencia del Mac.
+
 ## Antecedentes: Ordo como única fuente de evangelios anticipados
 
 **10 de diciembre de 2026.** El RSS y el listado de «Evangelio diario» de la CEC no son respaldo para la ventana futura de la alarma. El RSS devolvió la entrada del día 10, pero ninguna para el 11, 12 o 13 (Bogotá). Las entradas se identifican por fecha civil, no por una clave de semana, ciclo y celebración litúrgica. No se extrapola desde años anteriores ni desde otro calendario. Los apartados sobre la CEC que siguen registran pruebas anteriores a esta decisión. ACI Prensa sigue siendo la fuente del santoral.
 
 **Diagnóstico del Ordo.** La misma navegación normal a `/inicio` respondió HTTP 200 sin redirección ni desafío en el equipo local (17:38:37 Bogotá). En [GitHub Actions](https://github.com/gpersal/diocese-automation/actions/runs/48664420199) pasó por un 307 en el mismo host y terminó con HTTP 403 y `cf-mitigated: challenge` (17:38:49 Bogotá, Ray ID `a67fbe3e4db1a096-PDX`). El desafío ocurre antes de escoger la fecha; no es un problema del selector ni de la cobertura litúrgica. El encabezado confirma una [página de desafío de Cloudflare](https://developers.cloudflare.com/cloudflare-challenges/challenge-types/challenge-pages/detect-response/), pero no identifica su regla ni prueba un bloqueo general de GitHub. No se intentó resolver ni eludir el desafío.
 
-**Siguiente paso.** Pedir al administrador del Ordo que correlacione el [Ray ID](https://developers.cloudflare.com/fundamentals/reference/cloudflare-ray-id/) con sus eventos y habilite una vía autorizada para una lectura automatizada de los próximos tres días. La solicitud no se ha enviado. Una copia manual comprobada y fechada del mismo Ordo sirve para el piloto, no para acreditar una operación automática. Si no hay cita del Ordo, se mantiene `sin_verificar`; el RSS o el histórico no llenan el vacío.
+**Propuesta histórica, no vigente.** No se contactó al administrador. Sin cita del Ordo, mantener `sin_verificar`; el RSS o el histórico no llenan el vacío.
 
 ## Objetivo y alcance
 
-Revisar los próximos **tres días** en `America/Bogota`, a partir de mañana. Para cada fecha, obtener la cita del evangelio del Ordo y los candidatos del santoral de ACI Prensa. Comparar con los registros del panel de la Diócesis y avisar al responsable por correo cuando deba intervenir. El resumen de GitHub Actions sirve para el piloto y para diagnosticar cada corrida. El correo puede desarrollarse en paralelo con un informe de prueba.
+Revisar los próximos **siete días** en `America/Bogota`, a partir de mañana. Para cada fecha, obtener la cita del evangelio y el santo aplicable del Ordo; usar ACI Prensa como respaldo del santoral. Comparar con los registros del panel de la Diócesis. Durante el piloto solo se prepara un resumen de GitHub Actions. El correo y la escritura se autorizan por separado. Las corridas de tres días que siguen son antecedentes.
 
 La construcción automática de «Dios Hoy» es la etapa siguiente. Reutilizará el evangelio y el santo confirmados cuando estén completos los datos del día. La generación de textos e imágenes queda para una etapa posterior. El primer guardado automático verificado será el hito de publicación.
 

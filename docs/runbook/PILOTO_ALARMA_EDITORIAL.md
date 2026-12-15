@@ -31,6 +31,10 @@ no forman parte del resumen. El trabajo pesado usa Chromium de GitHub, no Browse
 
 ## Antes de la prueba
 
+- Aplicar primero los [límites de Cloudflare y criterio de parada](../PLAN_ALARMA_EDITORIAL.md#límites-de-cloudflare-y-criterio-de-parada).
+  No disparar la prueba con saldo desconocido o insuficiente ni sesiones abiertas. Registrar
+  hora, saldo previo y posterior, cobertura y cierre. Una prueba con navegador remoto y datos
+  ficticios también consume cuota. La validación local no sustituye la aceptación remota.
 - Usar la rama `codex/alarma-editorial` del [PR de la alarma](https://github.com/gpersal/diocese-automation/pull/1). Ningún componente operativo depende de un Mac, de una sesión previa ni de una tabla de referencias.
 - Configurar como [secretos de Actions](https://github.com/gpersal/diocese-automation/settings/secrets/actions) `CLOUDFLARE_ACCOUNT_ID` y `CLOUDFLARE_BROWSER_RUN_TOKEN` con un token dedicado de la cuenta y permiso [Browser Run - Edit](https://developers.cloudflare.com/browser-run/script/). El paso de extracción no recibe credenciales del panel. No copiar el token en el código, el chat o las entradas.
 - El panel utiliza los secretos existentes `DIOCESIS_USERNAME` y `DIOCESIS_PASSWORD` en un paso separado. Para evaluar el armado, definir la [variable de Actions](https://github.com/gpersal/diocese-automation/settings/variables/actions) `DIOCESIS_AUTHOR_NAME` con el valor aprobado en formato `Monseñor Nombre Apellidos`. La reflexión base es el literal diocesano `Reflexión del día:`. Si falta el autor, no se inventa ni se da por lista una fecha.

@@ -4,6 +4,11 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 
 ## 2026-12-15: fase 2 híbrida, decisión vigente
 
+- [x] Documentar [límites, criterio de parada y mediciones](PLAN_ALARMA_EDITORIAL.md#límites-de-cloudflare-y-criterio-de-parada).
+  Las mediciones de CPU del Mac sirven para detectar riesgos; no validan el panel real en Cloudflare.
+- [ ] Antes de habilitar ejecución diaria, automatizar el control de saldo previo y comprobar
+  la separación mínima entre nuevas sesiones. No iniciar ninguna prueba remota por este cambio.
+
 - [x] Volver a [Actions + Browser Run](runbook/PILOTO_ALARMA_EDITORIAL.md). Una instancia manual
   calcula mañana a D+7 en Bogotá. Solo el Ordo utiliza Browser Run. El mismo trabajo de GitHub
   consulta ACI, inicia sesión una vez en el panel, revisa catálogo, filtros y asignaciones,
@@ -21,7 +26,8 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   que no se confirma el mensaje final. La versión publicada sigue activa sin cron. No reintentar,
   desconectar ni modificar el video. El piloto híbrido no depende de Workers Builds.
 - [x] Pruebas aisladas en el entorno de desarrollo: 22 de Node correctas; de 158 de Python,
-  155 correctas y 3 omitidas por falta de GNU timeout. Verificar las tres en la CI de Linux.
+  155 correctas y 3 omitidas por falta de GNU timeout. [CI de Linux](https://github.com/gpersal/diocese-automation/actions/runs/49611424862):
+  166 de Python y 22 de Node aprobadas, ninguna omitida. No acredita acceso real.
 - [ ] **Permiso para la prueba real:** los nombres `CLOUDFLARE_ACCOUNT_ID`, `DIOCESIS_USERNAME`
   y `DIOCESIS_PASSWORD` constan en Actions. Falta `CLOUDFLARE_BROWSER_RUN_TOKEN`. No copiar
   tokens personales, de despliegue ni del respaldo del video. La variable de autor no bloquea la lectura.
