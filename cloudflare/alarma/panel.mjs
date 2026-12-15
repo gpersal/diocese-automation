@@ -6,6 +6,7 @@ import { collect } from "../../scripts/panel_targeted_search.mjs";
 import { catalogueIndex, classify, targets, compareDay } from "./comparison.mjs";
 import { loginTrace, watchNavigation } from "./login.mjs";
 import { verifyPrivatePage } from "./access.mjs";
+import { searchCards } from "./search.mjs";
 
 async function lookup(page, kind, items) {
   const diagnostic = { queries_completed: 0, queries_failed: 0, queries_with_cards: 0, responses: 0,
@@ -19,10 +20,11 @@ async function lookup(page, kind, items) {
   return result;
 }
 
-export async function panelReport(env, days, { accessOnly = false } = {}) {
+export async function panelReport(env, days, { accessOnly = false, searchOnly = false, budget = 285_000 } = {}) {
   if (!env.DIOCESIS_USERNAME || !env.DIOCESIS_PASSWORD) return { reason: "panel_sin_credenciales", ms: 0 };
   const start = Date.now();
   const results = [];
+  const searches = searchOnly ? {} : undefined;
   const trace = loginTrace();
   const observe = event => { if (phase === "login") trace.observe(event); };
   let browser, timer, phase = "navegador";
@@ -32,7 +34,7 @@ export async function panelReport(env, days, { accessOnly = false } = {}) {
     timer = setTimeout(() => {
       observe("limite_local");
       browser.close().catch(() => {});
-    }, accessOnly ? 80_000 : 285_000);
+    }, accessOnly ? 80_000 : budget);
     const context = await browser.newContext({ timezoneId: "America/Bogota", serviceWorkers: "block" });
     const page = await context.newPage();
     await installReadonlyGuard(context, () => phase, observe, page);
@@ -45,28 +47,43 @@ export async function panelReport(env, days, { accessOnly = false } = {}) {
       const verification = await verifyPrivatePage(page, trace.snapshot());
       return { ...verification, ms: Date.now() - start, login: trace.snapshot() };
     }
-    phase = "catalogo";
-    const inventory = await readPanelIndex(page, { maxItems: 10000, readAttempts: 2 });
-    const names = inventory.santos.map(row => row.name).filter(Boolean);
     const observed = targets(days);
-    phase = "busqueda";
-    for (const kind of ["evangelios", "santos"]) {
-      const index = catalogueIndex(inventory, kind);
-      const rows = observed.filter(item => item.kind === kind);
-      const missing = rows.filter(item => classify(item, index) === "sin_verificar");
-      const search = await lookup(page, kind, missing);
-      for (const item of rows) item.result = classify(item, index, search);
+    let names;
+    if (searchOnly) {
+      phase = "busqueda";
+      for (const kind of ["evangelios", "santos"]) {
+        const rows = observed.filter(item => item.kind === kind);
+        const reserve = kind === "evangelios" ? 0.65 : 0.30;
+        const found = await searchCards(page, kind, rows, start + budget * (1 - reserve));
+        searches[kind] = found.stats;
+        if (kind === "santos") names = found.names;
+      }
+    } else {
+      phase = "catalogo";
+      const inventory = await readPanelIndex(page, { maxItems: 10000, readAttempts: 2 });
+      names = inventory.santos.map(row => row.name).filter(Boolean);
+      phase = "busqueda";
+      for (const kind of ["evangelios", "santos"]) {
+        const index = catalogueIndex(inventory, kind);
+        const rows = observed.filter(item => item.kind === kind);
+        const missing = rows.filter(item => classify(item, index) === "sin_verificar");
+        const search = await lookup(page, kind, missing);
+        for (const item of rows) item.result = classify(item, index, search);
+      }
     }
     phase = "asignaciones";
     for (const day of days) {
-      if (Date.now() - start > 280_000) throw Error("limite_panel");
-      const assigned = await readWithRetry(day.date, () => readDay(page, day.date, names));
+      const assigned = Date.now() - start > budget - 5000 || page.isClosed()
+        ? { status: "sin_verificar", reason: "panel_interrumpido" }
+        : await readWithRetry(day.date, () => readDay(page, day.date, names, {
+          reuseCalendar: searchOnly && results.at(-1)?.result.status === "faltante",
+        }));
       results.push({ date: day.date, result: compareDay(day, assigned, observed) });
     }
-    return { days: results, ms: Date.now() - start, login: trace.snapshot() };
+    return { days: results, searches, ms: Date.now() - start, login: trace.snapshot() };
   } catch (error) {
     // No Playwright exception, DOM, account or full catalogue goes into Workflow state.
-    return { days: results, reason: "panel_" + phase, ms: Date.now() - start,
+    return { days: results, searches, reason: "panel_" + phase, ms: Date.now() - start,
       login: trace.snapshot(phase === "login" ? error : null) };
   } finally {
     clearTimeout(timer);

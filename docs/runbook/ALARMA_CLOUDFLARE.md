@@ -36,6 +36,41 @@
 5. Validar manualmente una muestra de días con y sin registro, comparar con el informe y anotar cuota real y errores. El programa permite solo el POST de autenticación en las rutas autorizadas del panel durante el inicio de sesión; después, solo GET y HEAD al mismo origen. Bloquea WebSockets y service workers. No abre formularios para guardar ni tiene transporte de correo.
 6. Si falta alguno de los secretos, el flujo no abre el panel. Si se rechaza la autenticación, no repetir el envío de credenciales. Comprobar permisos y etapa. Un corte técnico o un rechazo del sitio no justifica eludir controles. El resultado del piloto es intermedio: antes de producción faltan comprobar la equivalencia con el contrato operativo, el caso de informe parcial, los reintentos acotados y el aviso simulado.
 
+## Semana por buscadores sin dividir la ejecución
+
+El modo manual `{"mode":"solo_busquedas"}` ejecuta **un único paso de Workflows**, «Semana por
+buscadores», sin reintento del paso. No se necesita una tabla previa. Obtiene el Ordo en una sesión
+aislada, consulta el santoral público de ACI cuando corresponde y abre una sola sesión autenticada
+para ambos buscadores y las siete fechas de Dios Hoy. No lee el inventario completo ni abre las
+fichas para editarlas. Se reutiliza el calendario después de un día vacío, comprobando la fecha de
+nuevo. No es el modo por defecto de `{}`, ni se ha programado. No lanzar en paralelo con otro piloto.
+
+- Antes y después, `{"mode":"cuota"}` consulta únicamente los contadores de la cuenta mediante
+  [Browser Run](https://developers.cloudflare.com/browser-run/reference/browser-binding-api/).
+  No abre navegadores ni usa el acceso al panel. Verificar que responde con `seconds` y `active`
+  antes de iniciar la lectura: la versión recién desplegada puede no estar disponible todavía.
+- El piloto exige cero sesiones activas y al menos 150 s de saldo al inicio. Después del Ordo
+  vuelve a medir, reserva 20 s para el cierre y permite de 60 a 180 s para el panel, con margen
+  para cada buscador y para el calendario. Son límites locales de precaución, no cuotas de CPU.
+  El consumo de cuenta se puede actualizar después del cierre. Contrastar con el contador final.
+- `searches` muestra por módulo el control positivo, objetivos, objetivos consultados, filtros
+  intentados (incluido el control), confirmados, con tarjetas y con errores. Los términos se
+  deduplican y se da prioridad a la primera búsqueda de cada candidato antes de probar variantes.
+  Verificar por separado la cobertura de consultas y las fichas identificadas.
+- Evangelio: el filtro localiza candidatos por versículos y variantes de espaciado; se compara
+  **libro, capítulo, versículos y segmentos** completos. Para santos se buscan palabras distintivas,
+  sin depender del tratamiento, mayúsculas, fechas biográficas ni títulos. La comparación utiliza
+  la identidad normalizada y las equivalencias acotadas por fecha de [calendar.mjs](../../cloudflare/alarma/calendar.mjs),
+  por ejemplo José/Josep Manyanet el 16 y Lázaro de Betania el 17 de diciembre.
+- Dos identificadores para la misma identidad son `ambiguo`. Una identidad encontrada es
+  `presente_sin_unicidad`, no una autorización de alta. Un nombre parcial o reordenado puede ser
+  `posible_coincidencia`, nunca una asociación automática. Un filtro vacío, una consulta sin
+  acreditar o un error no certifican un faltante. El día sí puede figurar como `faltante` si el
+  calendario acredita esa fecha y su enlace de alta. `assignment` describe las relaciones del
+  día, no la disponibilidad de fichas. No se conservan identificadores ni texto privado.
+- Un corte de CPU puede dejar sin resultado **toda la semana**. Revisar el error del intento,
+  no solo el estado global de la instancia. No repetir el inicio de sesión para recuperar datos.
+
 ## Diagnóstico del acceso
 
 **Prueba independiente, solo con autorización.** En el mismo Workflow, usar únicamente
@@ -80,8 +115,8 @@ a la clave o a un cierre por inactividad. La nueva clasificación es `panel_limi
 conserva ese mensaje al devolver el error al Workflow; en otro caso se mantiene `panel_paso_fallido`.
 No basta con ampliar la espera del navegador: [Workflows Free](https://developers.cloudflare.com/workflows/reference/limits/)
 limita el procesamiento activo por paso a 10 ms, independientemente de la espera de red. El modo de acceso
-aislado no mide el coste del inventario. Queda separar y medir la lectura semanal por etapas sin trasladar
-sesiones ni datos privados a los informes.
+aislado no mide el coste del inventario. La alternativa sin inventario se evalúa con
+`solo_busquedas`; ver [resultados y decisiones](../TODO.md).
 
 ## Opcional: enlazar GitHub para futuras versiones
 
@@ -104,7 +139,7 @@ sesiones ni datos privados a los informes.
 
 ## Presupuesto y activación posterior
 
-El [plan gratuito de Browser Run](https://developers.cloudflare.com/browser-run/pricing/) incluye 10 minutos diarios de navegador compartidos por cuenta. [Workflows Free](https://developers.cloudflare.com/workflows/reference/limits/) también limita la CPU activa por paso. El tiempo de espera de red no es la CPU. No hay evidencia todavía del coste total con panel.
+El [plan gratuito de Browser Run](https://developers.cloudflare.com/browser-run/limits/) incluye 10 minutos diarios de navegador compartidos por cuenta. [Workflows Free](https://developers.cloudflare.com/workflows/reference/limits/) también limita la CPU activa por paso. El tiempo de espera de red no es la CPU. El 15 de diciembre de 2026 el contador de la cuenta aumentó 147,444 s en la prueba interrumpida por CPU. El saldo puede tardar en reflejar el cierre de una sesión. No hay evidencia todavía del coste de una corrida completa con panel.
 
 - Ordo: navegador aislado con [script de Browser Run](https://developers.cloudflare.com/browser-run/script/), 90 segundos de tope del script, cierre explícito. El lector reintenta fallos transitorios de fecha, no desafíos. La cita del 16 de diciembre de 2026 requiere la sección del texto.
 - ACI: HTML mensual público, fechas verificadas por mes, hasta diez páginas por mes y sin descargar biografías. No es el resumen de noticias de EWTN. Sin sesión de navegador adicional.

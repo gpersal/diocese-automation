@@ -9,6 +9,11 @@ GitHub guarda código e historial. El [prototipo anterior](runbook/PILOTO_ALARMA
 El armado con fichas existentes pertenece a fase 2, pero no se guarda ni se anuncia en este piloto.
 La fase 3 creará fichas faltantes. El correo, la escritura y el horario requieren autorizaciones separadas.
 
+**Resultado del 15 de diciembre:** la variante de [buscadores en un solo paso](runbook/ALARMA_CLOUDFLARE.md#semana-por-buscadores-sin-dividir-la-ejecución)
+agotó la CPU del paso en el plan gratuito. No sustituye el modo anterior ni acredita faltantes.
+La identidad de un santo se compara por separado del filtro; un nombre parcial o una variante sin
+equivalencia revisada se informa como posible coincidencia. Ver [evidencia del piloto](TODO.md).
+
 ## Antecedentes: Ordo como única fuente de evangelios anticipados
 
 **10 de diciembre de 2026.** El RSS y el listado de «Evangelio diario» de la CEC no son respaldo para la ventana futura de la alarma. El RSS devolvió la entrada del día 10, pero ninguna para el 11, 12 o 13 (Bogotá). Las entradas se identifican por fecha civil, no por una clave de semana, ciclo y celebración litúrgica. No se extrapola desde años anteriores ni desde otro calendario. Los apartados sobre la CEC que siguen registran pruebas anteriores a esta decisión. ACI Prensa sigue siendo la fuente del santoral.

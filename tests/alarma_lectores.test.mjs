@@ -156,6 +156,8 @@ test("el lector del panel confirma alta disponible, asociación y vacío sin evi
       const content = path === base ? '<section><button>Diciembre 2026</button>'
         + '<button onclick="document.querySelector(\'#existing\').hidden=false">12</button>'
         + '<button onclick="document.querySelector(\'#absent\').hidden=false">13</button>'
+        + '<button onclick="document.querySelector(\'#absent\').hidden=true;document.querySelector(\'#other\').hidden=false">14</button>'
+        + '<div hidden id="other"><p>14 de diciembre de 2026</p><a href="' + base + '/agregar?date=2026-12-14">Agregar d\u00eda</a></div>'
         + '<div hidden id="existing"><p>12 de diciembre de 2026</p><a href="' + rel.replace("/evangelios-y-santo", "/editar")
         + '">Editar d\u00eda</a><a href="' + rel + '/evangelium">Evangelio y santo</a></div>'
         + '<div hidden id="absent"><p>13 de diciembre de 2026</p><a href="' + base + '/agregar?date=2026-12-13">Agregar d\u00eda</a></div></section>'
@@ -171,6 +173,9 @@ test("el lector del panel confirma alta disponible, asociación y vacío sin evi
       status: "presente", gospel: ["Mateo 5,13-16"], saint: ["San Juan de la Cruz"],
     });
     assert.equal((await readDay(page, "2026-12-13")).status, "faltante");
+    const reads = requests.length;
+    assert.equal((await readDay(page, "2026-12-14", [], { reuseCalendar:true })).status, "faltante");
+    assert.equal(requests.length,reads);
     saint = '<form method="post"><p>Santa Lucía</p><button><span>San Pedro</span></button></form>';
     assert.deepEqual((await readDay(page, "2026-12-12")).saint, ["Santa Lucía"]);
     saint = '<form method="post"><div><strong>Lucía, virgen y mártir</strong><button>Quitar santo</button></div></form>';

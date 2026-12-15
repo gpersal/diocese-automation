@@ -158,8 +158,8 @@ async function assigned(page, type, labels, empty, catalogue = []) {
   throw error;
 }
 
-export async function readDay(page, date, catalogue = []) {
-  await navigate(page, origin + base);
+export async function readDay(page, date, catalogue = [], { reuseCalendar = false } = {}) {
+  if (!reuseCalendar || page.url() !== origin + base) await navigate(page, origin + base);
   const stamp = new Date(date + "T12:00:00Z");
   const monthName = new Intl.DateTimeFormat("es-CO", { month: "long", timeZone: "UTC" }).format(stamp);
   const year = stamp.getUTCFullYear();

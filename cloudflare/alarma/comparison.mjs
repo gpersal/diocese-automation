@@ -1,4 +1,5 @@
 import { gospelKey, saintKey } from "./calendar.mjs";
+import { possibleSaint } from "./match.mjs";
 
 const kinds = ["evangelios", "santos"];
 const books = { mateo: "mt", marcos: "mc", lucas: "lc", juan: "jn" };
@@ -73,7 +74,11 @@ export function compareDay(day, dayRead, observed) {
     if (group.length && status === "presente") {
       if (!actual.length) assignment = "sin_asignar";
       else if (actual.length > 1) assignment = "ambiguo";
-      else if (key(actual[0])) assignment = group.some(item => item.key === key(actual[0])) ? "coincide" : "no_coincide";
+      else if (key(actual[0])) {
+        const candidate = key(actual[0]);
+        assignment = group.some(item => item.key === candidate) ? "coincide" :
+          kind === "santos" && group.some(item => possibleSaint(item.key, candidate)) ? "posible_coincidencia" : "no_coincide";
+      }
     }
     fields[kind] = { assignment, cards: group.map(({ identity, result }) => ({ identity, result })) };
   }
@@ -99,7 +104,7 @@ export function report(base, days, panel, elapsed) {
   const checked = items.filter(day => day.panel.status === "presente" || day.panel.status === "faltante").length;
   const issues = items.filter(day => !day.citation || !day.saints.length ||
     !["presente", "faltante"].includes(day.panel.status) ||
-    kinds.some(kind => !day.panel[kind].cards.length || day.panel[kind].assignment === "sin_verificar" ||
+    kinds.some(kind => !day.panel[kind].cards.length || ["sin_verificar", "posible_coincidencia"].includes(day.panel[kind].assignment) ||
       day.panel[kind].cards.some(card => !["encontrado", "faltante"].includes(card.result))));
   return { base, mode: "solo_lectura", status: issues.length || panel.reason ? "incompleto" :
     items.some(item => item.observations.length) ? "con_pendientes" : "revisado",
