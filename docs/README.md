@@ -2,7 +2,8 @@
 
 ## Índice
 
-- [Caso de estudio: la alarma editorial de Dios Hoy](casos/ALARMA_EDITORIAL_CLOUDFLARE_GITHUB.md). Recorrido de las alternativas, pruebas, lecciones y propuesta de entrega desde Cloudflare a GitHub.
+- [Ruta B: Cloudflare entrega el Ordo a GitHub](runbook/ENTREGA_ORDO_CLOUDFLARE.md). Permisos, validación, piloto con correo opcional y parada.
+- [Caso de estudio: la alarma editorial de Dios Hoy](casos/ALARMA_EDITORIAL_CLOUDFLARE_GITHUB.md). Recorrido de las alternativas, pruebas y lecciones.
 - [Fase 2 operativa: alarma editorial](fases/FASE_2_ALARMA_EDITORIAL.md), [límites de Cloudflare y criterio de parada](PLAN_ALARMA_EDITORIAL.md#límites-de-cloudflare-y-criterio-de-parada) y [guía de prueba](runbook/PILOTO_ALARMA_EDITORIAL.md). Los archivos numerados del diseño inicial se conservan como referencia.
 - `docs/PLAN_AUTOMATIZACION.md`: plan maestro, alcance, arquitectura y preguntas abiertas.
 - `docs/liturgia/TIEMPOS_LITURGICOS_Y_TITULOS.md`: especificación de tiempos litúrgicos, colores y reglas para el **“Título del día”**.

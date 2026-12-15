@@ -37,7 +37,7 @@ else
   record ordo 0 browser_run_entrega_no_recibida
 fi
 silently aci 135s env -u DIOCESIS_USERNAME -u DIOCESIS_PASSWORD python3 \
-  scripts/alarma_aci.py "$dir/aci.json" "${dates[@]}"
+  scripts/alarma_aci.py "$dir/aci.json" "${dates[@]}" --ordo "$dir/ordo.json"
 
 if [[ ${ALARMA_BROWSER_READY:-1} != 1 ]]; then
   record catalogo 0 navegador_no_disponible
@@ -54,4 +54,9 @@ else
     printf '\n'
   fi
 fi
-python3 scripts/alarma_operativa.py --as-of "$date_of_run" --directory "$dir" --check-remote
+rc=0
+python3 scripts/alarma_operativa.py --as-of "$date_of_run" --directory "$dir" --check-remote || rc=$?
+if [[ ${ALARMA_PREPARAR_AVISO:-0} == 1 && -s "$dir/report.json" ]]; then
+  python3 scripts/alarma_entrega.py resumen "$dir/report.json"
+fi
+exit "$rc"

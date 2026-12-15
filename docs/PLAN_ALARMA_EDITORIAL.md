@@ -1,17 +1,20 @@
 # Plan de construcción de la alarma editorial
 
 **Para explicar o retomar el proyecto:** [caso de estudio y lecciones aprendidas](casos/ALARMA_EDITORIAL_CLOUDFLARE_GITHUB.md).
-El piloto descrito abajo es el híbrido A. En la [propuesta B](casos/ALARMA_EDITORIAL_CLOUDFLARE_GITHUB.md#cómo-funcionaría-el-híbrido-b)
-Cloudflare iniciaría la revisión y entregaría las referencias al arrancar GitHub, sin una segunda
-consulta al Ordo. No está implementada, desplegada ni autorizada para ejecución diaria.
+La [guía de entrega B](runbook/ENTREGA_ORDO_CLOUDFLARE.md) prevalece para el próximo ensayo.
+El Worker está publicado sin horario ni permiso de ejecución. No se ha hecho una corrida real de B.
 
 ## Ejecución vigente: semana del Ordo en línea
 
-Decisión del 15 de diciembre: ejecución híbrida, solo lectura manual. Browser Run queda reservado
-al Ordo y GitHub asume el panel y el informe. No se inicia la alternativa nativa en paralelo.
+Decisión del 15 de diciembre: Cloudflare controla el inicio, comprueba cuota y lee el Ordo;
+GitHub recibe la semana al arrancar, consulta ACI, coteja el panel en solo lectura y prepara
+un único informe. Gmail se habilita por separado. No se inicia otra alternativa en paralelo.
 Mantener los tiempos y reintentos actuales; el posible tope de 15 minutos se reevaluará con datos.
 
-Usar la [guía del piloto remoto](runbook/PILOTO_ALARMA_EDITORIAL.md). El mismo job de Actions calcula las fechas, consulta el Ordo con Browser Run, comprueba los candidatos de ACI y lee catálogo y asignaciones. No usa ordenador personal ni tabla preparada. El informe se consulta en Actions. La [fase 2](fases/FASE_2_ALARMA_EDITORIAL.md) incluye el armado con fichas existentes, por ahora exclusivamente simulado. La fase 3 crea fichas faltantes. El historial del prototipo no autoriza activación ni correo.
+El [piloto A](runbook/PILOTO_ALARMA_EDITORIAL.md) se conserva en reserva; solo A pide un token
+de Browser Run en GitHub. No se depende de un ordenador personal ni de una tabla preparada.
+La [fase 2](fases/FASE_2_ALARMA_EDITORIAL.md) incluye el armado con fichas existentes, por ahora
+exclusivamente simulado. La fase 3 crea fichas faltantes. No se autoriza activación ni correo.
 
 ## Límites de Cloudflare y criterio de parada
 
@@ -29,9 +32,9 @@ Si no hay lectura reciente, hay sesiones activas, falta margen o existe otra cor
 Para el ensayo híbrido reservar como mínimo 160 s (dos posibles intentos de 60 s, 10 s de
 inactividad por intento y 20 s de margen); es una precaución del proyecto, no otra cuota ni una
 garantía. La alternativa nativa por pasos exige 450 s disponibles, no el mínimo del híbrido.
-**El control previo del híbrido es de procedimiento, no un bloqueo automático implementado.**
-Antes de programar la alarma, automatizar esta comprobación y respetar la cadencia de adquisición
-en los reintentos. El retardo actual de 3 s por fallo transitorio no garantiza esos 20 s.
+**B aplica automáticamente el mínimo conservador de 160 s y solo abre una sesión.**
+Si no hay saldo fiable, hay actividad o se debe esperar, envía el diagnóstico sin abrirla.
+En A el control sigue siendo de procedimiento: su retardo de 3 s no garantiza esos 20 s.
 
 **Al terminar:** confirmar cierre y volver a medir el saldo estabilizado. Sin cierre confirmado,
 no repetir a ciegas. Separar CPU, duración del paso y variación del contador. Ante falta de cuota,

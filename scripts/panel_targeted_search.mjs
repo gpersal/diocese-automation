@@ -99,7 +99,7 @@ async function collect(page, kind, items, onProgress, diagnostic) {
   const control = first.rows.find(row => row[identity] && searchTerms(kind, row[identity]).length);
   const check = control && searchTerms(kind, control[identity])[0];
   const fold = value => value.normalize("NFD").replace(/\p{Diacritic}|\s/gu, "").toLowerCase();
-  for (const query of (check ? [check, ...queries] : queries)) {
+  for (const query of new Set(check ? [check, ...queries] : queries)) {
     const evidence = { control: diagnostic.control };
     const observe = response => {
       const target = new URL(response.url());

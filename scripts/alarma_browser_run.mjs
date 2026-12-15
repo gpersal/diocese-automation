@@ -1,16 +1,7 @@
 import { writeFile } from "node:fs/promises";
 import { pathToFileURL } from "node:url";
-import { calendarReader } from "./alarma_ordo_calendario.mjs";
-
-export function scriptFor(dates) {
-  if (dates.length !== 7 || new Set(dates).size !== 7 ||
-      dates.some(day => !/^\d{4}-\d{2}-\d{2}$/.test(day))) throw new Error("Semana no válida");
-  return "async ({ page }) => {\n" + calendarReader.toString() +
-    "\npage.setDefaultTimeout(6500);\n" +
-    "let result = {items: []};\n" +
-    "await calendarReader().collect(page, " + JSON.stringify(dates) + ", async value => {result = value});\n" +
-    "return result;\n}";
-}
+import { scriptFor } from "./alarma_ordo_lector.mjs";
+export { scriptFor };
 
 async function release(response, root, token, api) {
   const raw = response.headers.get("x-browser-ms-used");

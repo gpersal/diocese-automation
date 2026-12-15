@@ -17,14 +17,14 @@
 ## Alarma Editorial
 
 El [estudio de caso](casos/ALARMA_EDITORIAL_CLOUDFLARE_GITHUB.md) compara las rutas. En el híbrido A
-(piloto implementado) GitHub pide las citas. En el híbrido B (propuesta posterior) Cloudflare
+(alternativa en reserva) GitHub pide las citas. En el híbrido B (implementado para prueba) Cloudflare
 las entrega con el disparo de Actions. B modifica el sentido del permiso, no el responsable del
 cotejo. No ejecutar ambas rutas para la misma revisión.
 
-**Decisión vigente del 15 de diciembre:** [piloto híbrido](runbook/PILOTO_ALARMA_EDITORIAL.md).
-Actions solicita D+1 a D+7 por API a Browser Run solo para el Ordo. Recibe la respuesta en el mismo
-trabajo. El santoral, el navegador del panel, las búsquedas, el cotejo y el resumen se ejecutan en
-GitHub. Conservar en reserva la rama `codex/alarma-cloudflare`, sin migrar el video ni habilitar
+**Decisión vigente del 15 de diciembre:** [entrega B](runbook/ENTREGA_ORDO_CLOUDFLARE.md).
+Cloudflare consulta D+1 a D+7 y entrega el lote en el mismo disparo de Actions. El santoral de
+respaldo, el navegador del panel, las búsquedas, el cotejo, el resumen y el correo opcional se
+ejecutan en GitHub. Conservar en reserva la rama `codex/alarma-cloudflare`, sin migrar el video ni habilitar
 el flujo nativo. No combinar ambos flujos ni dispararse mutuamente. El historial de pruebas y la
 propuesta sobre tiempos están en el [ToDo](TODO.md).
 

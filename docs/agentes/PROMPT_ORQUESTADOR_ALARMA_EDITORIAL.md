@@ -1,5 +1,10 @@
 # Prompt para el Orquestador: fase 2 operativa
 
+**Ruta vigente:** [Cloudflare entrega a GitHub](../runbook/ENTREGA_ORDO_CLOUDFLARE.md).
+Conservar el receptor `diocesis-alarma-entrega.yml` y el Worker `diocesis-ordo-entrega`.
+No pedir un token de Browser Run en GitHub. Prioridad del Ordo para el santo y ACI como
+respaldo. No ejecutar Browser Run, correo real, horario o escritura sin autorización específica.
+
 Implementa y valida la fase 2 operativa, unidad `alarma_dios_hoy`. Sigue `docs/fases/FASE_2_ALARMA_EDITORIAL.md` y `docs/specs/revision_anticipada_dios_hoy.spec.md`. Reutiliza el PR #1 y conserva el trabajo existente. No toques el video. Armar «Dios Hoy» con fichas existentes pertenece a esta fase; crear fichas faltantes pertenece a la fase 3.
 
 **Restricción operativa:** el Mac puede estar completamente apagado. No usar ejecución local, `launchd`, runners o sesiones personales. La lectura remota directa en Browser Run ya devolvió siete citas. Integrar su respuesta en la misma corrida de Actions, sin carga humana ni tabla preparada. No desplegar o activar servicios, correo, horarios ni escrituras fuera del alcance autorizado.

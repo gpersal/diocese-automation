@@ -1,6 +1,7 @@
 # Piloto remoto de la alarma editorial
 
-**Ruta elegida el 15 de diciembre de 2026.** La solicitud parte de GitHub y la respuesta de
+**Alternativa A en reserva.** No configurar el token de esta página para la
+[ruta B elegida](ENTREGA_ORDO_CLOUDFLARE.md). En A, la solicitud parte de GitHub y la respuesta de
 Cloudflare vuelve por la misma conexión. No requiere permisos de GitHub en Cloudflare, una
 compilación de Workers, una URL pública, un cron, un fichero cargado a mano o un segundo flujo.
 El respaldo del video tiene autorización independiente y no se modifica.

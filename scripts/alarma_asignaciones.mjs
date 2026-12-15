@@ -158,8 +158,8 @@ async function assigned(page, type, labels, empty, catalogue = []) {
   throw error;
 }
 
-export async function readDay(page, date, catalogue = []) {
-  await navigate(page, origin + base);
+export async function readDay(page, date, catalogue = [], { reuseCalendar = false } = {}) {
+  if (!reuseCalendar || page.url() !== origin + base) await navigate(page, origin + base);
   const stamp = new Date(date + "T12:00:00Z");
   const monthName = new Intl.DateTimeFormat("es-CO", { month: "long", timeZone: "UTC" }).format(stamp);
   const year = stamp.getUTCFullYear();
@@ -235,7 +235,18 @@ export async function readAssignments(page, output, dates, inventory) {
   const names = Array.isArray(inventory?.santos) ? inventory.santos.map(row => row?.name)
     .filter(value => typeof value === "string" && value.length > 2 && value.length < 160) : [];
   for (const date of dates) {
-    items.push(await readWithRetry(date, () => readDay(page, date, names)));
+    const previous = items.at(-1);
+    let reuseCalendar = previous?.status === "faltante" && previous.date.slice(0, 7) === date.slice(0, 7);
+    items.push(await readWithRetry(date, async () => {
+      const reuse = reuseCalendar;
+      reuseCalendar = false;
+      try {
+        return await readDay(page, date, names, { reuseCalendar: reuse });
+      } catch (error) {
+        if (!reuse || !/^calendario_/.test(error.message)) throw error;
+        return readDay(page, date, names);
+      }
+    }));
     const result = items.at(-1);
     if (process.env.GITHUB_ACTIONS === "true") {
       console.log([date, result.status, result.attempts, result.reason || "lectura_confirmada",

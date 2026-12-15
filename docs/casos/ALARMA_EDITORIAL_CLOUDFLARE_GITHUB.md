@@ -14,9 +14,9 @@ pero agotó la CPU al intentar resolver toda la semana en un solo paso. Cambiar 
 no corregía el acceso, y ampliar el tiempo de espera no corregía el consumo de CPU.
 
 Por eso separamos dos trabajos: obtener la referencia litúrgica y verificar el contenido
-diocesano. La propuesta más reciente es que Cloudflare programe, lea y entregue; GitHub
-compare e informe. **Aún no se ha ensayado esa entrega de extremo a extremo.** La propuesta
-no sustituye al piloto implementado hasta que se valide.
+diocesano. Se eligió que Cloudflare programe, lea y entregue; GitHub compara e informa.
+**Aún no se ha ensayado esa entrega de extremo a extremo.** Consultar la
+[guía de la ruta B](../runbook/ENTREGA_ORDO_CLOUDFLARE.md) antes de cualquier activación.
 
 ## Qué significa revisar un día
 
@@ -46,7 +46,7 @@ Estos ejemplos describen la observación de entonces, no el estado actual del pa
 | Cloudflare hace todo en un paso | El [registro de la rama experimental](https://github.com/gpersal/diocese-automation/blob/7de79d08add7757c1462feebdcab7f9fb8abddbc/docs/TODO.md) confirma acceso aislado al calendario. El inventario y después la variante con buscadores encontraron cortes de CPU. | No repetir sin rediseño. Reducir la cantidad de fichas descargadas no bastó. Un corte técnico no es rechazo de la contraseña. |
 | Cloudflare por pasos | Prototipo local: reserva, un inicio de sesión, reconexión por candidato y por fecha, cierre e informe. Se probaron fallos y conservación de resultados, no la semana autenticada en la nube. | Conservar sin desplegar. Comparar con búsquedas agrupadas por fecha en una misma sesión. Exigir controles de solo lectura, resultados por fecha y medición real antes de elegir. |
 | Híbrido A: GitHub pide el Ordo | El [flujo implementado](../../.github/workflows/diocesis-alarma.yml) llama a Browser Run y luego ejecuta el cotejo. El [ensayo sin permiso configurado](https://github.com/gpersal/diocese-automation/actions/runs/49388762373) hizo cero llamadas al servicio. | Piloto manual actual. Necesita acceso de GitHub a Browser Run. No confundir configuración ausente con fallo del Ordo. |
-| Híbrido B: Cloudflare entrega el Ordo | Propuesta del equipo del 15 de diciembre. La muestra semanal serializada ocupó unos 5.500 caracteres antes de envolverla. Cabe en los [65.535 caracteres de entradas de GitHub](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch). | Próxima alternativa recomendada, aún no implementada. Quita la llamada de regreso a Cloudflare y el horario de GitHub. No quita la cola de ejecución de GitHub. |
+| Híbrido B: Cloudflare entrega el Ordo | Elegido el 15 de diciembre. El lote de prueba ocupó 5.668 bytes, dentro de los [límites de entradas de GitHub](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch). | Implementado sin activar. Elimina la llamada de regreso a Cloudflare y el horario de GitHub, no la cola de GitHub. |
 
 ## Cómo funcionaría el híbrido B
 
@@ -85,7 +85,7 @@ emisor y validar la identidad y rama esperadas en el receptor. No reutilizar por
 permisos del video. Las credenciales del panel y del futuro correo corresponden a GitHub.
 No extraerlas al Mac. La conexión de compilación de Cloudflare no concede permiso de ejecución.
 
-**Trabajo pendiente.** Definir el receptor en la rama predeterminada antes de usarlo en
+**Trabajo pendiente.** Integrar el [receptor](../../.github/workflows/diocesis-alarma-entrega.yml) en la rama predeterminada antes de usarlo en
 producción. Validar autorización, fecha base, D+1 a D+7 sin duplicados, edición, antigüedad y
 procedencia antes de comparar. Reutilizar [la validación de citas](../../scripts/alarma_lanzar.py)
 y [el cotejo](../../scripts/alarma_solo_resumen.sh), sin volver a consultar el Ordo desde GitHub.
@@ -123,7 +123,7 @@ antes de una prueba. Las cifras siguientes son históricas, no un saldo vigente 
    El piloto A está en `codex/alarma-editorial`. El prototipo nativo se conserva en
    `codex/alarma-cloudflare`: `183d35b` separa pasos y `93915e2` optimiza el lector y añade
    el medidor local. Estos dos cambios eran locales al corte; no suponerlos desplegados ni
-   disponibles en otro equipo. La propuesta B no tiene un receptor listo.
+   disponibles en otro equipo. El receptor B requiere estar en `main` antes de iniciar la prueba.
 2. Probar primero el intercambio sin credenciales ni navegador remoto: semana completa, parcial,
    vacía, caducada, repetida, fuera de ventana y con variantes. Rechazar una entrega no autorizada.
    Comprobar que ninguna entrada inicia correo, escritura ni una segunda lectura del Ordo.

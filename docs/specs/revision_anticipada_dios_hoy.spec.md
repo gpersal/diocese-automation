@@ -12,7 +12,7 @@ La primera validación real se ejecuta manualmente en `solo_resumen`, sin correo
 
 La aceptación operativa exige que la ruta completa (adquisición y entrega del Ordo, cotejo y resumen) se ejecute en infraestructura remota, con el Mac apagado y sin sesión, agente, archivos ni carga manual desde un equipo local. Un disparo manual desde el proveedor remoto es admisible para aislar la prueba; no acredita la programación futura. El piloto manual con productor en el Mac es evidencia de integración, no de autonomía.
 
-La [adquisición directa por Cloudflare Browser Run](../ARQUITECTURA_EJECUCION_REMOTA.md#prueba-remota-del-ordo) es la primera opción acreditada para siete citas en una llamada remota. Integrar su respuesta en la misma corrida del cotejo. No requerir una descarga, una tabla preparada ni una copia manual.
+La [adquisición directa por Cloudflare Browser Run](../ARQUITECTURA_EJECUCION_REMOTA.md#prueba-remota-del-ordo) es la primera opción acreditada para siete citas en una llamada remota. [Cloudflare entrega la semana a GitHub](../runbook/ENTREGA_ORDO_CLOUDFLARE.md) en el disparo del cotejo. No requerir una descarga, una tabla preparada ni una copia manual.
 
 ## Entradas y reglas
 

@@ -5,17 +5,25 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 ## 2026-12-15: fase 2 híbrida, decisión vigente
 
 - [x] Reunir [escenarios, evidencias y lecciones aprendidas](casos/ALARMA_EDITORIAL_CLOUDFLARE_GITHUB.md).
-  El código por pasos y el perfilador experimental se conservan localmente. El híbrido A es el
-  piloto actual. El híbrido B, con Cloudflare como reloj y emisor del lote, es una propuesta.
-- [ ] Si se elige B, comprobar el permiso de inicio en GitHub, diseñar y probar la recepción
-  de datos completos y parciales, la deduplicación y la detección de entregas sin respuesta.
-  No se necesita el token de Browser Run en GitHub para B. No activar horarios ni correos.
+  Se conservan el híbrido A y el prototipo nativo. Se eligió el [híbrido B](runbook/ENTREGA_ORDO_CLOUDFLARE.md).
+- [x] Implementar entrega de D+1 a D+7 desde Cloudflare, validación de entrada en Actions,
+  deduplicación, seguimiento por ID y un informe opcional por Gmail separado del lector.
+  Prueba sin conexión con la muestra previa del 16 al 22: 7/7 citas, 11 candidatos,
+  5.668 bytes, un aviso simulado sin afirmar faltantes al no tener panel.
+- [x] Desplegar solo `diocesis-ordo-entrega`, versión `f4378b3e-f8b4-495b-b771-66ed6361a8ab`.
+  `diocesis-ordo-semanal` sin instancias al comprobarlo, sin secretos, URL pública ni cron.
+  No se consultó Browser Run, no se escribió en el panel ni se envió correo por este cambio.
+- [ ] Autorizar la integración del receptor en `main` y el permiso de despacho de Cloudflare
+  a Actions. Configurar actor autorizado. No usar token de Browser Run en GitHub para B.
+- [ ] Con autorización nueva: probar una instancia en solo lectura, comprobar siete fechas,
+  acceso, tiempos, consumo y, si se autoriza, un solo correo real. Acordar después el horario,
+  el canal independiente si no arranca Actions y la activación. El armado sigue simulado.
 - [x] Documentar [límites, criterio de parada y mediciones](PLAN_ALARMA_EDITORIAL.md#límites-de-cloudflare-y-criterio-de-parada).
   Las mediciones de CPU del Mac sirven para detectar riesgos; no validan el panel real en Cloudflare.
-- [ ] Antes de habilitar ejecución diaria, automatizar el control de saldo previo y comprobar
-  la separación mínima entre nuevas sesiones. No iniciar ninguna prueba remota por este cambio.
+- [x] Automatizar el control previo de saldo, actividad y disponibilidad en B; una sola sesión
+  como máximo, sin reintentos de apertura. Validación real pendiente de autorización.
 
-- [x] Volver a [Actions + Browser Run](runbook/PILOTO_ALARMA_EDITORIAL.md). Una instancia manual
+- [x] Alternativa A: [Actions + Browser Run](runbook/PILOTO_ALARMA_EDITORIAL.md). Una instancia manual
   calcula mañana a D+7 en Bogotá. Solo el Ordo utiliza Browser Run. El mismo trabajo de GitHub
   consulta ACI, inicia sesión una vez en el panel, revisa catálogo, filtros y asignaciones,
   y prepara un único resumen sin publicar, enviar correo ni usar un Mac en la operación.

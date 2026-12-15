@@ -108,6 +108,50 @@ test("un fallo de selector conserva una sola fecha y el evangelio verificado", a
   assert.deepEqual(result, { date: "2026-12-13", status: "sin_verificar", reason: "santo_asignado_selector_no_confirmado", attempts: 1, ...evidence });
 });
 
+test("el lector reutiliza solo la lista verificada y detiene la semana si volver genera un desafío", async () => {
+  const base = "https://web-ordo-colombiano.cec.org.co";
+  const labels = ["29 noviembre, domingo. Adviento", "17 diciembre, jueves. Adviento",
+    "18 diciembre, viernes. Adviento", "19 diciembre, sábado. Adviento"];
+  const dates = ["2026-12-17", "2026-12-18"];
+  for (const variant of ["ok", "cambio", "desafio"]) {
+    let url, opens = 0, back = 0, selected;
+    const page = {
+      url: () => url,
+      goto: async target => {
+        opens++;
+        url = target;
+        return { ok: () => true, headers: () => ({}), status: () => 200 };
+      },
+      goBack: async () => {
+        back++;
+        url = base + "/detalle-liturgico";
+        return variant === "desafio" ? { headers: () => ({ "cf-mitigated": "challenge" }), status: () => 403 } : null;
+      },
+      locator: () => ({
+        getByRole: (_, { name }) => ({
+          first: () => ({ waitFor: async () => {} }),
+          allTextContents: async () => variant === "cambio" && back && opens === 1 ? labels.slice(1) : labels,
+          click: async () => {
+            if (name instanceof RegExp) {
+              selected = labels.find(text => name.test(text));
+              url = base + "/detalle-dia-liturgico";
+            } else url = base + "/detalle-liturgico";
+          },
+          innerText: async () => selected,
+          locator: () => ({ evaluate: async () => "", innerText: async () => "Is 7,1 / Sal 1,4 / Mt 1,1-17" }),
+        }),
+      }),
+    };
+    let result;
+    await collect(page, dates, async value => { result = value; });
+    assert.equal(back, 1);
+    assert.equal(opens, variant === "cambio" ? 2 : 1);
+    assert.equal(result.items[0].heading, labels[1]);
+    if (variant === "desafio") assert.equal(result.items[1].reason, "cloudflare_desafio");
+    else assert.equal(result.items[1].heading, labels[2]);
+  }
+});
+
 test("un desafío al cambiar de tiempo litúrgico impide cualquier nueva apertura", async () => {
   let requests = 0;
   const headings = ["29 noviembre, domingo. Adviento", "24 diciembre, jueves. Adviento"];
@@ -156,6 +200,8 @@ test("el lector del panel confirma alta disponible, asociación y vacío sin evi
       const content = path === base ? '<section><button>Diciembre 2026</button>'
         + '<button onclick="document.querySelector(\'#existing\').hidden=false">12</button>'
         + '<button onclick="document.querySelector(\'#absent\').hidden=false">13</button>'
+        + '<button onclick="document.querySelector(\'#absent\').hidden=true;document.querySelector(\'#other\').hidden=false">14</button>'
+        + '<div hidden id="other"><p>14 de diciembre de 2026</p><a href="' + base + '/agregar?date=2026-12-14">Agregar d\u00eda</a></div>'
         + '<div hidden id="existing"><p>12 de diciembre de 2026</p><a href="' + rel.replace("/evangelios-y-santo", "/editar")
         + '">Editar d\u00eda</a><a href="' + rel + '/evangelium">Evangelio y santo</a></div>'
         + '<div hidden id="absent"><p>13 de diciembre de 2026</p><a href="' + base + '/agregar?date=2026-12-13">Agregar d\u00eda</a></div></section>'
@@ -171,6 +217,9 @@ test("el lector del panel confirma alta disponible, asociación y vacío sin evi
       status: "presente", gospel: ["Mateo 5,13-16"], saint: ["San Juan de la Cruz"],
     });
     assert.equal((await readDay(page, "2026-12-13")).status, "faltante");
+    const reads = requests.length;
+    assert.equal((await readDay(page, "2026-12-14", [], { reuseCalendar:true })).status, "faltante");
+    assert.equal(requests.length,reads);
     saint = '<form method="post"><p>Santa Lucía</p><button><span>San Pedro</span></button></form>';
     assert.deepEqual((await readDay(page, "2026-12-12")).saint, ["Santa Lucía"]);
     saint = '<form method="post"><div><strong>Lucía, virgen y mártir</strong><button>Quitar santo</button></div></form>';

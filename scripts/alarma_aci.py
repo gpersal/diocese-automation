@@ -100,9 +100,21 @@ def collect(dates, fetch=read_month):
     return results
 
 
+def fallback_dates(dates, ordo):
+    from alarma_operativa import by_date
+    from alarma_ordo import reading, saint_observance
+
+    indexed = by_date(ordo)
+    return [day for day in dates if saint_observance(reading(indexed[day], day)[2]) != "verificado"]
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path)
     parser.add_argument("dates", nargs="+")
+    parser.add_argument("--ordo", type=Path)
     args = parser.parse_args()
+    if args.ordo:
+        from alarma_operativa import load
+        args.dates = fallback_dates(args.dates, load(args.ordo))
     args.output.write_text(json.dumps({"items": collect(args.dates)}, ensure_ascii=False), encoding="utf-8")

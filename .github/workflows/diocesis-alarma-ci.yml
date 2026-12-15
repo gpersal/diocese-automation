@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/diocesis-alarma*.yml'
+      - 'cloudflare/ordo-entrega/**'
       - 'scripts/alarma_*'
       - 'scripts/gmail_alarma.py'
       - 'scripts/diocesis_publicada.py'
