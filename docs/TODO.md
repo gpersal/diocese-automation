@@ -10,6 +10,9 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   deduplicación, seguimiento por ID y un informe opcional por Gmail separado del lector.
   Prueba sin conexión con la muestra previa del 16 al 22: 7/7 citas, 11 candidatos,
   5.668 bytes, un aviso simulado sin afirmar faltantes al no tener panel.
+- [x] [Pruebas sin credenciales del híbrido B en GitHub](https://github.com/gpersal/diocese-automation/actions/runs/49624810784):
+  172 de Python y 30 de JavaScript aprobadas, 0 omitidas. Esta evidencia corresponde al
+  commit `268be88`; no acredita entrega real ni consumo del navegador remoto.
 - [x] Desplegar solo `diocesis-ordo-entrega`, versión `f4378b3e-f8b4-495b-b771-66ed6361a8ab`.
   `diocesis-ordo-semanal` sin instancias al comprobarlo, sin secretos, URL pública ni cron.
   No se consultó Browser Run, no se escribió en el panel ni se envió correo por este cambio.
