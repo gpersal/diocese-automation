@@ -36,6 +36,39 @@
 5. Validar manualmente una muestra de días con y sin registro, comparar con el informe y anotar cuota real y errores. El programa permite solo el POST de autenticación en las rutas autorizadas del panel durante el inicio de sesión; después, solo GET y HEAD al mismo origen. Bloquea WebSockets y service workers. No abre formularios para guardar ni tiene transporte de correo.
 6. Si falta alguno de los secretos, el flujo no abre el panel. Si se rechaza la autenticación, no repetir el envío de credenciales. Comprobar permisos y etapa. Un corte técnico o un rechazo del sitio no justifica eludir controles. El resultado del piloto es intermedio: antes de producción faltan comprobar la equivalencia con el contrato operativo, el caso de informe parcial, los reintentos acotados y el aviso simulado.
 
+## Diagnóstico del acceso
+
+El campo `login` de la salida distingue la apertura del formulario, la disponibilidad de los controles,
+el llenado, la validación, el envío y la confirmación de la sesión. `formRequests` cuenta aperturas del
+formulario, no envíos de credenciales. `signals` conserva etiquetas de una lista cerrada, sin URL, texto
+de errores, valores de campos, cookies, imágenes ni respuestas. No guardar los datos de la cuenta en la documentación.
+
+| Evidencia | Interpretación y acción |
+| --- | --- |
+| `panel_sin_credenciales` | Falta configuración de ejecución. No se abre el panel. |
+| `formulario_http_200` | Se obtuvo la página inicial; esto no confirma que haya una sesión. |
+| `formulario_invalido` | Los controles no estaban listos o no superaron la validación local. No se pulsó enviar. |
+| `post_autorizado` | La protección dejó pasar una petición de acceso, no necesariamente aceptada por el servidor. |
+| `http_...`, `respuesta_entregada` | Hubo respuesta al formulario. Incluso una respuesta 200 no prueba acceso al catálogo. |
+| `redireccion_bloqueada`, `post_repetido_bloqueado` | No seguir una redirección insegura ni repetir el acceso. |
+| `esperar_sesion` | Aún no se observó el destino de sesión. Revisar la respuesta y posibles cierres sin inferir una clave incorrecta. |
+| `sesion_confirmada` | Se llegó al área de administración. Verificar por separado la cobertura de catálogos y las asignaciones. |
+
+La versión del Worker usa la navegación de Chromium para el único POST de inicio de sesión. Controla
+también las respuestas de acceso y bloquea redirecciones que puedan repetir el envío o salir del panel.
+Si no está disponible ese control no se inicia el acceso. El límite de inactividad del navegador es de
+60 s, superior a los 45 s de espera de sesión. No hay reintentos automáticos del paso autenticado.
+
+**Corte de plataforma.** Si el Worker se interrumpe, la traza local no se devuelve. Abrir el paso
+**Panel solo lectura** de la instancia y consultar el motivo del intento. La prueba del 15 de diciembre
+de 2026 registró `Worker exceeded CPU time limit.` aunque el informe general se completó. No atribuirlo
+a la clave o a un cierre por inactividad. La nueva clasificación es `panel_limite_cpu` si la plataforma
+conserva ese mensaje al devolver el error al Workflow; en otro caso se mantiene `panel_paso_fallido`.
+No basta con ampliar la espera del navegador: [Workflows Free](https://developers.cloudflare.com/workflows/reference/limits/)
+limita el procesamiento activo por paso a 10 ms, independientemente de la espera de red. La siguiente
+prueba debe separar el diagnóstico de acceso de la carga del inventario y comprobar el coste con
+datos simulados antes de reutilizar las credenciales. No trasladar sesiones ni datos privados a los informes.
+
 ## Opcional: enlazar GitHub para futuras versiones
 
 1. Revisar la rama que se va a autorizar y limitar quién puede publicarla. El repositorio es público. No desplegar contribuciones de terceros, ramas de prueba ni cambios sin revisión con acceso a secretos. Si la rama no está protegida o no se desea el despliegue automático, omitir la conexión; la versión desplegada seguirá funcionando.

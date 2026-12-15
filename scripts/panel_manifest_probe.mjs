@@ -20,7 +20,41 @@ export function readonlyRequestAllowed(method, url, phase) {
     && ["/api/auth/callback/credentials", "/auth/login"].includes(target.pathname);
 }
 
-export async function installReadonlyGuard(context, getPhase, onLoginEvent = () => {}) {
+// Let Chromium handle the session cookies, but stop redirects before it can replay a login.
+export async function guardBrowserLogin(page, onLoginEvent) {
+  const session = await page.context().newCDPSession(page);
+  const paths = ["/auth/login", "/api/auth/callback/credentials"];
+  session.on("Fetch.requestPaused", async event => {
+    const { requestId, request, responseStatusCode: code, responseHeaders = [] } = event;
+    const post = request.method === "POST";
+    try {
+      if (post) {
+        if (code) onLoginEvent("http_" + code);
+        const location = responseHeaders.find(h => h.name.toLowerCase() === "location")?.value;
+        const redirect = code >= 300 && code < 400;
+        const target = location && new URL(location, request.url);
+        const safeRedirect = [301,302,303].includes(code) && target && !target.username && !target.password &&
+          readonlyRequestAllowed("GET", target, "read");
+        if (!code || (redirect && !safeRedirect)) {
+          onLoginEvent(!code ? "post_sin_respuesta" : "redireccion_bloqueada");
+          await session.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" });
+          return;
+        }
+      }
+      await session.send("Fetch.continueRequest", { requestId });
+      if (post) onLoginEvent("respuesta_entregada");
+    } catch {
+      onLoginEvent("respuesta_no_entregada");
+      await session.send("Fetch.failRequest", { requestId, errorReason: "BlockedByClient" }).catch(() => {});
+    }
+  });
+  await session.send("Fetch.enable", { patterns: paths.map(path =>
+    ({ urlPattern: PANEL_ORIGIN + path + "*", requestStage: "Response" })) });
+}
+
+export async function installReadonlyGuard(context, getPhase, onLoginEvent = () => {}, browserLoginPage = null) {
+  if (browserLoginPage) await guardBrowserLogin(browserLoginPage, onLoginEvent);
+  let submitted = false;
   await context.route("**/*", async (route) => {
     const request = route.request();
     if (!readonlyRequestAllowed(request.method(), request.url(), getPhase())) {
@@ -32,9 +66,22 @@ export async function installReadonlyGuard(context, getPhase, onLoginEvent = () 
     }
     if (request.method() !== "POST") return route.continue();
 
+    if (browserLoginPage && (request.frame() !== browserLoginPage.mainFrame() ||
+        !readonlyRequestAllowed("GET", browserLoginPage.url(), "read") ||
+        new URL(browserLoginPage.url()).pathname !== "/auth/login")) return route.abort();
+    if (submitted) {
+      onLoginEvent("post_repetido_bloqueado");
+      return route.abort();
+    }
+    submitted = true;
     onLoginEvent("post_autorizado");
+    if (browserLoginPage) return route.continue();
     // Do not let an authentication POST be replayed to a redirect target.
-    const response = await route.fetch({ maxRedirects: 0 }).catch(() => null);
+    const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 }).catch(error => {
+      if (error?.name === "TimeoutError") onLoginEvent("post_tiempo_agotado");
+      else if (/not (?:implemented|supported)|is not a function/i.test(error?.message || "")) onLoginEvent("post_incompatible");
+      return null;
+    });
     if (!response) {
       onLoginEvent("post_sin_respuesta");
       return route.abort();
@@ -42,9 +89,13 @@ export async function installReadonlyGuard(context, getPhase, onLoginEvent = () 
     try {
       onLoginEvent(`http_${response.status()}`);
       if ([307, 308].includes(response.status())) return await route.abort();
-      return await route.fulfill({ response });
+      await route.fulfill({ response });
+      onLoginEvent("respuesta_entregada");
+    } catch {
+      onLoginEvent("respuesta_no_entregada");
+      await route.abort().catch(() => {});
     } finally {
-      await response.dispose();
+      await response.dispose().catch(() => {});
     }
   });
   await context.routeWebSocket("**/*", (socket) => socket.close());
@@ -296,6 +347,7 @@ export async function loginPanelReadonly(page, onProgress = () => {}, firstAttem
   const password = secrets.DIOCESIS_PASSWORD;
   onProgress("abrir_formulario");
   const response = await loadLoginForm(page, onProgress, undefined, firstAttempt);
+  if (response) onProgress("formulario_http_" + response.status());
   if (response && response.status() >= 400) throw new Error(`Formulario HTTP ${response.status()}`);
   const loginPage = new URL(page.url());
   if (loginPage.origin !== PANEL_ORIGIN || loginPage.pathname !== "/auth/login") {
@@ -305,19 +357,33 @@ export async function loginPanelReadonly(page, onProgress = () => {}, firstAttem
   const secret = page.locator("#password");
   onProgress("esperar_formulario");
   await email.waitFor({ state: "visible", timeout: 30_000 });
+  await secret.waitFor({ state: "visible", timeout: 10_000 });
+  onProgress("cargar_pagina");
   await page.waitForLoadState("load", { timeout: 15_000 }).catch((error) => {
     if (error?.name !== "TimeoutError") throw error;
     onProgress("carga_tardia");
   });
+  onProgress("llenar_usuario");
   await email.fill("", { timeout: 10_000 });
   await email.pressSequentially(username);
+  onProgress("llenar_clave");
   await secret.fill("", { timeout: 10_000 });
   await secret.pressSequentially(password);
+  onProgress("validar_formulario");
+  const valid = await page.evaluate(() => ["email", "password"].every(id => {
+    const field = document.getElementById(id);
+    return field instanceof HTMLInputElement && !field.disabled && field.validity.valid && Boolean(field.value);
+  }));
+  if (!valid) {
+    onProgress("formulario_invalido");
+    throw new Error("Formulario no apto para envio");
+  }
   onProgress("enviar_formulario");
   await page.locator("button[type='submit']").click({ timeout: 15_000 });
   onProgress("esperar_sesion");
   await page.waitForURL((url) => url.origin === PANEL_ORIGIN &&
     /^\/(?:dashboard|espiritualidad)(?:\/|$)/.test(url.pathname), { timeout: 45_000, waitUntil: "domcontentloaded" });
+  onProgress("sesion_confirmada");
 }
 
 export async function loadLoginForm(page, onProgress = () => {}, wait = ms => new Promise(resolve => setTimeout(resolve, ms)), firstAttempt = 1) {

@@ -104,5 +104,5 @@ export function report(base, days, panel, elapsed) {
   return { base, mode: "solo_lectura", status: issues.length || panel.reason ? "incompleto" :
     items.some(item => item.observations.length) ? "con_pendientes" : "revisado",
     counts: { citas: days.filter(day => day.citation).length, santoral: days.filter(day => day.saints.length).length,
-      diasPanel: checked, sinVerificar: issues.length }, panelReason: panel.reason, elapsed, items };
+      diasPanel: checked, sinVerificar: issues.length }, panelReason: panel.reason, login: panel.login, elapsed, items };
 }
