@@ -38,6 +38,20 @@
 
 ## Diagnóstico del acceso
 
+**Prueba independiente, solo con autorización.** En el mismo Workflow, usar únicamente
+`{"mode":"solo_acceso"}` como entrada de una instancia manual. No incluir datos de acceso, fechas ni URLs.
+El Worker obtiene ambos secretos en tiempo de ejecución, omite las fuentes y el inventario, e inicia
+un navegador nuevo con la misma protección de solo lectura. Se usa un llenado por campo en lugar de
+enviar una secuencia de teclas al navegador remoto. Al terminar se cierra el navegador. No repetir
+si la instancia está en curso o si el resultado no está claro.
+
+El éxito requiere `mode: solo_acceso`, `status: verificado` y `calendar: true`. Se comprueban el envío
+autorizado y su respuesta, la llegada al área administrativa y un GET de Dios Hoy que conserve la URL
+exacta, responda correctamente y muestre un único calendario sin campo de contraseña. No se pulsa
+ninguna fecha. El estado `complete` de Workflows por sí solo no acredita el acceso. El [ToDo](../TODO.md)
+registra la comparación con una sesión anónima y la respuesta intermedia 404 observada el 15 de diciembre.
+Esto acredita acceso al calendario, no permisos de escritura ni lectura completa de los catálogos.
+
 El campo `login` de la salida distingue la apertura del formulario, la disponibilidad de los controles,
 el llenado, la validación, el envío y la confirmación de la sesión. `formRequests` cuenta aperturas del
 formulario, no envíos de credenciales. `signals` conserva etiquetas de una lista cerrada, sin URL, texto
@@ -65,9 +79,9 @@ de 2026 registró `Worker exceeded CPU time limit.` aunque el informe general se
 a la clave o a un cierre por inactividad. La nueva clasificación es `panel_limite_cpu` si la plataforma
 conserva ese mensaje al devolver el error al Workflow; en otro caso se mantiene `panel_paso_fallido`.
 No basta con ampliar la espera del navegador: [Workflows Free](https://developers.cloudflare.com/workflows/reference/limits/)
-limita el procesamiento activo por paso a 10 ms, independientemente de la espera de red. La siguiente
-prueba debe separar el diagnóstico de acceso de la carga del inventario y comprobar el coste con
-datos simulados antes de reutilizar las credenciales. No trasladar sesiones ni datos privados a los informes.
+limita el procesamiento activo por paso a 10 ms, independientemente de la espera de red. El modo de acceso
+aislado no mide el coste del inventario. Queda separar y medir la lectura semanal por etapas sin trasladar
+sesiones ni datos privados a los informes.
 
 ## Opcional: enlazar GitHub para futuras versiones
 

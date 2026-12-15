@@ -5,6 +5,7 @@ import { readDay, readWithRetry } from "../../scripts/alarma_asignaciones.mjs";
 import { collect } from "../../scripts/panel_targeted_search.mjs";
 import { catalogueIndex, classify, targets, compareDay } from "./comparison.mjs";
 import { loginTrace, watchNavigation } from "./login.mjs";
+import { verifyPrivatePage } from "./access.mjs";
 
 async function lookup(page, kind, items) {
   const diagnostic = { queries_completed: 0, queries_failed: 0, queries_with_cards: 0, responses: 0,
@@ -18,7 +19,7 @@ async function lookup(page, kind, items) {
   return result;
 }
 
-export async function panelReport(env, days) {
+export async function panelReport(env, days, { accessOnly = false } = {}) {
   if (!env.DIOCESIS_USERNAME || !env.DIOCESIS_PASSWORD) return { reason: "panel_sin_credenciales", ms: 0 };
   const start = Date.now();
   const results = [];
@@ -31,14 +32,19 @@ export async function panelReport(env, days) {
     timer = setTimeout(() => {
       observe("limite_local");
       browser.close().catch(() => {});
-    }, 285_000);
+    }, accessOnly ? 80_000 : 285_000);
     const context = await browser.newContext({ timezoneId: "America/Bogota", serviceWorkers: "block" });
     const page = await context.newPage();
     await installReadonlyGuard(context, () => phase, observe, page);
     page.on("close", () => observe("pagina_cerrada"));
     watchNavigation(page, observe);
     phase = "login";
-    await loginPanelReadonly(page, observe, 1, env);
+    await loginPanelReadonly(page, observe, 1, env, { fill: true });
+    if (accessOnly) {
+      phase = "confirmar_acceso";
+      const verification = await verifyPrivatePage(page, trace.snapshot());
+      return { ...verification, ms: Date.now() - start, login: trace.snapshot() };
+    }
     phase = "catalogo";
     const inventory = await readPanelIndex(page, { maxItems: 10000, readAttempts: 2 });
     const names = inventory.santos.map(row => row.name).filter(Boolean);

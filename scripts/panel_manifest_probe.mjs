@@ -342,7 +342,8 @@ async function saveObservedArtifacts(page, args) {
   return artifacts;
 }
 
-export async function loginPanelReadonly(page, onProgress = () => {}, firstAttempt = 1, secrets = process.env) {
+export async function loginPanelReadonly(page, onProgress = () => {}, firstAttempt = 1, secrets = process.env,
+  { fill = false } = {}) {
   const username = secrets.DIOCESIS_USERNAME;
   const password = secrets.DIOCESIS_PASSWORD;
   onProgress("abrir_formulario");
@@ -364,11 +365,11 @@ export async function loginPanelReadonly(page, onProgress = () => {}, firstAttem
     onProgress("carga_tardia");
   });
   onProgress("llenar_usuario");
-  await email.fill("", { timeout: 10_000 });
-  await email.pressSequentially(username);
+  await email.fill(fill ? username : "", { timeout: 10_000 });
+  if (!fill) await email.pressSequentially(username);
   onProgress("llenar_clave");
-  await secret.fill("", { timeout: 10_000 });
-  await secret.pressSequentially(password);
+  await secret.fill(fill ? password : "", { timeout: 10_000 });
+  if (!fill) await secret.pressSequentially(password);
   onProgress("validar_formulario");
   const valid = await page.evaluate(() => ["email", "password"].every(id => {
     const field = document.getElementById(id);

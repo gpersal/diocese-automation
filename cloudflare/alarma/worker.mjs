@@ -5,9 +5,14 @@ import { readAci } from "./aci.mjs";
 import { panelReport } from "./panel.mjs";
 import { report } from "./comparison.mjs";
 import { checkpoint } from "./checkpoint.mjs";
+import { accessOnly } from "./access.mjs";
 
 export class AlarmaEditorial extends WorkflowEntrypoint {
   async run(event, step) {
+    if (event.payload?.mode === "solo_acceso") {
+      return accessOnly(step, () => panelReport(this.env, [], { accessOnly: true }));
+    }
+    if (event.payload && Object.keys(event.payload).length) return { status: "parametros_no_admitidos" };
     const { base, dates } = windowFor(event.timestamp);
     const ordo = await checkpoint(step, "Ordo", "ordo", () => readOrdo(this.env.BROWSER, dates));
     const days = calendar(dates, ordo);
