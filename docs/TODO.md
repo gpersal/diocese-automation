@@ -2,6 +2,39 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-15: fase 2 híbrida, decisión vigente
+
+- [x] Volver a [Actions + Browser Run](runbook/PILOTO_ALARMA_EDITORIAL.md). Una instancia manual
+  calcula mañana a D+7 en Bogotá. Solo el Ordo utiliza Browser Run. El mismo trabajo de GitHub
+  consulta ACI, inicia sesión una vez en el panel, revisa catálogo, filtros y asignaciones,
+  y prepara un único resumen sin publicar, enviar correo ni usar un Mac en la operación.
+- [x] Registrar por intento los milisegundos de navegador disponibles en la respuesta de Cloudflare,
+  sin confundirlos con CPU ni facturación definitiva. Solicitar el cierre incluso tras rechazo o
+  respuesta inválida cuando el servicio identifique la sesión. Sin reenvío por fallo de cierre.
+  Buscar santos por palabras distintivas, no por tratamientos, cargo o estado de vida.
+- [x] Conservar la [alternativa nativa de Cloudflare](https://github.com/gpersal/diocese-automation/tree/codex/alarma-cloudflare)
+  sin activarla. La corrida de un solo paso se interrumpió por CPU. El avance adicional por pasos
+  está en el commit local `183d35b` de esa rama, sin desplegar y sin validar su sesión real.
+  La compilación automática del commit anterior `7de79d0` falló durante el despliegue. La captura
+  muestra raíz `/`; al simular desde allí Wrangler no detectó el proyecto. En `cloudflare/alarma`
+  el empaquetado de prueba sí funciona. La consulta al registro remoto no fue autorizada, por lo
+  que no se confirma el mensaje final. La versión publicada sigue activa sin cron. No reintentar,
+  desconectar ni modificar el video. El piloto híbrido no depende de Workers Builds.
+- [x] Pruebas aisladas en el entorno de desarrollo: 22 de Node correctas; de 158 de Python,
+  155 correctas y 3 omitidas por falta de GNU timeout. Verificar las tres en la CI de Linux.
+- [ ] **Permiso para la prueba real:** los nombres `CLOUDFLARE_ACCOUNT_ID`, `DIOCESIS_USERNAME`
+  y `DIOCESIS_PASSWORD` constan en Actions. Falta `CLOUDFLARE_BROWSER_RUN_TOKEN`. No copiar
+  tokens personales, de despliegue ni del respaldo del video. La variable de autor no bloquea la lectura.
+- [ ] **Aceptación pendiente:** esperar renovación del cupo y autorización; no programar un disparo.
+  El último contador del 15 fue 563,893/600 s. Acreditar las siete referencias, santoral y siete
+  estados de Dios Hoy en la misma corrida junto con cobertura, consumos y cierre. Sin informes
+  cruzados entre pruebas. No declarar ausencias por interrupción.
+- [ ] **Propuesta, no cambio:** evaluar 15 min para la alarma después de medir varias corridas.
+  Mantener por ahora los 30 min del piloto, los 15 min del video y todos los reintentos. Los seis
+  trabajos de alarma del 14 duraron entre 128 y 263 s (media 177 s; incluyen informes parciales).
+  Dos fallos del video duraron 546 y 539 s. El límite de la etapa de panel es 940 s: antes de
+  reducir el límite global habría que reservar tiempo para el informe y revisar los márgenes internos.
+
 ## 2026-12-14: fase 2 remota y armado simulado
 
 - [x] Recibido el nuevo encargo de Planeación: consulta del Ordo en Cloudflare Browser Run iniciada por Actions, sin Mac, tablas precargadas ni sesiones personales. El armado con fichas existentes se prueba solo en memoria. Ni la recepción ni el piloto anterior acreditan esta entrega.

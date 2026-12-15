@@ -65,7 +65,16 @@ def prepare(data, now):
         reason = "ordo_fecha_sin_cobertura"
     attempts = data.get("attempts")
     attempts = attempts if type(attempts) is int and attempts in (0, 1, 2) else 1
-    return dict(schema_version=SCHEMA, generated_at=now.isoformat(), browser_attempts=attempts,
+    usage = data.get("usage")
+    metrics = []
+    for sample in usage[:attempts] if isinstance(usage, list) else []:
+        if not isinstance(sample, dict):
+            continue
+        ms, close = sample.get("ms"), sample.get("close")
+        metrics.append(dict(ms=ms if type(ms) is int and 0 <= ms < 10**9 else None,
+                            close=close if close in ("closed", "closing", "no_encontrada", "sin_referencia",
+                                                      "sin_respuesta", "sin_confirmar") else "sin_confirmar"))
+    return dict(schema_version=SCHEMA, generated_at=now.isoformat(), browser_attempts=attempts, browser_usage=metrics,
                 items=[clean(indexed[day], day, now) if indexed[day] else failure(day, reason, attempts)
                        for day in week(now)])
 
@@ -98,9 +107,21 @@ def main():
         with Path(os.environ["GITHUB_ENV"]).open("a", encoding="utf-8") as env:
             env.write(f"ALARMA_AS_OF={now.astimezone(BOGOTA).date().isoformat()}\n")
     data = collect(now)
+    usage = data.pop("browser_usage", [])
     args.output.write_text(json.dumps(data), encoding="utf-8")
-    print("Browser Run: intentos de API:", data["browser_attempts"],
-          "| citas verificadas:", sum(bool(r.get("citation")) for r in data["items"]), "/ 7")
+    lines = ["### Ordo en Cloudflare",
+             f"- Intentos de API: {data['browser_attempts']}. Citas verificadas: "
+             f"{sum(bool(r.get('citation')) for r in data['items'])}/7."]
+    if not data["browser_attempts"]:
+        lines.append("- Configuración de Browser Run incompleta. No se inició la consulta.")
+    for i, sample in enumerate(usage, 1):
+        duration = f"{sample['ms'] / 1000:.3f} s" if sample["ms"] is not None else "sin medición"
+        lines.append(f"- Intento {i}: navegador hasta la respuesta: {duration}; cierre: {sample['close']}.")
+    summary = "\n".join(lines) + "\n\n"
+    print(summary, end="")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as out:
+            out.write(summary)
 
 
 if __name__ == "__main__":

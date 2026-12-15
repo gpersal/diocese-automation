@@ -42,7 +42,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_BROWSER_RUN_TOKEN: ${{ secrets.CLOUDFLARE_BROWSER_RUN_TOKEN }}
         run: python3 scripts/alarma_lanzar.py --output "$RUNNER_TEMP/ordo-web.json"
-      - name: Preparar navegador del panel
+      - name: Preparar Chromium del panel en el runner de GitHub
         id: browser
         timeout-minutes: 4
         continue-on-error: true
@@ -50,7 +50,7 @@ jobs:
           npm ci --no-audit --no-fund
           npx playwright install chromium
           node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch(); await browser.close()'
-      - name: Revisar siete fechas en solo_resumen
+      - name: Revisar santoral, catálogo y asignaciones en GitHub (solo lectura)
         if: ${{ !cancelled() }}
         env:
           ALARMA_BROWSER_READY: ${{ steps.browser.outcome == 'success' && '1' || '0' }}

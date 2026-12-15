@@ -24,6 +24,13 @@ test("does not generate queries for unparseable gospel citations", () => {
   assert.deepEqual(orderedQueries("evangelios", [{ identity: "Sin cita" }]), []);
 });
 
+test("las búsquedas no confunden títulos o sufijos con la identidad del santo", () => {
+  assert.deepEqual(orderedQueries("santos", [
+    { identity: "SANTA ADELAIDA, Viuda" }, { identity: "BEATO URBANO V, Papa" },
+    { identity: "SAN PEDRO CANISIO, presbítero" },
+  ]), ["Adelaida", "Urbano", "Canisio", "Pedro"]);
+});
+
 test("a later query does not overwrite a previously observed identity", () => {
   const observations = new Map();
   const exact = { admin_id: 1, name: "Nuestra Señora de Guadalupe" };

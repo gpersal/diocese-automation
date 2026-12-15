@@ -17,8 +17,8 @@ export function searchTerms(kind, value) {
     return [...new Set([standard, standard.replace(/\s/g, ""), standard.split(", ").at(-1)])];
   }
   const words = value.match(/[\p{L}]+/gu)?.filter(word =>
-    word.length > 4 && !/^(santa|santo|beato|beata|fiesta|señora|virgen)$/i.test(word),
-  ).slice(-2).reverse() || [];
+    word.length > 3 && !/^(santa|santo|beato|beata|fiesta|señora|virgen|nuestra|papa|viuda|mártir|obispo|presbítero|abad|religiosa|religioso|fundadora)$/i.test(word),
+  ).slice(-2).reverse().map(word => word[0].toUpperCase() + word.slice(1).toLowerCase()) || [];
   return [...new Set(words.flatMap(word => [word, word.normalize("NFD").replace(/\p{Diacritic}/gu, "")]))];
 }
 

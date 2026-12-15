@@ -2,6 +2,10 @@
 
 ## Ejecución vigente: semana del Ordo en línea
 
+Decisión del 15 de diciembre: ejecución híbrida, solo lectura manual. Browser Run queda reservado
+al Ordo y GitHub asume el panel y el informe. No se inicia la alternativa nativa en paralelo.
+Mantener los tiempos y reintentos actuales; el posible tope de 15 minutos se reevaluará con datos.
+
 Usar la [guía del piloto remoto](runbook/PILOTO_ALARMA_EDITORIAL.md). El mismo job de Actions calcula las fechas, consulta el Ordo con Browser Run, comprueba los candidatos de ACI y lee catálogo y asignaciones. No usa ordenador personal ni tabla preparada. El informe se consulta en Actions. La [fase 2](fases/FASE_2_ALARMA_EDITORIAL.md) incluye el armado con fichas existentes, por ahora exclusivamente simulado. La fase 3 crea fichas faltantes. El historial del prototipo no autoriza activación ni correo.
 
 ## Antecedentes: Ordo como única fuente de evangelios anticipados

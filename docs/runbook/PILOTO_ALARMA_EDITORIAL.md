@@ -1,5 +1,34 @@
 # Piloto remoto de la alarma editorial
 
+**Ruta elegida el 15 de diciembre de 2026.** La solicitud parte de GitHub y la respuesta de
+Cloudflare vuelve por la misma conexión. No requiere permisos de GitHub en Cloudflare, una
+compilación de Workers, una URL pública, un cron, un fichero cargado a mano o un segundo flujo.
+El respaldo del video tiene autorización independiente y no se modifica.
+
+### Único permiso pendiente en la revisión del 15 de diciembre
+
+1. En [tokens de Cloudflare](https://dash.cloudflare.com/profile/api-tokens), crear un token
+   personalizado para el Ordo. Asignar solo **Account → Browser Run → Edit** y limitar **Account
+   Resources** a la cuenta que corresponde a `CLOUDFLARE_ACCOUNT_ID`. No habilitar gestión de
+   Workers, DNS, GitHub ni otras cuentas. [Permiso requerido](https://developers.cloudflare.com/browser-run/script/).
+2. En [secretos del repositorio](https://github.com/gpersal/diocese-automation/settings/secrets/actions),
+   elegir **New repository secret**. Nombre: `CLOUDFLARE_BROWSER_RUN_TOKEN`. Introducir el valor
+   directamente allí. No es una variable de compilación ni un secreto del entorno de Gmail.
+3. Comprobar solo que figure el nombre. La presencia no acredita que el permiso sea válido.
+   No iniciar una lectura sin autorización. El cupo diario es compartido y se renueva a las
+   [00:00 UTC](https://developers.cloudflare.com/browser-run/limits/) (19:00 en Colombia).
+
+### Medición de la sesión del Ordo
+
+El paso del Ordo anota en el resumen, por intento, el valor de `X-Browser-Ms-Used` convertido a segundos.
+Es tiempo acumulado hasta la respuesta, no CPU ni consumo final de la cuenta. Si no está disponible,
+el informe dice «sin medición», nunca cero. Se desactiva la grabación y se solicita un máximo de 10 s
+de inactividad, no de duración total. El lector pide [cerrar la sesión](https://developers.cloudflare.com/api/browser-run/devtools/browser/methods/delete/)
+al terminar cada intento. `closed` confirma cierre; `closing` solo confirma la solicitud;
+`no_encontrada`, `sin_referencia`, `sin_respuesta` o `sin_confirmar` no permiten acreditarlo.
+Un cierre incierto no borra los datos ni dispara otra lectura. Los ID de sesión y valores de acceso
+no forman parte del resumen. El trabajo pesado usa Chromium de GitHub, no Browser Run.
+
 ## Antes de la prueba
 
 - Usar la rama `codex/alarma-editorial` del [PR de la alarma](https://github.com/gpersal/diocese-automation/pull/1). Ningún componente operativo depende de un Mac, de una sesión previa ni de una tabla de referencias.

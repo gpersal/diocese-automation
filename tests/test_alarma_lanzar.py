@@ -17,16 +17,25 @@ class OnlineProduction(unittest.TestCase):
         with TemporaryDirectory() as folder:
             env_file = Path(folder) / "env"
             start = datetime(2026, 12, 1, 4, 59, 59, tzinfo=timezone.utc)
+            summary_file = Path(folder) / "summary"
             with patch.dict("os.environ", GITHUB_ACTIONS="true", RUNNER_ENVIRONMENT="github-hosted",
+                            GITHUB_STEP_SUMMARY=str(summary_file),
                             GITHUB_ENV=str(env_file)), patch.object(sys, "argv", [
                     "alarma_lanzar.py", "--output", str(Path(folder) / "data.json")]), \
                     patch("alarma_lanzar.datetime") as clock, patch("alarma_lanzar.collect") as reader, \
                     patch("builtins.print"):
                 clock.now.return_value = start
-                reader.return_value = prepare({}, start)
+                reader.return_value = prepare({"attempts": 2, "usage": [
+                    {"ms": 31082, "close": "closing", "id": "privado"},
+                    {"ms": "privado", "close": "privado"}]}, start)
                 main()
                 reader.assert_called_once_with(start)
                 self.assertEqual(env_file.read_text(), "ALARMA_AS_OF=2026-11-30\n")
+                summary = summary_file.read_text()
+                self.assertIn("31.082 s", summary)
+                self.assertIn("sin_confirmar", summary)
+                self.assertNotIn("privado", summary)
+                self.assertNotIn("browser_usage", json.loads(Path(folder, "data.json").read_text()))
 
     def setUp(self):
         self.now = datetime(2026, 12, 14, 1, tzinfo=timezone.utc)

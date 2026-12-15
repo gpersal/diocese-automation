@@ -16,6 +16,13 @@
 
 ## Alarma Editorial
 
+**Decisión vigente del 15 de diciembre:** [piloto híbrido](runbook/PILOTO_ALARMA_EDITORIAL.md).
+Actions solicita D+1 a D+7 por API a Browser Run solo para el Ordo. Recibe la respuesta en el mismo
+trabajo. El santoral, el navegador del panel, las búsquedas, el cotejo y el resumen se ejecutan en
+GitHub. Conservar en reserva la rama `codex/alarma-cloudflare`, sin migrar el video ni habilitar
+el flujo nativo. No combinar ambos flujos ni dispararse mutuamente. El historial de pruebas y la
+propuesta sobre tiempos están en el [ToDo](TODO.md).
+
 El [piloto integrado](https://github.com/gpersal/diocese-automation/actions/runs/49311923591) obtuvo las siete fechas con un productor en el Mac y validó el cotejo de catálogo y asignaciones en Actions. Esto permite reutilizar el cotejo, pero no cumple la regla operativa. Un cron distinto no arregla la adquisición: el acceso directo en el runner probado devolvió el desafío del Ordo antes de la primera fecha. Ser cliente de Cloudflare no concede acceso al sitio de un tercero ni implica que Browser Run pueda leerlo.
 
 | Opción para las citas | Ventaja | Condición y límite |
