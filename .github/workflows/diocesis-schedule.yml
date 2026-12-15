@@ -1,7 +1,5 @@
 name: diocesis-dios-hoy
 on:
-  schedule:
-    - cron: "7 7,9 * * *" # 02:07 and 04:07 Colombia; Cloudflare backup at 06:15
   workflow_dispatch:
 
 jobs:
