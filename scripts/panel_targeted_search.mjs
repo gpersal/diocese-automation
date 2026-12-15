@@ -77,7 +77,7 @@ export async function search(page, kind, input, button, query, evidence = {}) {
   return null;
 }
 
-async function collect(page, kind, items, onProgress, diagnostic) {
+export async function collect(page, kind, items, onProgress, diagnostic) {
   const results = new Map();
   const url = origin + "/espiritualidad/" + kind;
   const response = await page.goto(url, { waitUntil: "load", timeout: 25_000 });

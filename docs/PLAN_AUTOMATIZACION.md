@@ -2,7 +2,9 @@
 
 ## 1) Objetivo
 
-Automatizar, con **GitHub Actions** y automatización de navegador (actualmente Selenium), la creación y publicación del contenido diario del módulo **“Dios Hoy”** en el panel de administración de la Diócesis de Neiva, reduciendo intervención manual y asegurando consistencia en:
+El orden vigente es 1. video (sin cambios), 2. alarma y armado con fichas existentes, 3. creación de fichas. Los nombres anteriores se conservan como referencias históricas. La [alarma en Cloudflare](runbook/ALARMA_CLOUDFLARE.md) no necesita GitHub Actions ni el Mac para ejecutarse; solo está autorizado su piloto manual de lectura.
+
+Automatizar la creación y publicación del contenido diario del módulo **“Dios Hoy”** en el panel de administración de la Diócesis de Neiva, reduciendo intervención manual y asegurando consistencia en:
 
 - **Título del día** (según tiempo litúrgico y reglas editoriales).
 - **Color litúrgico**.
@@ -163,7 +165,7 @@ Requisitos recomendados:
 - Artefactos de depuración en fallos:
   - Screenshot PNG.
   - HTML de la página (con redacción básica de tokens).
-- Resumen en `GITHUB_STEP_SUMMARY`.
+- Alarma: salida privada de Cloudflare Workflows, sin capturas ni HTML del panel. `GITHUB_STEP_SUMMARY` solo corresponde a flujos históricos de Actions.
 - Conteo y lista de:
   - Días creados/actualizados.
   - Santos creados/actualizados.
@@ -173,7 +175,7 @@ Requisitos recomendados:
 
 Minimizar el blast radius:
 
-- `DIOCESIS_USERNAME`, `DIOCESIS_PASSWORD` en **GitHub Secrets**.
+- Para la alarma, `DIOCESIS_USERNAME` y `DIOCESIS_PASSWORD` son secretos de ejecución del Worker. El video mantiene su configuración anterior en GitHub Secrets. No exportar secretos entre servicios.
 - No almacenar credenciales en repositorio ni en logs.
 - Redactar tokens/sesiones en HTML subido como artefacto.
 

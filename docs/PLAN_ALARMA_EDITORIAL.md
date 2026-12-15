@@ -2,7 +2,12 @@
 
 ## Ejecución vigente: semana del Ordo en línea
 
-Usar la [guía del piloto remoto](runbook/PILOTO_ALARMA_EDITORIAL.md). El mismo job de Actions calcula las fechas, consulta el Ordo con Browser Run, comprueba los candidatos de ACI y lee catálogo y asignaciones. No usa ordenador personal ni tabla preparada. El informe se consulta en Actions. La [fase 2](fases/FASE_2_ALARMA_EDITORIAL.md) incluye el armado con fichas existentes, por ahora exclusivamente simulado. La fase 3 crea fichas faltantes. El historial del prototipo no autoriza activación ni correo.
+Desde el 15 de diciembre de 2026 rige el [piloto en Cloudflare](runbook/ALARMA_CLOUDFLARE.md).
+El Workflow calcula D+1 a D+7 en Bogotá, consulta el Ordo con Browser Run, busca el santo aplicable y
+contrasta catálogo y asignaciones cuando dispone de credenciales. Su salida está en Workflows, no en Actions.
+GitHub guarda código e historial. El [prototipo anterior](runbook/PILOTO_ALARMA_EDITORIAL.md) es histórico.
+El armado con fichas existentes pertenece a fase 2, pero no se guarda ni se anuncia en este piloto.
+La fase 3 creará fichas faltantes. El correo, la escritura y el horario requieren autorizaciones separadas.
 
 ## Antecedentes: Ordo como única fuente de evangelios anticipados
 
@@ -14,13 +19,13 @@ Usar la [guía del piloto remoto](runbook/PILOTO_ALARMA_EDITORIAL.md). El mismo 
 
 ## Objetivo y alcance
 
-Revisar los próximos **tres días** en `America/Bogota`, a partir de mañana. Para cada fecha, obtener la cita del evangelio del Ordo y los candidatos del santoral de ACI Prensa. Comparar con los registros del panel de la Diócesis y avisar al responsable por correo cuando deba intervenir. El resumen de GitHub Actions sirve para el piloto y para diagnosticar cada corrida. El correo puede desarrollarse en paralelo con un informe de prueba.
+Revisar los próximos **siete días** en `America/Bogota`, a partir de mañana. Obtener la cita del Ordo y el santo aplicable. Cuando corresponda, leer todos los candidatos de ACI. Comparar catálogo y asignaciones del panel por separado. El piloto deja un informe en Cloudflare Workflows. Prever aviso posterior incluso si todo está al día o hay errores técnicos; no enviar ahora.
 
 La construcción automática de «Dios Hoy» es la etapa siguiente. Reutilizará el evangelio y el santo confirmados cuando estén completos los datos del día. La generación de textos e imágenes queda para una etapa posterior. El primer guardado automático verificado será el hito de publicación.
 
-## Evidencia del piloto
+## Evidencia histórica del piloto en Actions
 
-Las autorizaciones pendientes y los pasos de la siguiente prueba están en el [procedimiento de aceptación](runbook/PILOTO_ALARMA_EDITORIAL.md).
+Las referencias a tres días, Actions y límites de correo que siguen describen prototipos. Para probar la versión actual, consultar el [procedimiento de Cloudflare](runbook/ALARMA_CLOUDFLARE.md).
 
 | Comprobación | Resultado | Implicación |
 | --- | --- | --- |

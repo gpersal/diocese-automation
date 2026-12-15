@@ -2,6 +2,12 @@
 
 ## Índice
 
+- **Fase 1:** [video en producción](fases/FASE_0_VIDEO.md), sin cambios.
+- **Fase 2:** [alarma y armado](fases/FASE_2_ALARMA_EDITORIAL.md), [ejecución en Cloudflare](runbook/ALARMA_CLOUDFLARE.md) y [evidencia](TODO.md). El piloto solo lee.
+- **Fase 3:** creación de [santos](fases/FASE_1_SANTOS.md) y [evangelios](fases/FASE_2_EVANGELIO.md) faltantes. La numeración de archivos antiguos no marca el orden operativo.
+
+### Referencias y componentes históricos
+
 - `docs/PLAN_AUTOMATIZACION.md`: plan maestro, alcance, arquitectura y preguntas abiertas.
 - `docs/liturgia/TIEMPOS_LITURGICOS_Y_TITULOS.md`: especificación de tiempos litúrgicos, colores y reglas para el **“Título del día”**.
 - `docs/liturgia/FUENTES_OFICIALES_VATICANO.md`: fuentes oficiales para resolver dudas de colores litúrgicos.

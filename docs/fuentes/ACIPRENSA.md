@@ -2,6 +2,8 @@
 
 ## Migración a EWTN News Español
 
+**Prueba desde Cloudflare, 15 de diciembre de 2026.** Browser Run recibió HTTP 403 en el listado mensual; no reintentar el bloqueo. El Worker con lectura directa del HTML público de ACI, paginación y sin cookies personales obtuvo **11 candidatos en siete fechas (16 a 22 de diciembre)**. Esta última ruta funciona para la muestra y es la elegida en el [piloto](../runbook/ALARMA_CLOUDFLARE.md). No se extraen biografías. Una redirección, fallo de página o listado irreconocible no demuestra que falte una ficha. El [resumen de EWTN](https://www.ewtnnews.com/es/eventos/calendario-liturgico-diciembre-2026) destaca fechas, no es un índice diario completo.
+
 EWTN [anunció el cambio de marca y plataforma](https://www.ewtnnews.com/es/mundo/aci-prensa-convierte-ewtn-news-espanol) el 12 de octubre de 2026. Sus [preguntas frecuentes](https://www.ewtnnews.com/es/faq) indican que ACI Prensa redirige a EWTN News Español, pero el 11 de diciembre de 2026 la ruta específica [`/santos/mes/12`](https://www.aciprensa.com/santos/mes/12) aún respondió HTTP 200 sin redirigir en la prueba local. No se debe asumir que todos los enlaces antiguos se comportan igual.
 
 - **Fase 2 operativa, prueba local:** el lector existente de listado mensual, sin descargar biografías, devolvió **12 candidatos para las siete fechas del 12 al 18 de diciembre**, al menos uno por fecha y sin errores de fuente. El estado interno `incomplete` de las fichas en este modo se debe a que no se solicitó contenido completo, no a falta de candidatos. No se probó el catálogo del panel ni se acredita que la ruta mensual seguirá disponible.

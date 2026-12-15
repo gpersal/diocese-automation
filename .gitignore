@@ -3,3 +3,7 @@ node_modules/
 logs/
 __pycache__/
 *.pyc
+.wrangler/
+.dev.vars*
+.env
+.env.*

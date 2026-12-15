@@ -4,11 +4,16 @@ Repositorio para automatizar, por fases, la publicación diaria de contenido en 
 
 ## Estado actual
 
+La numeración operativa es **1. Video, 2. Alarma y armado con fichas existentes, 3. Creación de fichas**.
+El [piloto de la alarma en Cloudflare](docs/runbook/ALARMA_CLOUDFLARE.md) se ejecuta en modo de lectura
+con inicio manual. En esta ruta GitHub conserva el código, no ejecuta la alarma.
+El video permanece en su flujo existente. Los números de los componentes históricos se conservan a continuación.
+
 - ✅ **Fase 0 (implementada):** inserta/actualiza el **video de YouTube** dentro del editor WYSIWYG de la **reflexión del día** (en la fecha actual).
   - Workflow: `.github/workflows/diocesis-schedule.yml`
   - Script: `import os.py`
 
-## Plan (en diseño)
+## Componentes históricos
 
 - **Fase 1:** Crear/actualizar “Santos del día” (siguiente ventana de días).
 - **Fase 2:** Crear/actualizar “Evangelio del día” (siguiente ventana de días).

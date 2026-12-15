@@ -291,9 +291,9 @@ async function saveObservedArtifacts(page, args) {
   return artifacts;
 }
 
-export async function loginPanelReadonly(page, onProgress = () => {}, firstAttempt = 1) {
-  const username = process.env.DIOCESIS_USERNAME;
-  const password = process.env.DIOCESIS_PASSWORD;
+export async function loginPanelReadonly(page, onProgress = () => {}, firstAttempt = 1, secrets = process.env) {
+  const username = secrets.DIOCESIS_USERNAME;
+  const password = secrets.DIOCESIS_PASSWORD;
   onProgress("abrir_formulario");
   const response = await loadLoginForm(page, onProgress, undefined, firstAttempt);
   if (response && response.status() >= 400) throw new Error(`Formulario HTTP ${response.status()}`);

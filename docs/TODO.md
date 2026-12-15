@@ -2,7 +2,30 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
-## 2026-12-14: fase 2 remota y armado simulado
+## 2026-12-15: alarma en Cloudflare, sin dependencia de Actions ni del Mac
+
+- [x] Decisión: GitHub guarda la rama `codex/alarma-cloudflare`. El [piloto](runbook/ALARMA_CLOUDFLARE.md) usa el Worker `diocesis-alarma` y el Workflow privado `diocesis-alarma-lectura`. Se conserva intacto el video. Sustituye el encargo anterior de dar a Actions un token para Browser Run.
+- [x] Inicio manual sin insumos. Ante un error interno de arranque, se comprobó que no existía instancia antes de reintentar el mismo ID. Dos ejecuciones con el lector anterior obtuvieron el Ordo y recibieron 403 de ACI desde el navegador. La segunda aún usó la versión anterior; no atribuirle resultados de la nueva.
+- [x] Versión con HTML de ACI, instancia `piloto-20261215-aci-html`, 11:23:26 a 11:23:58 de Bogotá. Ordo 2027: 7/7 citas, celebración, semana y color. ACI: 11 candidatos en 7/7 fechas. Tiempo de la etapa Ordo: 31,082 s; ACI: 0,124 s. No confundir con la medición de facturación ni con el presupuesto de la corrida completa.
+- [x] Estado del informe: `incompleto`, motivo `panel_sin_credenciales`, 0/7 días del panel leídos. **Ninguna ficha fue declarada faltante.** Sin cron, URL pública, correos ni escrituras. 12 pruebas de la nueva ruta y 18 de los lectores compartidos pasaron.
+
+| Diciembre de 2026 | Evangelio | Adviento, color morado | Candidatos ACI | Panel |
+| --- | --- | --- | ---: | --- |
+| 16 | Lc 7,19-23 | III, feria | 2 | Sin verificar |
+| 17 | Mt 1,1-17 | III, feria privilegiada | 2 | Sin verificar |
+| 18 | Mt 1,18-24 | III, feria privilegiada | 3 | Sin verificar |
+| 19 | Lc 1,5-25 | III, feria privilegiada | 1 | Sin verificar |
+| 20 | Lc 1,26-38 | IV, domingo | 1 | Sin verificar |
+| 21 | Lc 1,39-45 | IV, feria privilegiada | 1 | Sin verificar |
+| 22 | Lc 1,46-56 | IV, feria privilegiada | 1 | Sin verificar |
+
+El 16 prevaleció la sección del Evangelio sobre el resumen `Lc 7,18b-23`. El 16 y el 20 la semana consta en el encabezado; las demás se derivan de los encabezados consecutivos desde el domingo del mismo Ordo.
+
+- [ ] Responsable: configurar exclusivamente los dos secretos de ejecución del panel en Cloudflare. Opcional e independiente: autorizar Workers Builds para el repositorio y rama revisados.
+- [ ] Repetir una vez con credenciales de lectura, revisar catálogo, búsquedas y asignaciones por fecha, consumo de Browser Run, CPU y cumplimiento del contrato. No usar los resultados históricos del 14 como observación actual.
+- [ ] Probar el arranque diario y su puntualidad solo con autorización de horario. El armado, la relectura, la notificación con campos verificados y la activación del correo tienen controles separados. No iniciar la generación de fichas (fase 3).
+
+## 2026-12-14: antecedente de fase 2 en Actions y armado simulado
 
 - [x] Recibido el nuevo encargo de Planeación: consulta del Ordo en Cloudflare Browser Run iniciada por Actions, sin Mac, tablas precargadas ni sesiones personales. El armado con fichas existentes se prueba solo en memoria. Ni la recepción ni el piloto anterior acreditan esta entrega.
 - [x] Integrar en la rama del [PR #1](https://github.com/gpersal/diocese-automation/pull/1) la consulta directa desde Actions a Browser Run y el informe en el mismo job. Se usa una sola fecha base en Bogotá, incluso si durante la lectura cambia el día. El archivo temporal no lo aporta el operador. No hay Worker nuevo, fuente secundaria de citas ni cron.

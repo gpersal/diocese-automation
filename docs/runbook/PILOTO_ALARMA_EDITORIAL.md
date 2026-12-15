@@ -1,4 +1,7 @@
-# Piloto remoto de la alarma editorial
+# Antecedente: piloto de la alarma en GitHub Actions
+
+Este procedimiento no corresponde al piloto actual. Usar [Cloudflare](ALARMA_CLOUDFLARE.md);
+no configurar credenciales de Cloudflare en GitHub ni iniciar los workflows anteriores.
 
 ## Antes de la prueba
 
