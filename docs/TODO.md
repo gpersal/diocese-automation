@@ -4,6 +4,12 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 
 ## 2026-12-15: fase 2 híbrida, decisión vigente
 
+- [x] Reunir [escenarios, evidencias y lecciones aprendidas](casos/ALARMA_EDITORIAL_CLOUDFLARE_GITHUB.md).
+  El código por pasos y el perfilador experimental se conservan localmente. El híbrido A es el
+  piloto actual. El híbrido B, con Cloudflare como reloj y emisor del lote, es una propuesta.
+- [ ] Si se elige B, comprobar el permiso de inicio en GitHub, diseñar y probar la recepción
+  de datos completos y parciales, la deduplicación y la detección de entregas sin respuesta.
+  No se necesita el token de Browser Run en GitHub para B. No activar horarios ni correos.
 - [x] Documentar [límites, criterio de parada y mediciones](PLAN_ALARMA_EDITORIAL.md#límites-de-cloudflare-y-criterio-de-parada).
   Las mediciones de CPU del Mac sirven para detectar riesgos; no validan el panel real en Cloudflare.
 - [ ] Antes de habilitar ejecución diaria, automatizar el control de saldo previo y comprobar
@@ -28,7 +34,7 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 - [x] Pruebas aisladas en el entorno de desarrollo: 22 de Node correctas; de 158 de Python,
   155 correctas y 3 omitidas por falta de GNU timeout. [CI de Linux](https://github.com/gpersal/diocese-automation/actions/runs/49611424862):
   166 de Python y 22 de Node aprobadas, ninguna omitida. No acredita acceso real.
-- [ ] **Permiso para la prueba real:** los nombres `CLOUDFLARE_ACCOUNT_ID`, `DIOCESIS_USERNAME`
+- [ ] **Permiso para la prueba real del híbrido A:** los nombres `CLOUDFLARE_ACCOUNT_ID`, `DIOCESIS_USERNAME`
   y `DIOCESIS_PASSWORD` constan en Actions. Falta `CLOUDFLARE_BROWSER_RUN_TOKEN`. No copiar
   tokens personales, de despliegue ni del respaldo del video. La variable de autor no bloquea la lectura.
 - [ ] **Aceptación pendiente:** esperar renovación del cupo y autorización; no programar un disparo.

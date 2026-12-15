@@ -1,0 +1,143 @@
+# Caso de estudio: la alarma editorial de Dios Hoy
+
+**Diócesis de Neiva · Fase 2 · Corte: 15 de diciembre de 2026, hora de Bogotá.**
+Este documento explica las decisiones. El [plan de la alarma](../PLAN_ALARMA_EDITORIAL.md)
+fija los límites y el [ToDo](../TODO.md) registra el estado operativo. Ningún escenario
+descrito aquí autoriza una ejecución, un cambio de permisos ni una publicación.
+
+## El caso en un minuto
+
+Necesitábamos saber con una semana de anticipación qué evangelios, santos y días estaban
+preparados. GitHub pudo leer el panel, pero recibió una verificación de acceso antes de
+llegar al calendario del Ordo. Cloudflare pudo leer el Ordo y entrar al panel por separado,
+pero agotó la CPU al intentar resolver toda la semana en un solo paso. Cambiar de reloj
+no corregía el acceso, y ampliar el tiempo de espera no corregía el consumo de CPU.
+
+Por eso separamos dos trabajos: obtener la referencia litúrgica y verificar el contenido
+diocesano. La propuesta más reciente es que Cloudflare programe, lea y entregue; GitHub
+compare e informe. **Aún no se ha ensayado esa entrega de extremo a extremo.** La propuesta
+no sustituye al piloto implementado hasta que se valide.
+
+## Qué significa revisar un día
+
+Para cada fecha de mañana a D+7, ambas incluidas, responder tres preguntas distintas:
+
+1. ¿Qué celebración, cita, semana, color y santo corresponden según el Ordo colombiano?
+   Si no indica un santo aplicable, consultar el santoral de ACI Prensa. Un fallo del Ordo
+   no demuestra que no haya santo propio. No calcular la cita a partir de otro año.
+2. ¿Existen las fichas correctas en el catálogo? Buscar variantes del nombre y validar la
+   identidad. En el evangelio comparar libro, capítulo, versículos, segmentos y variante.
+3. ¿Existe el registro del día y tiene esas fichas asignadas? Una ficha disponible no
+   implica que el día se haya creado ni que sea la ficha que se publicó.
+
+**Ejemplo real del [piloto del 14](https://github.com/gpersal/diocese-automation/actions/runs/49311923591):**
+para el 17 se encontraron Mt 1,1-17 y San Lázaro, pero no había registro del día. Se podía
+proponer el armado y señalar que faltaba otra opción de santo. Para el 20 había varias
+fichas de Lc 1,26-38. No se podía escoger una automáticamente. No se guardó ningún día.
+Estos ejemplos describen la observación de entonces, no el estado actual del panel.
+
+## Escenarios explorados
+
+| Escenario | Evidencia | Decisión y condición para retomarlo |
+| --- | --- | --- |
+| GitHub programa y hace todo | [Consulta directa](https://github.com/gpersal/diocese-automation/actions/runs/48664420199): desafío HTTP 403 antes de elegir fecha. El [horario de Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) también admite retrasos. | No basar el servicio en esta combinación. Son dos problemas independientes. Se desconoce qué regla causó el desafío. No eludirlo. |
+| Mac lee; GitHub contrasta | El 14 de diciembre se verificaron 7 citas, 11 candidatos, 453 evangelios, 400 santos y 7 estados del calendario con una sesión de lectura. Quedaron ambigüedades editoriales. | Útil para diagnosticar. Descartado para operar: debe funcionar con el Mac apagado. Un horario local, una sesión abierta o un equipo personal dedicado mantienen esa dependencia. |
+| Tabla anual, archivo móvil o fuente alternativa | La [muestra del Ordo](../fuentes/ORDO_TABLA_ANUAL.md) contiene ferias, solemnidades y variantes. No acredita texto completo anual. El histórico de la CEC permite contrastar textos, no seleccionar por anticipado el evangelio de una fecha futura. | Reserva, no carga manual diaria. Reconsiderar si hay suministro oficial autorizado, renovación automática, vigencia y cobertura por fecha y misa. No se acreditó una API oficial para terceros. |
+| Cloudflare hace todo en un paso | El [registro de la rama experimental](https://github.com/gpersal/diocese-automation/blob/7de79d08add7757c1462feebdcab7f9fb8abddbc/docs/TODO.md) confirma acceso aislado al calendario. El inventario y después la variante con buscadores encontraron cortes de CPU. | No repetir sin rediseño. Reducir la cantidad de fichas descargadas no bastó. Un corte técnico no es rechazo de la contraseña. |
+| Cloudflare por pasos | Prototipo local: reserva, un inicio de sesión, reconexión por candidato y por fecha, cierre e informe. Se probaron fallos y conservación de resultados, no la semana autenticada en la nube. | Conservar sin desplegar. Comparar con búsquedas agrupadas por fecha en una misma sesión. Exigir controles de solo lectura, resultados por fecha y medición real antes de elegir. |
+| Híbrido A: GitHub pide el Ordo | El [flujo implementado](../../.github/workflows/diocesis-alarma.yml) llama a Browser Run y luego ejecuta el cotejo. El [ensayo sin permiso configurado](https://github.com/gpersal/diocese-automation/actions/runs/49388762373) hizo cero llamadas al servicio. | Piloto manual actual. Necesita acceso de GitHub a Browser Run. No confundir configuración ausente con fallo del Ordo. |
+| Híbrido B: Cloudflare entrega el Ordo | Propuesta del equipo del 15 de diciembre. La muestra semanal serializada ocupó unos 5.500 caracteres antes de envolverla. Cabe en los [65.535 caracteres de entradas de GitHub](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch). | Próxima alternativa recomendada, aún no implementada. Quita la llamada de regreso a Cloudflare y el horario de GitHub. No quita la cola de ejecución de GitHub. |
+
+## Cómo funcionaría el híbrido B
+
+```mermaid
+flowchart TD
+    A["Un horario en Cloudflare"] --> B["Fijar fecha de Bogotá y comprobar cuota"]
+    B -->|Disponible| C["Browser Run: leer el Ordo y cerrar la sesión"]
+    B -->|Sin margen| D["Preparar entrega parcial con diagnóstico"]
+    C -->|Incidencia| D
+    C -->|Lectura completa| E["Entregar la semana al iniciar GitHub Actions"]
+    D --> E
+    E -->|Aceptada| F["Validar lote, consultar ACI y leer el panel"]
+    E -->|Sin confirmación| G["Conciliar antes de repetir y avisar por una vía independiente"]
+    F --> H["Resumen por fecha y, solo si se autoriza, correo"]
+    H --> I["Comprobar finalización y cobertura"]
+```
+
+Un [único horario](https://developers.cloudflare.com/workflows/build/trigger-workflows/)
+puede iniciar un flujo de varios pasos. Cada paso devuelve datos recuperables. Un reinicio
+no conserva por sí solo el navegador, la sesión ni una operación externa pendiente de confirmar.
+Las [reglas de Workflows](https://developers.cloudflare.com/workflows/build/rules-of-workflows/)
+recomiendan aislar operaciones externas y evitar concentrar la CPU en un paso.
+
+**Entrega propuesta.** Una sola solicitud de inicio con datos públicos, sin URL pública nueva
+ni archivo preparado por el operador. Incluir versión del formato, fecha base de Bogotá,
+hora de captura, clave de corrida y una fila por fecha con procedencia, edición, vigencia,
+celebración, semana y su evidencia, colores posibles, variante, cita, santo aplicable o motivo
+de falta de verificación. No enviar texto bíblico completo, datos del panel, cookies o secretos.
+Validar el tamaño del mensaje final, no solo el de esta muestra. No truncar ni ejecutar las entradas.
+
+**Permisos.** El [enlace interno de Browser Run](https://developers.cloudflare.com/browser-run/script/)
+permite que el Worker lea el Ordo sin dar un token de Cloudflare a Actions. El sentido contrario
+requiere [autorización de escritura en Actions](https://docs.github.com/en/rest/actions/workflows#create-a-workflow-dispatch-event)
+para el repositorio. Ese permiso no está restringido a un único flujo: limitar el destino en el
+emisor y validar la identidad y rama esperadas en el receptor. No reutilizar por defecto los
+permisos del video. Las credenciales del panel y del futuro correo corresponden a GitHub.
+No extraerlas al Mac. La conexión de compilación de Cloudflare no concede permiso de ejecución.
+
+**Trabajo pendiente.** Definir el receptor en la rama predeterminada antes de usarlo en
+producción. Validar autorización, fecha base, D+1 a D+7 sin duplicados, edición, antigüedad y
+procedencia antes de comparar. Reutilizar [la validación de citas](../../scripts/alarma_lanzar.py)
+y [el cotejo](../../scripts/alarma_solo_resumen.sh), sin volver a consultar el Ordo desde GitHub.
+El registro temporal es interno a esa corrida. No publicar el lote bruto ni datos privados.
+
+## Lecciones que evitaron diagnósticos equivocados
+
+| Observación | Interpretación y regla para el futuro |
+| --- | --- |
+| La portada abre o el formulario responde. | No demuestra acceso autenticado. Confirmar una página privada y luego la cobertura del calendario. Una navegación intermedia fallida no prueba que la contraseña sea incorrecta. |
+| La vista previa del Ordo difiere de la lectura. | Comparar fecha, celebración y variante con la cita que acompaña al texto. Para Guadalupe se adoptó Lc 1,39-47, no 48; para el 16 de diciembre de 2026, Lc 7,19-23, no 18b-23. No generalizar una excepción a todas las fechas. |
+| Una búsqueda no devuelve filas. | Confirmar que el filtro funcionó con un control positivo y que hay cobertura. Una traducción, un tratamiento o un nombre abreviado puede ocultar una coincidencia. Un nombre parecido no prueba identidad. |
+| El portal o el santoral cambia. | Revisar el [cambio de ACI a EWTN](../fuentes/ACIPRENSA.md). Una ruta que ya no entrega candidatos verificables es un fallo de fuente, no un día sin santos. |
+| La tarea aparece terminada. | Separar aceptación del disparo, inicio del trabajo, finalización técnica y cobertura editorial. Un resultado parcial puede conservar información útil sin declarar faltantes. |
+| Falló una compilación en Cloudflare. | La configuración apuntaba a la raíz y el proyecto experimental está en `cloudflare/alarma`. El empaquetado local solo pasó en la subcarpeta. Sin registro remoto completo, es una causa probable. No confundir desplegar una versión con ejecutar la alarma o publicar video. |
+| El correo de prueba llegó. | Demuestra el transporte de un mensaje ficticio, no que se haya revisado la semana. La entrega diaria y la escritura requieren autorizaciones distintas. |
+
+## Qué se midió realmente
+
+Consultar siempre los [límites y criterios de parada](../PLAN_ALARMA_EDITORIAL.md#límites-de-cloudflare-y-criterio-de-parada)
+antes de una prueba. Las cifras siguientes son históricas, no un saldo vigente ni garantías.
+
+| Medición del 15 de diciembre | Resultado | Qué no demuestra |
+| --- | --- | --- |
+| Ordo real, 16 al 22 de diciembre, en Cloudflare | 31,082 y 38,383 s de reloj; 7/7 citas. | No es CPU ni consumo final del navegador. |
+| Ordo real, misma semana, en Chromium del Mac | 25,246 s iniciales y 13,661 s reutilizando el listado tras validar encabezados. 7/7 iguales. | Dos muestras no predicen la latencia remota. |
+| Validación local de la semana | 2,056 ms de CPU del hilo de Node en la primera pasada. ACI devolvió 11 candidatos reales. | No incluye CPU de la navegación, del análisis HTML externo o del acceso al panel. |
+| Reconectar Playwright a una pestaña en blanco | 4 de 26 ciclos locales superaron 10 ms de CPU. | Señal de riesgo, no una prueba autenticada ni una reproducción exacta del límite de Cloudflare. |
+| Semana por buscadores en un solo paso | Corte por CPU tras 83,285 s de reloj. El contador de cuenta pasó de 416,449 a 563,893 s después del cierre. | Los 147,444 s de diferencia no equivalen al coste de una semana completada. Un navegador desconectado puede seguir consumiendo cuota. |
+| Pruebas de software | [188 en GitHub](https://github.com/gpersal/diocese-automation/actions/runs/49611424862) sobre el híbrido A; 52 locales en la rama experimental. | Son conjuntos diferentes. No sumarlos como una prueba de producción ni mezclar ventanas o corridas. |
+
+## Cómo retomar el caso
+
+1. Leer el [estado de fase 2](../fases/FASE_2_ALARMA_EDITORIAL.md) y elegir **una sola** ruta.
+   El piloto A está en `codex/alarma-editorial`. El prototipo nativo se conserva en
+   `codex/alarma-cloudflare`: `183d35b` separa pasos y `93915e2` optimiza el lector y añade
+   el medidor local. Estos dos cambios eran locales al corte; no suponerlos desplegados ni
+   disponibles en otro equipo. La propuesta B no tiene un receptor listo.
+2. Probar primero el intercambio sin credenciales ni navegador remoto: semana completa, parcial,
+   vacía, caducada, repetida, fuera de ventana y con variantes. Rechazar una entrega no autorizada.
+   Comprobar que ninguna entrada inicia correo, escritura ni una segunda lectura del Ordo.
+3. Si falla el Ordo, entregar las fechas afectadas con motivo explícito. Si GitHub no confirma
+   recepción, buscar la ejecución por su clave antes de repetir. Registrar el identificador si
+   se recibió. Probar cola, cancelación, caída del emisor y falta de informe. Elegir una vía de
+   alerta que no dependa del mismo proceso fallido; todavía no está habilitada.
+4. Solo con autorización y cuota, realizar un ensayo remoto de lectura sin Mac: un acceso
+   al panel, siete estados, referencias y santoral, cobertura y motivos por fecha, cierre y un
+   resumen. Registrar hora prevista, disparo, inicio, fin y consumo estabilizado. Verificar el
+   horario después y por separado. No declarar autonomía con resultados de corridas distintas.
+5. Si la variante nueva no cumple, detener su disparador y conservar la anterior sin activar
+   ambas. Mantener intacto el video. La creación de fichas faltantes corresponde a fase 3.
+
+**Para documentar el próximo ensayo:** fecha y zona, variante y revisión del código, hipótesis,
+ventana, entorno, pasos con CPU o reloj claramente etiquetados, consumo antes y después,
+cobertura, fallo observado, enlace a evidencia sin secretos, decisión y condición para reconsiderarla.

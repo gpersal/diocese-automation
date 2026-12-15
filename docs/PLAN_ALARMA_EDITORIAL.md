@@ -1,5 +1,10 @@
 # Plan de construcción de la alarma editorial
 
+**Para explicar o retomar el proyecto:** [caso de estudio y lecciones aprendidas](casos/ALARMA_EDITORIAL_CLOUDFLARE_GITHUB.md).
+El piloto descrito abajo es el híbrido A. En la [propuesta B](casos/ALARMA_EDITORIAL_CLOUDFLARE_GITHUB.md#cómo-funcionaría-el-híbrido-b)
+Cloudflare iniciaría la revisión y entregaría las referencias al arrancar GitHub, sin una segunda
+consulta al Ordo. No está implementada, desplegada ni autorizada para ejecución diaria.
+
 ## Ejecución vigente: semana del Ordo en línea
 
 Decisión del 15 de diciembre: ejecución híbrida, solo lectura manual. Browser Run queda reservado

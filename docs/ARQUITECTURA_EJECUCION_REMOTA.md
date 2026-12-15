@@ -16,6 +16,11 @@
 
 ## Alarma Editorial
 
+El [estudio de caso](casos/ALARMA_EDITORIAL_CLOUDFLARE_GITHUB.md) compara las rutas. En el híbrido A
+(piloto implementado) GitHub pide las citas. En el híbrido B (propuesta posterior) Cloudflare
+las entrega con el disparo de Actions. B modifica el sentido del permiso, no el responsable del
+cotejo. No ejecutar ambas rutas para la misma revisión.
+
 **Decisión vigente del 15 de diciembre:** [piloto híbrido](runbook/PILOTO_ALARMA_EDITORIAL.md).
 Actions solicita D+1 a D+7 por API a Browser Run solo para el Ordo. Recibe la respuesta en el mismo
 trabajo. El santoral, el navegador del panel, las búsquedas, el cotejo y el resumen se ejecutan en
