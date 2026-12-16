@@ -11,6 +11,11 @@ leyó las siete fechas del panel con relevo antes del inicio de sesión. Tras la
 [ensayo del 16 de diciembre](https://github.com/gpersal/diocese-automation/actions/runs/49821172272)
 leyó las siete citas y las siete fechas del panel. El responsable confirmó la recepción del
 aviso de las 09:37. Quedan [pendientes editoriales](TODO.md); los avisos diarios siguen desactivados.
+Tras fusionar el PR #4 se actualizó el Worker sin cron. En el
+[ensayo de las 11:50](https://github.com/gpersal/diocese-automation/actions/runs/49851234847)
+el control previo impidió abrir Browser Run. Se leyeron las siete fechas del panel, pero
+ninguna cita del Ordo. El correo se omitió por falta de cobertura en los tres días cercanos.
+No se ha comprobado la recepción del formato nuevo ni autorizado el servicio diario.
 
 ## Ejecución vigente: semana del Ordo en línea
 
@@ -28,7 +33,7 @@ antes de habilitar producción. La pantalla privada y el guardado de días son i
 | [#1](https://github.com/gpersal/diocese-automation/pull/1) | Lectura de siete días, entrega del Ordo desde Cloudflare a GitHub, cotejo con ACI y panel, informe y armado simulado | Fusionado |
 | [#2](https://github.com/gpersal/diocese-automation/pull/2) | Prueba manual aislada del correo con Gmail OAuth; no consulta fuentes ni programa el envío | Fusionado |
 | [#3](https://github.com/gpersal/diocese-automation/pull/3) | Tarjeta y fecha correctas en el Ordo, relevo de máquina antes del acceso y nombres de ACI junto al santo del Ordo | Fusionado |
-| [#4](https://github.com/gpersal/diocese-automation/pull/4) | Variantes por tiempo, aprobación privada sin publicar, correo visual, turnos de recuperación y caché diaria | En revisión, no desplegado |
+| [#4](https://github.com/gpersal/diocese-automation/pull/4) | Variantes por tiempo, aprobación privada sin publicar, correo visual, turnos de recuperación y caché diaria | Fusionado; Worker de entrega actualizado sin cron. Vista privada sin desplegar |
 
 Decisión del 15 de diciembre: Cloudflare controla el inicio, comprueba cuota y lee el Ordo;
 GitHub recibe la semana al arrancar, consulta ACI, coteja el panel en solo lectura y prepara

@@ -2,6 +2,34 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-16: resultado del PR #4 y del ensayo de las 11:50 (Bogotá)
+
+- [x] Aplicar el criterio definitivo en el receptor y en el envío: es obligatorio verificar
+  **D+1, D+2 y D+3**, no cinco fechas cualesquiera. Con los tres cercanos basta aunque
+  fallen los cuatro lejanos. Si falta uno de esos tres, ni seis de siete bastan. Un día
+  revisado sin registro o una ficha confirmada como faltante sí cuentan como revisión.
+  Los respaldos no corrigen fechas tras un envío aceptado ni reenvían si hay incertidumbre.
+- [x] [Pruebas finales](https://github.com/gpersal/diocese-automation/actions/runs/49850655157):
+  188 Python, 39 Node y 4 de emulación, 231 aprobadas. [PR #4](https://github.com/gpersal/diocese-automation/pull/4)
+  fusionado en [main](https://github.com/gpersal/diocese-automation/commit/b8884c8434f4dd1e6e84a307bb6681a3f2d7a62a)
+  a las 11:49. Se desplegó solo el Worker de entrega de la alarma, sin cron.
+- [x] [Única prueba autorizada del correo nuevo](https://github.com/gpersal/diocese-automation/actions/runs/49851234847)
+  de 11:50 a 11:54, ventana del 17 al 23 de diciembre. **Resultado técnico fallido, sin correo.**
+  El control previo informó `browser_run_ocupado`: no se abrió el navegador, no hubo intentos
+  de lectura del Ordo ni se recibieron citas. No fue un rechazo del Ordo ni un diagnóstico
+  de saldo insuficiente. Hubo una sola entrega de los siete estados técnicos a GitHub.
+- [x] Panel en solo lectura: el primer servidor no recibió respuesta en 15 s antes del acceso.
+  El relevo en el mismo run leyó 7/7 fechas: registro presente el 17; sin registro del 18 al 23.
+  No se deduce que falten las fichas. Sin Ordo, cobertura completa **0/7**; no se verificaron
+  el 17, 18 ni 19. GitHub omitió el trabajo `correo`, sin solicitud a Gmail ni repetición.
+- [x] Retirar las autorizaciones temporales de GitHub y Cloudflare. Versión final de
+  `diocesis-ordo-entrega`: `ba69289d-360a-416b-be57-43f961b03f3f`. Cero horarios activos.
+  No se modificaron el panel ni el video.
+- [ ] Antes de otra prueba, distinguir en el diagnóstico sesión activa, espera de apertura
+  y falta de aperturas disponibles, sin registrar identificadores. El ensayo no distinguió
+  estas causas. Validar el correo HTML con una nueva autorización y revisar su recepción
+  antes de activar los avisos diarios. El correo de las 09:37 era el formato anterior.
+
 ## 2026-12-16: Gmail principal y respaldos de la mañana
 
 - [x] [PR #4](https://github.com/gpersal/diocese-automation/pull/4): correo HTML con
@@ -18,8 +46,8 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   ninguna omitida**. Incluye una sesión para siete citas, recuperación de una fecha,
   solapamiento de turnos, rechazo y respuesta incierta de Gmail. Vista previa de prueba
   a 375 y 780 px sin desplazamiento horizontal. Sin consumo de Browser Run ni correo real.
-- [ ] Fusionar el PR tras revisión, desplegar sin cron y validar el nuevo mensaje en una
-  prueba integral expresamente autorizada. El correo de las 09:37 era el formato anterior.
+- [x] Fusionar el PR y desplegar sin cron. El ensayo de las 11:50 validó la omisión del
+  correo por falta de cobertura, no la recepción del formato nuevo.
 - [ ] Solo después de autorizar el servicio, habilitar las dos variables y un cron,
   observar los tres turnos y confirmar una sola recepción. No activar la escritura
   del panel ni la automatización de aprobación al habilitar la alarma.
@@ -48,7 +76,7 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 - [ ] Antes de cualquier publicación futura, implementar la relectura del día y fichas,
   consumo de la aprobación, guardado y verificación. No hay escritor conectado a la vista.
 
-### Consumo de las dos pruebas integrales
+### Consumo de las dos pruebas que abrieron Browser Run
 
 | Prueba (Bogotá) | Hasta respuesta | Incremento del contador |
 | --- | ---: | ---: |
@@ -56,10 +84,11 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 | [16 de diciembre](https://github.com/gpersal/diocese-automation/actions/runs/49821172272) | 8,166 s | 8,382 s |
 | Total | 26,634 s | **26,977 s** |
 
-Última lectura: 573,023 s de 600 disponibles, cero sesiones abiertas. No es saldo en vivo.
+Lectura tras el primer ensayo del 16: 573,023 s de 600 disponibles, cero sesiones abiertas.
+No es saldo en vivo. La prueba de las 11:50 no abrió ninguna sesión de navegador.
 La [restricción para repetir el flujo](runbook/ENTREGA_ORDO_CLOUDFLARE.md#revalidación-única-el-mismo-día)
-la implementó el proyecto, no Cloudflare. El run del 16 concluyó con éxito técnico.
-No se repitió el lote ni se cambió la protección. Volver a ver la semana almacenada no
+la implementó el proyecto, no Cloudflare. El primer run del 16 concluyó con éxito técnico;
+el ensayo de formato tuvo una autorización separada. Volver a ver la semana almacenada no
 consulta el Ordo ni refresca el panel.
 
 ## 2026-12-16: ensayo integral de la alarma editorial
