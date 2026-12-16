@@ -2,7 +2,60 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
-## 2026-12-15: fase 2 híbrida, decisión vigente
+## 2026-12-16: ensayo integral de la alarma editorial
+
+- [x] Fusionar el [PR #3](https://github.com/gpersal/diocese-automation/pull/3) en
+  [`main` a las 09:31 de Bogotá](https://github.com/gpersal/diocese-automation/commit/3428e4333fca9262968c850e245bc1f1b6bd830d).
+  El código corresponde a las [209 pruebas aprobadas](https://github.com/gpersal/diocese-automation/actions/runs/49706598356);
+  los cambios posteriores al ensayo de la suite fueron solo de documentación.
+- [x] Una sola ejecución integral autorizada, de solo lectura, con un aviso piloto:
+  [Cloudflare → GitHub Actions](https://github.com/gpersal/diocese-automation/actions/runs/49821172272).
+  Inicio a las 09:33:54 de Bogotá. Como cambió la fecha, se usó la clave ordinaria
+  `ordo-2026-12-16` para el 17 al 23 de diciembre (D+1 a D+7). No se repitió el envío del 15.
+- [x] Una sesión de Browser Run: 8,166 s hasta la respuesta y cierre confirmado.
+  Contador de la cuenta: 18,595 s antes y 26,977 s después; diferencia de 8,382 s,
+  573,023 s disponibles de 600 y cero sesiones abiertas. Las consultas al contador
+  no abrieron otro navegador.
+- [x] **Flujo técnico completado; revisión editorial parcial.** El Ordo entregó 7/7 citas
+  y ACI Prensa aportó 10 nombres para 7/7 fechas. GitHub leyó las siete fechas del calendario
+  al primer intento, sin relevo de máquina (GET inicial HTTP 200 en 559 ms). La revisión
+  tardó 2 min 44 s. El catálogo arrojó 453 evangelios (2 sin cita legible, cobertura por
+  libro acreditada para Mateo y Marcos) y 400 santos con cobertura verificada. Se completaron
+  13 consultas dirigidas de evangelios y 7 de santos, sin fallos de búsqueda.
+- [x] El [trabajo de correo](https://github.com/gpersal/diocese-automation/actions/runs/49821172272/job/153505801583)
+  registró que Gmail aceptó **un único aviso** a las 09:37:09. GitHub terminó a las 09:37:12
+  y Cloudflare confirmó esa misma ejecución a las 09:38:06. El estado técnico `success`
+  acredita que llegaron los datos y se procesó el aviso, no que todos los emparejamientos
+  sean inequívocos. El resumen editorial indica `incomplete`.
+- [x] Retirar `ORDO_CORREO` de GitHub y `ORDO_HABILITADO` del Worker. Versión final
+  `8fbf3e22-7e54-446c-a5cb-77f4a628f7fe` sin cron ni URL pública. Sin avisos diarios,
+  escrituras en el panel ni cambios al video.
+- [ ] Confirmar recepción en la bandeja piloto. No reenviar para comprobarla.
+
+### Resultados del 17 al 23 de diciembre de 2026
+
+**Los siete días estaban sin registro en Dios Hoy.** Esto no significa que falten sus
+fichas. El color es morado en las siete fechas. Del 17 al 19 corresponde la III semana de
+Adviento; el 20 es el IV domingo de Adviento y del 21 al 23 son ferias de la IV semana.
+
+| Día | Evangelio del Ordo y cotejo | Santo y acción editorial |
+| --- | --- | --- |
+| 17 | Mt 1,1-17: encontrado. | Una ficha disponible; falta la alternativa Beata Matilde del Sagrado Corazón Téllez Robles. La propuesta de armado quedó bloqueada por falta de autor. |
+| 18 | Mt 1,18-24: encontrado. | Una ficha disponible; falta la Beata Julia Nemesia Valle. Hay una ficha relacionada con San Modesto: confirmar identidad, no declararlo faltante. |
+| 19 | Lc 1,5-25: presente, sin poder confirmar que sea único. | Una ficha de santo encontrada. |
+| 20 | Lc 1,26-38: varias coincidencias. Revisar cuál corresponde. | Una ficha de santo encontrada. |
+| 21 | Lc 1,39-45: presente, sin poder confirmar que sea único. | Una ficha de santo encontrada. |
+| 22 | Lc 1,46-56: presente, sin poder confirmar que sea único. | Una ficha de santo encontrada. |
+| 23 | Lc 1,57-66: presente, sin poder confirmar que sea único. | Una ficha de santo encontrada. |
+
+- [ ] Verificar y configurar `DIOCESIS_AUTHOR_NAME` con el nombre autorizado antes de
+  simular el armado del 17. No se creó ningún día en esta prueba.
+- [ ] Revisar las dos fichas de evangelio sin cita y las coincidencias del 20. No crear
+  duplicados para el 19, 21, 22 o 23: se encontró la cita pero no se acreditó su unicidad.
+- [ ] Resolver la identidad de San Modesto y evaluar las dos alternativas faltantes del 17
+  y 18. No confundir una alternativa faltante con una fecha sin santo disponible.
+
+## 2026-12-15: fase 2 híbrida, decisión y primer ensayo
 
 - [x] Reunir [escenarios, evidencias y lecciones aprendidas](casos/ALARMA_EDITORIAL_CLOUDFLARE_GITHUB.md).
   Se conservan el híbrido A y el prototipo nativo. Se eligió el [híbrido B](runbook/ENTREGA_ORDO_CLOUDFLARE.md).
@@ -61,11 +114,8 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 - [x] Publicar el Worker de entrega corregido desde `20f3bae` a las 22:04 de Bogotá,
   versión `90479d75-f837-44ed-a844-d9ac5c6f9761`, sin habilitación, cron ni URL pública.
   Se conserva el secreto de entrega. Sin otra instancia, consumo de Browser Run ni correo.
-- [ ] Segunda prueba integral autorizada una sola vez, con aviso piloto y sin horario.
-  Requiere permiso separado para fusionar la [corrección del receptor](https://github.com/gpersal/diocese-automation/pull/3)
-  en `main`, única rama admitida por el entorno protegido de correo. Si es la misma fecha,
-  usar la [revalidación vinculada al fallo](runbook/ENTREGA_ORDO_CLOUDFLARE.md#revalidación-única-el-mismo-día).
-  No reiniciar el envío anterior. Verificar cobertura, cierre, consumo y recepción por separado.
+- [x] Fusión y prueba integral autorizadas de forma separada. Ver el registro del 16 de diciembre.
+  No se usó la [revalidación vinculada al fallo](runbook/ENTREGA_ORDO_CLOUDFLARE.md#revalidación-única-el-mismo-día).
 - [ ] Antes de activar: confirmar cobertura completa con permiso, canal independiente de
   fallos y hora de Bogotá. El armado sigue simulado.
 - [x] Documentar [límites, criterio de parada y mediciones](PLAN_ALARMA_EDITORIAL.md#límites-de-cloudflare-y-criterio-de-parada).
