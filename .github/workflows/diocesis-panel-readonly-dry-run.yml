@@ -3,10 +3,6 @@ name: Dios Hoy - Panel dry-run (solo lectura)
 on:
   workflow_dispatch:
     inputs:
-      solo_marcadores:
-        description: "Solo Evangelios: comprobar marcadores, sin publicar datos del panel"
-        type: boolean
-        default: false
       alarma_remota:
         description: "Alarma remota del PR: Ordo, catálogo y asignaciones en solo lectura"
         type: boolean
@@ -33,7 +29,7 @@ jobs:
       DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
       DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
   panel-readonly:
-    if: ${{ !inputs.alarma_remota && (!inputs.solo_marcadores || inputs.probe_real_panel) }}
+    if: ${{ !inputs.alarma_remota }}
     runs-on: ubuntu-24.04
     timeout-minutes: 22
     outputs:
@@ -78,15 +74,8 @@ jobs:
         if: inputs.probe_real_panel && github.job == 'panel-readonly'
         run: node scripts/alarma_panel.mjs --preflight
 
-      - name: Contar marcadores en Evangelios sin exportar fichas
-        if: inputs.solo_marcadores && steps.conexion.outputs.trasladar != 'true'
-        env:
-          DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
-          DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
-        run: node scripts/panel_marcadores.mjs
-
       - name: Leer catálogo y calendario real sin abrir formularios de edición
-        if: inputs.probe_real_panel && !inputs.solo_marcadores && steps.conexion.outputs.trasladar != 'true'
+        if: inputs.probe_real_panel && steps.conexion.outputs.trasladar != 'true'
         env:
           ALARMA_SOLO_PANEL: '1'
           ALARMA_ACCESO_PREVIO: ${{ steps.conexion.outputs.probe || needs.panel-readonly.outputs.probe }}

@@ -456,9 +456,6 @@ export async function readListPage(page, kind, previews = false) {
         const literal = literals.size === 1 ? [...literals][0] : "";
         const reference = literal || full || (bare && book ? `${book.replace(/^evangelio\s+seg[uú]n\s*:?[ ]*/i, "")} ${bare}` : "");
         const heading = row.querySelector("h1, h2, h3, h4, h5, h6");
-        const dots = lines.map(line => line.replace(/^cita(?: b[ií]blica)?\s*:\s*/i, ""))
-          .filter(line => /^(?:\.{3,4}|…)$/.test(line));
-        const change = lines.some(line => /^cambiar evangelio$/i.test(line));
         const detailPath = `/espiritualidad/evangelios/${adminId}`;
         const hasDetail = [...row.querySelectorAll("a[href]")].some(link =>
           link.origin === location.origin && link.pathname === detailPath && !link.search
@@ -468,8 +465,6 @@ export async function readListPage(page, kind, previews = false) {
           title: normalize(heading?.innerText || "") || firstLine(text, reference),
           reference,
           reference_literal: Boolean(literal),
-          ...(!reference && change ? { change_label: true } : {}),
-          ...(!reference && dots.length === 1 ? { list_dots: dots[0] } : {}),
           ...thumbnail(row),
           according_to: accordingTo(text),
           ...(hasDetail ? { detail_path: detailPath } : {}),
@@ -562,22 +557,19 @@ export async function readDeclaredBooks(page, payload, origin = ADMIN_ORIGIN) {
       if (!response?.ok() || page.url() !== url) continue;
       await page.getByRole("heading", { name: /^evangelio$/i })
         .waitFor({ state: "visible", timeout: 4000 });
-      const { labels, citations, change } = await page.evaluate(pattern => {
+      const { labels, citations } = await page.evaluate(pattern => {
         const lines = (document.querySelector("main") || document.body).innerText.split(/\r?\n/)
           .map(line => line.replace(/\s+/g, " ").trim());
         return {
           labels: lines.filter(value => new RegExp(pattern, "i").test(value)),
-          change: lines.some(value => /^(?:t[ií]tulo\s*:\s*)?cambiar evangelio$/i.test(value)),
           citations: lines.filter(value => /^cita(?: b[ií]blica)?\s*:/i.test(value))
             .map(value => value.replace(/^cita(?: b[ií]blica)?\s*:\s*/i, "")),
         };
       }, declaration.source);
       if (labels.length !== 1 || citations.length > 1) continue;
-      if (change) row.detail_change = true;
       const book = labels[0].match(declaration)[1].toLowerCase();
       const value = citations[0];
-      if (value && /^(?:\.{3,4}|\u2026)$/.test(value)) row.detail_dots = value;
-      if (value && !/^(?:\.{3,4}|\u2026|-)$/.test(value)) {
+      if (value && !/^(?:\.{3}|\u2026|-)$/.test(value)) {
         const named = value.match(/^(?:San )?(Mateo|Marcos|Lucas|Juan|Mt|Mc|Lc|Jn)\s*(\d+,\s*\d.*)$/i);
         const code = { mateo: "mt", marcos: "mc", lucas: "lc", juan: "jn" }[book];
         if (named && ![book, code].includes(named[1].toLowerCase())) continue;
