@@ -16,15 +16,31 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 - [x] Desplegar solo `diocesis-ordo-entrega`, versión `f4378b3e-f8b4-495b-b771-66ed6361a8ab`.
   `diocesis-ordo-semanal` sin instancias al comprobarlo, sin secretos, URL pública ni cron.
   No se consultó Browser Run, no se escribió en el panel ni se envió correo por este cambio.
-- [ ] Autorizar la integración del receptor en `main` y el permiso de despacho de Cloudflare
-  a Actions. Configurar actor autorizado. No usar token de Browser Run en GitHub para B.
-- [ ] Con autorización nueva: probar una instancia en solo lectura, comprobar siete fechas,
-  acceso, tiempos, consumo y, si se autoriza, un solo correo real. Acordar después el horario,
-  el canal independiente si no arranca Actions y la activación. El armado sigue simulado.
+- [x] [PR 1](https://github.com/gpersal/diocese-automation/pull/1) fusionado en `main` a las
+  19:52 de Bogotá. Actor autorizado y permiso de entrega confirmados con el disparo real.
+- [x] [Ensayo único en solo lectura, 16 a 22 de diciembre](https://github.com/gpersal/diocese-automation/actions/runs/49688210427).
+  El prechequeo inicial falló antes de usar navegador o enviar datos. Se habilitó
+  `fetch_redirect_error` en el Worker y se reinició la misma instancia a las 19:56.
+  Sesión única: 18,468 s hasta la respuesta y cierre confirmado; contador de 0 a 18,595 s,
+  saldo 581,405 s y cero sesiones abiertas. Una entrega aceptada en GitHub.
+  Resultado parcial: 17 Mt 1,1-17; 18 Mt 1,18-24; 19 Lc 1,5-25; 20 Lc 1,26-38;
+  21 Lc 1,39-45; 22 Lc 1,46-56. Semanas III y IV, morado. ACI dio 2, 3, 1, 1, 1 y 1
+  candidatos respectivamente. En el 16 la referencia quedó sin verificar y ACI fue provisional.
+  Ningún día ni ficha se declara faltante: no hubo acceso al panel.
+- [x] Gmail aceptó un aviso de diagnóstico a las 19:59 de Bogotá. Se retiraron
+  `ORDO_CORREO` y `ORDO_HABILITADO`. No hay programación diaria, escritura ni segundo envío.
+- [ ] Confirmar recepción en el buzón. Separar el estado del transporte del resultado editorial:
+  el job de correo devolvió error después de la aceptación porque la revisión fue incompleta.
+- [ ] Diagnosticar por separado la conectividad desde Actions al formulario (GET inicial sin
+  respuesta HTTP, 15.010 ms; tres intentos en total, antes de credenciales). No repetir Ordo
+  ni correo para comprobar conectividad. Revisar el paso adicional de Lecturas del 16:
+  `ordo_formato_no_reconocido` no identifica el selector. No sustituir por la vista previa.
+- [ ] Antes de activar: confirmar cobertura completa con permiso, canal independiente de
+  fallos y hora de Bogotá. El armado sigue simulado.
 - [x] Documentar [límites, criterio de parada y mediciones](PLAN_ALARMA_EDITORIAL.md#límites-de-cloudflare-y-criterio-de-parada).
   Las mediciones de CPU del Mac sirven para detectar riesgos; no validan el panel real en Cloudflare.
 - [x] Automatizar el control previo de saldo, actividad y disponibilidad en B; una sola sesión
-  como máximo, sin reintentos de apertura. Validación real pendiente de autorización.
+  como máximo, sin reintentos de apertura. Una apertura observada en el ensayo real.
 
 - [x] Alternativa A: [Actions + Browser Run](runbook/PILOTO_ALARMA_EDITORIAL.md). Una instancia manual
   calcula mañana a D+7 en Bogotá. Solo el Ordo utiliza Browser Run. El mismo trabajo de GitHub

@@ -2,7 +2,9 @@
 
 **Para explicar o retomar el proyecto:** [caso de estudio y lecciones aprendidas](casos/ALARMA_EDITORIAL_CLOUDFLARE_GITHUB.md).
 La [guía de entrega B](runbook/ENTREGA_ORDO_CLOUDFLARE.md) prevalece para el próximo ensayo.
-El Worker está publicado sin horario ni permiso de ejecución. No se ha hecho una corrida real de B.
+El [primer ensayo real](https://github.com/gpersal/diocese-automation/actions/runs/49688210427)
+confirmó el disparo desde Cloudflare y la aceptación del aviso por Gmail, pero solo seis citas
+y ninguna lectura del panel. Se retiraron las habilitaciones temporales. Sin horario activo.
 
 ## Ejecución vigente: semana del Ordo en línea
 

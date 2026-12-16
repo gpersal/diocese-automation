@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { runWeek, week } from "../cloudflare/ordo-entrega/entrega.mjs";
 
 const now = Date.parse("2026-12-17T18:00:00Z");
@@ -62,6 +63,13 @@ function fixture(options = {}) {
   }, sleep: async () => {} };
   return { calls, packets, env, run: () => runWeek(step, event, env, api, () => now) };
 }
+
+test("el runtime del Worker acepta redirect:error sin seguir redirecciones de GitHub", () => {
+  const config = JSON.parse(readFileSync(new URL("../cloudflare/ordo-entrega/wrangler.jsonc", import.meta.url)));
+  const flags = config.compatibility_flags ?? [];
+  assert.ok(config.compatibility_date >= "2026-12-22" || flags.includes("fetch_redirect_error"));
+  assert.ok(!flags.includes("no_fetch_redirect_error"));
+});
 
 test("semana de Bogotá cruza año y se calcula antes de medianoche local", () => {
   const result = week(Date.parse("2027-01-01T04:59:59Z"));

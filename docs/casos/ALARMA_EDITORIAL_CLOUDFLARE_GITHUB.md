@@ -15,7 +15,9 @@ no corregía el acceso, y ampliar el tiempo de espera no corregía el consumo de
 
 Por eso separamos dos trabajos: obtener la referencia litúrgica y verificar el contenido
 diocesano. Se eligió que Cloudflare programe, lea y entregue; GitHub compara e informa.
-**Aún no se ha ensayado esa entrega de extremo a extremo.** Consultar la
+El [ensayo real](https://github.com/gpersal/diocese-automation/actions/runs/49688210427) probó la
+entrega y el correo de diagnóstico, no el cotejo completo: seis citas y un timeout al abrir
+el panel. Un aviso aceptado y un resultado técnico fallido pueden coexistir. Consultar la
 [guía de la ruta B](../runbook/ENTREGA_ORDO_CLOUDFLARE.md) antes de cualquier activación.
 
 ## Qué significa revisar un día
@@ -85,8 +87,8 @@ emisor y validar la identidad y rama esperadas en el receptor. No reutilizar por
 permisos del video. Las credenciales del panel y del futuro correo corresponden a GitHub.
 No extraerlas al Mac. La conexión de compilación de Cloudflare no concede permiso de ejecución.
 
-**Trabajo pendiente.** Integrar el [receptor](../../.github/workflows/diocesis-alarma-entrega.yml) en la rama predeterminada antes de usarlo en
-producción. Validar autorización, fecha base, D+1 a D+7 sin duplicados, edición, antigüedad y
+**Receptor integrado en main.** El [receptor](../../.github/workflows/diocesis-alarma-entrega.yml)
+debe validar autorización, fecha base, D+1 a D+7 sin duplicados, edición, antigüedad y
 procedencia antes de comparar. Reutilizar [la validación de citas](../../scripts/alarma_lanzar.py)
 y [el cotejo](../../scripts/alarma_solo_resumen.sh), sin volver a consultar el Ordo desde GitHub.
 El registro temporal es interno a esa corrida. No publicar el lote bruto ni datos privados.

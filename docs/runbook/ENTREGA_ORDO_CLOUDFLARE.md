@@ -54,6 +54,14 @@ video conserva su código, sus permisos y su horario. El Mac no participa en la 
 
 ## Preparación por única vez
 
+**Compatibilidad de Cloudflare.** Con fecha de compatibilidad anterior al 22 de diciembre
+de 2026, conservar [`fetch_redirect_error`](https://developers.cloudflare.com/workers/configuration/compatibility-flags/).
+Sin esa opción, `redirect: "error"` puede fallar antes de salir la solicitud a GitHub, aun
+cuando Node y el empaquetado local pasen. No cambiar a seguimiento automático de redirecciones.
+El 15 de diciembre se comprobó que solo falló el paso previo y que había cero entregas y
+cero aperturas antes de reiniciar la misma instancia. No reiniciar una instancia que ya
+pudo consultar el Ordo, disparar Actions o enviar correo sin conciliar antes los resultados.
+
 1. Revisar y autorizar la incorporación del [PR 1](https://github.com/gpersal/diocese-automation/pull/1)
    a `main`. Verificar que el [receptor figure en Actions](https://github.com/gpersal/diocese-automation/actions/workflows/diocesis-alarma-entrega.yml).
    [GitHub exige que exista en la rama predeterminada](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#workflow_dispatch).
