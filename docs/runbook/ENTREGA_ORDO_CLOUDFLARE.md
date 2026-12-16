@@ -1,7 +1,7 @@
 # Alarma editorial: Cloudflare entrega la semana a GitHub
 
-**Ruta B elegida el 15 de diciembre de 2026.** Implementación para validación. El despliegue
-del programa no activa una consulta, no habilita el correo y no prueba el acceso al panel.
+**Ruta B activa desde el 16 de diciembre de 2026.** El Worker programa los tres turnos
+de la alarma; GitHub lee el panel y envía el correo. Desplegar no ejecuta una prueba manual.
 No usar a la vez la [ruta A](PILOTO_ALARMA_EDITORIAL.md) ni el piloto nativo. El respaldo del
 video conserva su código, sus permisos y su horario. El Mac no participa en la rutina.
 
@@ -149,6 +149,10 @@ pudo consultar el Ordo, disparar Actions o enviar correo sin conciliar antes los
 
 ## Prueba única, únicamente con autorización
 
+Este procedimiento es para pilotos **con el servicio diario en pausa**. No combinar
+ambos modos en la misma fecha de Bogotá. La configuración versionada es de producción:
+para el piloto quitar primero el horario y la habilitación diaria según el apartado siguiente.
+
 1. Confirmar la fecha civil D de Bogotá, el destinatario piloto y si se permite **un** envío.
    Para no enviar, dejar ausente `ORDO_CORREO`; para un envío autorizado, asignar en las
    **variables del repositorio** `ORDO_CORREO=AAAA-MM-DD` (D, no D+1). No es un secreto.
@@ -166,17 +170,19 @@ npx wrangler workflows trigger diocesis-ordo-semanal --id ordo-AAAA-MM-DD --conf
    cobertura del panel, pendientes por fecha y aceptación/recepción del correo si fue autorizado.
    No publicar capturas del panel ni valores de secretos. Quitar ambas variables de prueba.
    No usar «Re-run jobs» ni repetir el envío si no se conoce el desenlace.
-5. **Solo tras aceptación y autorización específica**, fusionar la versión revisada,
-   comprobar el token y el entorno de Gmail, y desplegar el Worker con la migración
-   `lecturas-v1`. En [wrangler.jsonc](../../cloudflare/ordo-entrega/wrangler.jsonc) cambiar
-   `crons: []` a `"crons": ["30 11,12,13 * * *"]` para el despliegue diario. No mezclar con
-   pilotos manuales el mismo día. Retirar `ORDO_REVALIDAR` y configurar
-   `ORDO_HABILITADO=diario` en Cloudflare y, por separado, `ORDO_CORREO=diario` en GitHub.
-   Guardar las variables de ejecución en la configuración de despliegue o preservarlas al
-   publicar. Volver a verificar permisos. No añadir cron en Actions.
-6. Para pausar: desactivar el cron, retirar ambas autorizaciones, revisar instancias pendientes
-   y revocar el token dedicado si ya no se usará. No desconectar el video ni eliminar el
-   prototipo nativo. Una instancia ya disparada no se cancela retirando el cron.
+
+## Activación y pausa
+
+1. **Activación autorizada:** [wrangler.jsonc](../../cloudflare/ordo-entrega/wrangler.jsonc)
+   contiene `ORDO_HABILITADO=diario` y un único cron `30 11,12,13 * * *`. Confirmar
+   el token y el entorno de Gmail, retirar `ORDO_REVALIDAR` y configurar la variable
+   del repositorio `ORDO_CORREO=diario`. Desplegar solo `diocesis-ordo-entrega`. Verificar
+   el horario y ambas variables en los proveedores. No añadir cron en Actions.
+2. **Pausa:** retirar `ORDO_CORREO` de GitHub, quitar `ORDO_HABILITADO` y dejar
+   `"crons": []` en la configuración del Worker antes de desplegar la pausa. Confirmar
+   que no hay horarios en Cloudflare. Un despliegue desde la configuración diaria volvería
+   a programarlos. Revisar las instancias pendientes: retirar el cron no cancela una
+   ejecución en curso. No cambiar el vídeo ni el prototipo nativo.
 
 ## Revalidación única el mismo día
 

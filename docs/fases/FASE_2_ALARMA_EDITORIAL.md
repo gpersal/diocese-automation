@@ -14,7 +14,11 @@ Esta numeración es operativa. Los nombres de archivos y scripts legados `fase1_
 
 Revisar desde mañana hasta D+7, ambos incluidos. D es la fecha de ejecución en Bogotá. Ordenar los resultados por proximidad para que el equipo pueda adelantar el contenido manualmente mientras se construye la fase 3. No asumir que el panel solo llega hasta pasado mañana: medirlo fecha por fecha. La alarma debe informar también si no se detectan pendientes o si una parte de la semana no pudo verificarse. Un fallo no cambia la ventana y no equivale a un faltante.
 
-Toda la ruta operativa es remota. La [prueba de Cloudflare](../ARQUITECTURA_EJECUCION_REMOTA.md#prueba-remota-del-ordo) obtuvo siete citas directamente del Ordo. El siguiente paso es integrar la respuesta estructurada en el cotejo sin depender de archivos descargados, cargados a mano o generados por anticipado. Un fichero temporal interno de la misma corrida no es un requisito para el usuario.
+**Hito A activo desde el 16 de diciembre de 2026.** Cloudflare entrega las citas del Ordo
+a GitHub, que coteja el santoral, el catálogo y las asignaciones del panel en solo lectura.
+El [horario de Bogotá](../runbook/ENTREGA_ORDO_CLOUDFLARE.md#turnos-y-entrega) es 06:30,
+con respaldos a las 07:30 y 08:30 solo si no se envió el correo. Se exige verificar
+D+1 a D+3. La rutina no depende del Mac, de carga manual ni de la aprobación de fichas.
 
 ## Evidencia de fuentes
 

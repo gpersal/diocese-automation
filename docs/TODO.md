@@ -2,6 +2,29 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-16: alarma diaria activa, panel en solo lectura
+
+- [x] El responsable confirmó la recepción del [correo de las 12:20](https://github.com/gpersal/diocese-automation/actions/runs/49857121359/job/153634051612),
+  aprobó el formato HTML y autorizó los avisos diarios en la cuenta piloto.
+- [x] A las 14:07 de Bogotá se activó y verificó en Cloudflare el Worker
+  `diocesis-ordo-entrega`, versión `aeafb74c-d314-47b4-aa96-9997a80d9583`, con un
+  único cron UTC `30 11,12,13 * * *` y `ORDO_HABILITADO=diario`. Se verificó
+  `ORDO_CORREO=diario` en GitHub, sin `ORDO_REVALIDAR` ni cron adicional en Actions.
+- [x] [Turnos de Bogotá](runbook/ENTREGA_ORDO_CLOUDFLARE.md#turnos-y-entrega): **06:30**
+  principal; **07:30 y 08:30** solo de recuperación. Máximo un correo aceptado por Gmail.
+  Tras una aceptación, los respaldos no consultan el Ordo ni disparan el cotejo. Si se
+  desconoce el resultado del envío, no reenviar a ciegas. No repetir por pendientes
+  editoriales. Se mantienen las siete fechas y la cobertura obligatoria de D+1 a D+3.
+- [x] Pasaron 35 pruebas sin envío real: 15 de recepción/correo, 16 de entrega y 4 de
+  emulación/interfaz. Se probó el horario de la configuración desplegada, la pausa y
+  la prevención de duplicados. No se abrió Browser Run ni se disparó una revisión
+  manual al activar. El panel sigue en solo lectura, sin creación, edición ni publicación.
+  El flujo del video no cambió.
+- [ ] **Primera mañana, 17 de diciembre:** comprobar en Cloudflare el inicio de las 06:30
+  y el resultado de los respaldos. Revisar en [Actions](https://github.com/gpersal/diocese-automation/actions/workflows/diocesis-alarma-entrega.yml)
+  la ventana del 18 al 24, el estado del trabajo `correo` y confirmar una sola recepción.
+  Si el primer envío se aceptó, esperar `gmail_aceptado` en ambos respaldos, sin más lecturas.
+
 ## 2026-12-16: plantilla dominical y prueba integral de las 12:17 (Bogotá)
 
 - [x] [PR #5](https://github.com/gpersal/diocese-automation/pull/5), fusionado en
@@ -28,9 +51,9 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   a las 12:20:29 en HTML y texto alternativo. GitHub finalizó a las 12:20:31 y Cloudflare
   confirmó el resultado a las 12:21:23. Se retiraron las tres autorizaciones temporales.
   Versión final de `diocesis-ordo-entrega`: `efb8c874-1ca6-404c-86f9-ebc44053cac6`.
-  **Cero horarios activos.**
-- [ ] Confirmar recepción y aspecto del nuevo correo con el responsable. No activar avisos
-  diarios sin autorización posterior. No crear días sin revisión y confirmación por fecha.
+  Cero horarios activos al cerrar el ensayo, antes de la activación de las 14:07.
+- [x] Recepción y formato aprobados por el responsable. La autorización de la alarma
+  no permite crear días ni sustituye la revisión y confirmación por fecha.
 
 **Semana del 17 al 23 de diciembre.** La cobertura técnica no equivale a siete días listos.
 
@@ -91,9 +114,8 @@ selección única; no se deducen duplicados ni ausencia de la ficha.
   a 375 y 780 px sin desplazamiento horizontal. Sin consumo de Browser Run ni correo real.
 - [x] Fusionar el PR y desplegar sin cron. El ensayo de las 11:50 validó la omisión del
   correo por falta de cobertura, no la recepción del formato nuevo.
-- [ ] Solo después de autorizar el servicio, habilitar las dos variables y un cron,
-  observar los tres turnos y confirmar una sola recepción. No activar la escritura
-  del panel ni la automatización de aprobación al habilitar la alarma.
+- [x] Habilitar las dos variables y un cron con autorización expresa. El seguimiento de
+  los tres turnos queda en la entrada de activación. Sin escritura ni aprobación automática.
 
 ## 2026-12-16: revisión privada y variantes por tiempo
 
@@ -346,7 +368,7 @@ Adviento; el 20 es el IV domingo de Adviento y del 21 al 23 son ferias de la IV 
 
 - [x] **Aceptación técnica del piloto de fase 2 en `solo_resumen`.** [Corrida real del 14 a las 09:41 en Bogotá](https://github.com/gpersal/diocese-automation/actions/runs/49311923591) en `3c008f0`: 7/7 citas oficiales con metadatos de captura, 11 candidatos de ACI en siete fechas, GET del panel HTTP 200 en 420 ms, una sesión de lectura y siete estados del día comprobados al primer intento. Se observaron 453 evangelios y 400 santos. Se confirmaron 10 filtros de evangelios y 9 de santos, con controles positivos y sin errores de búsqueda. [CI del mismo código](https://github.com/gpersal/diocese-automation/actions/runs/49311830216): 120 pruebas de Python y 14 de Node, sin fallos ni omisiones. [PR #1 para revisar](https://github.com/gpersal/diocese-automation/pull/1).
 - [ ] **Verificación editorial incompleta.** Dos fichas sin cita legible impiden acreditar unicidad para Lucas y Juan. Verificar la identidad relacionada con San Modesto y las varias coincidencias de Lc 1,26-38. Las opciones faltantes se listan aunque ya exista un santo válido. Ninguna de las cuatro asignaciones existentes difiere. El estado `incomplete` preserva estos límites; no equivale a siete días validados para publicación.
-- [ ] **Producción no activada.** La prueba no habilita el horario, el correo, la escritura, la publicación ni la fusión a `main`. Acordar por separado equipo de ejecución, disparador tras la integración, responsable y permisos para avisos. No se modificó el video.
+- [x] **Piloto local sustituido.** La alarma se activó el 16 de diciembre en Cloudflare y GitHub, sin depender del Mac ni habilitar escritura. No se modificó el video.
 
 | Diciembre de 2026 | [Ordo 2027](https://web-ordo-colombiano.cec.org.co/liturgico) | [Candidatos de ACI](https://www.aciprensa.com/santos/mes/12) y catálogo | Resultado del día |
 | --- | --- | --- | --- |

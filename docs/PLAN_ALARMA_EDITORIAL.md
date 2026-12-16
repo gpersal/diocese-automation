@@ -1,7 +1,10 @@
 # Plan de construcción de la alarma editorial
 
 **Para explicar o retomar el proyecto:** [caso de estudio y lecciones aprendidas](casos/ALARMA_EDITORIAL_CLOUDFLARE_GITHUB.md).
-La [guía de entrega B](runbook/ENTREGA_ORDO_CLOUDFLARE.md) prevalece para el próximo ensayo.
+**Estado vigente:** alarma diaria activa en solo lectura. Ver la [guía de operación](runbook/ENTREGA_ORDO_CLOUDFLARE.md#turnos-y-entrega).
+
+## Antecedentes de la activación
+
 El [primer ensayo real](https://github.com/gpersal/diocese-automation/actions/runs/49688210427)
 confirmó el disparo desde Cloudflare y la aceptación del aviso por Gmail, pero solo seis citas
 y ninguna lectura del panel. Se retiraron las habilitaciones temporales. Sin horario activo.
@@ -10,7 +13,7 @@ leyó las siete fechas del panel con relevo antes del inicio de sesión. Tras la
 [fusión de la corrección](https://github.com/gpersal/diocese-automation/pull/3), el
 [ensayo del 16 de diciembre](https://github.com/gpersal/diocese-automation/actions/runs/49821172272)
 leyó las siete citas y las siete fechas del panel. El responsable confirmó la recepción del
-aviso de las 09:37. Quedan [pendientes editoriales](TODO.md); los avisos diarios siguen desactivados.
+aviso de las 09:37. Quedaron [pendientes editoriales](TODO.md); los avisos aún no estaban activos.
 Tras fusionar el PR #4 se actualizó el Worker sin cron. En el
 [ensayo de las 11:50](https://github.com/gpersal/diocese-automation/actions/runs/49851234847)
 el control previo impidió abrir Browser Run. Se leyeron las siete fechas del panel, pero
@@ -18,19 +21,19 @@ ninguna cita del Ordo. El correo se omitió por falta de cobertura en los tres d
 Con el PR #5, la [prueba de las 12:17](https://github.com/gpersal/diocese-automation/actions/runs/49857121359)
 verificó las siete fechas en una sola sesión de Browser Run. El 20 quedó listo para confirmar
 con la plantilla del IV Domingo de Adviento, no con Santo Domingo de Silos. Gmail aceptó
-un mensaje HTML con texto alternativo a las 12:20. Falta confirmar la recepción y el
-aspecto del correo. Se retiraron las autorizaciones temporales y no hay cron activo.
+un mensaje HTML con texto alternativo a las 12:20. El responsable confirmó la recepción
+y aprobó el formato. Tras retirar los permisos temporales, autorizó el servicio diario.
 
 ## Ejecución vigente: semana del Ordo en línea
 
 **Decisión del 16 de diciembre.** Gmail es el canal principal y el resumen de GitHub el
-respaldo técnico. Configuración preparada, no activada: 06:30 en Bogotá, 07:30 y 08:30
+respaldo técnico. Configuración activa desde el 16 de diciembre a las 14:07: 06:30 en Bogotá, 07:30 y 08:30
 solo para recuperación. Máximo un envío diario aceptado por Gmail. Solo enviar si se
 verificaron técnicamente **mañana, pasado mañana y el tercer día** (D+1 a D+3).
 Los cuatro días lejanos pueden quedar sin verificar; seis fechas cualesquiera no bastan.
 Una incidencia editorial no provoca otro intento. Consultar la
 [matriz de turnos y entrega](runbook/ENTREGA_ORDO_CLOUDFLARE.md#turnos-y-entrega)
-antes de habilitar producción. La pantalla privada y el guardado de días son independientes.
+para evaluar incidencias. La pantalla privada y el guardado de días siguen desactivados.
 Los domingos se contrasta la [plantilla del tiempo litúrgico](specs/revision_anticipada_dios_hoy.spec.md#entradas-y-reglas)
 en vez de asignar una persona. En Adviento se distingue el número de domingo. Se informa
 aparte la existencia del santo de esa fecha para otros años; nunca sustituye al diseño.
