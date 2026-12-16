@@ -26,7 +26,7 @@ def failure(day, reason, attempts=0):
     return dict(date=day, status="sin_verificar", reason=reason, attempts=attempts)
 
 
-def clean(rows, day, now):
+def clean(rows, day, now, *, reused=False):
     """Project only public calendar fields, both before transmission and on receipt."""
     row = rows[0] if len(rows) == 1 else {}
     attempts = row.get("attempts")
@@ -38,7 +38,9 @@ def clean(rows, day, now):
             re.fullmatch(r"[\w .,:;()/'\u2019\u2013\u2014-]{1,220}", row[key])
             for key in ("heading", "celebration")):
         return failure(day, "ordo_encabezado_no_confirmado", attempts)
-    if not now - timedelta(hours=1) <= capture_time(row["extracted_at"]) <= now + timedelta(minutes=5):
+    taken = capture_time(row["extracted_at"])
+    if (not now - timedelta(hours=3 if reused else 1) <= taken <= now + timedelta(minutes=5)
+            or reused and taken.astimezone(BOGOTA).date() != now.astimezone(BOGOTA).date()):
         return failure(day, "ordo_captura_fuera_de_vigencia", attempts)
     if not citation and reason != "ordo_cita_o_variante_no_verificada":
         return failure(day, reason, attempts)
@@ -58,7 +60,7 @@ def clean(rows, day, now):
                      "variant": row["variant"] if citation else "sin_verificar", "acquisition": "browser_run"}
 
 
-def prepare(data, now):
+def prepare(data, now, *, reused=()):
     indexed = by_date(data)
     reason = data.get("reason")
     if not isinstance(reason, str) or not re.fullmatch(r"browser_run_[a-z0-9_]+|cloudflare_desafio", reason):
@@ -75,7 +77,7 @@ def prepare(data, now):
                             close=close if close in ("closed", "closing", "no_encontrada", "sin_referencia",
                                                       "sin_respuesta", "sin_confirmar") else "sin_confirmar"))
     return dict(schema_version=SCHEMA, generated_at=now.isoformat(), browser_attempts=attempts, browser_usage=metrics,
-                items=[clean(indexed[day], day, now) if indexed[day] else failure(day, reason, attempts)
+                items=[clean(indexed[day], day, now, reused=day in reused) if indexed[day] else failure(day, reason, attempts)
                        for day in week(now)])
 
 

@@ -24,7 +24,8 @@ REFERENCE_IN_TEXT = re.compile(
 )
 UNCONFIRMED_CONTINUATION = re.compile(r"[ \t]*(?:\bo\b|/|[-\u2013\u2014]|;|[,.][ \t]*\d)", re.IGNORECASE)
 PANEL_REFERENCE_SUFFIX = re.compile(
-    r"[ \t]+[-\u2013\u2014][ \t]+(?:adviento|cuaresma|tiempo ordinario)[ \t]*\.?$", re.IGNORECASE)
+    r"[ \t]+[-\u2013\u2014][ \t]+(adviento|cuaresma|tiempo ordinario|navidad|triduo pascual|"
+    r"pascua|tiempo pascual)[ \t]*\.?$", re.IGNORECASE)
 # ACI and the diocese name the same observance differently on December 10.
 SAINT_ALIASES = {"fiesta de la traslacion de la santa casa de loreto": "la santa casa de loreto",
                  "traslacion de la santa casa de loreto": "la santa casa de loreto"}
@@ -41,6 +42,39 @@ def reference_key(value):
         return cross_chapter_key(original)
     book, citation = match.groups()
     return BOOKS.get(book, book) + citation
+
+
+def season_label(season):
+    value = (season or "").strip().casefold()
+    if value in {"i tiempo ordinario", "ii tiempo ordinario"}:
+        return "tiempo ordinario"
+    return "pascua" if value == "tiempo pascual" else value.removeprefix("tiempo de ")
+
+
+def panel_season(reference):
+    match = PANEL_REFERENCE_SUFFIX.search(reference.strip()) if isinstance(reference, str) else None
+    return season_label(match[1]) if match else ""
+
+
+KNOWN_EDITIONS = {
+    "lc1,26-38": {"Lucas 1, 26-38 - Adviento", "Lucas 1, 26-38 - Cuaresma"},
+    "mt5,17-19": {"Mateo 5, 17-19 - Tiempo Ordinario", "Mateo 5, 17-19 - Cuaresma"},
+}
+
+
+def verified_editions(rows, key):
+    return (key in KNOWN_EDITIONS and len(rows) == 2
+            and all(r.get("reference_literal") is True for r in rows.values())
+            and {r["reference"] for r in rows.values()} == KNOWN_EDITIONS[key])
+
+
+def seasonal_rows(rows, season):
+    """An explicit suffix outranks an unlabelled card. Never fall back to a different season."""
+    if not any(panel_season(row["reference"]) for row in rows.values()):
+        return rows
+    expected = season_label(season)
+    return {uid: row for uid, row in rows.items()
+            if expected and panel_season(row["reference"]) == expected}
 
 
 def panel_reference_key(value):

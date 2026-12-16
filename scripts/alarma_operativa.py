@@ -14,8 +14,10 @@ from zoneinfo import ZoneInfo
 from alarma_ordo import ORIGIN, reading, saint_observance
 from alarma_liturgia import liturgy
 from alarma_armado import notice_sections
+import alarma_revision
 from panel_catalog_match import (attested_gospel_books, classify, coverage_reason, indexed,
-                                 panel_reference_key, reference_key, related_saint_keys, saint_key)
+                                 panel_reference_key, panel_season, reference_key, related_saint_keys,
+                                 saint_key, season_label, seasonal_rows, verified_editions)
 
 KINDS = {"evangelios": ("reference", panel_reference_key), "santos": ("name", saint_key)}
 EDITORIAL = {"faltante", "ambiguo"}
@@ -73,7 +75,7 @@ def match_assignment(values, expected, normalize, *, known, read, optional=False
     return "coincide" if key in expected else "no_coincide"
 
 
-def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None, *, author=""):
+def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None, *, author="", reviews=None):
     ordo_by_day, aci_by_day, assignments_by_day = map(by_date, (ordo, aci, assignments))
     dates = window(as_of)
     targeted, diagnostics = targeted or {}, dict(diagnostics or {})
@@ -120,7 +122,7 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
         attempts = attempts if type(attempts) is int else diag.get("attempts", 0)
         problems[stage, attempts, reason].append(target)
 
-    def compare(target, kind, identity, key, aliases=None):
+    def compare(target, kind, identity, key, aliases=None, *, season=""):
         complete = coverage[kind] == "cobertura_verificada" or kind == "evangelios" and key[:2] in books
         index = inventory[kind]
         found = dict(observed[kind].get(key, {}))
@@ -130,6 +132,22 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
                 if normalized == key:
                     index[key].update(inventory[kind].get(alias, {}))
                     found.update(observed[kind].get(alias, {}))
+        if kind == "evangelios":
+            rows = index.get(key, {})
+            if any(uid in rows and rows[uid]["reference"] != row["reference"] for uid, row in found.items()):
+                return dict(date=target, kind=kind, identity=identity, key=key, status="sin_verificar",
+                            reason="inventario_discrepante")
+            choices = seasonal_rows(rows | found, season)
+            if (rows or found) and not choices:
+                return dict(date=target, kind=kind, identity=identity, key=key, status="sin_verificar",
+                            reason="variante_de_tiempo_no_acreditada")
+            index = {key: {uid: rows[uid] for uid in choices if uid in rows}}
+            found = {uid: found[uid] for uid in choices if uid in found}
+            # Only a complete, reconciled listing and an explicit pair of labels can
+            # disambiguate these known editions despite other unparseable citations.
+            if (coverage[kind] == "identidades_no_validas" and books and len(choices) == 1
+                    and verified_editions(rows, key)):
+                complete = True
         status, reason, ids = classify(index, key, complete)
         if len(set(ids) | set(found)) > 1:
             status, reason = "ambiguo", "varias_coincidencias"
@@ -146,6 +164,8 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
             status, reason = "sin_verificar", "busqueda_dirigida_no_acreditada"
         if status == "encontrado":
             selected[kind, key] = index[key][ids[0]]
+            if kind == "evangelios" and panel_season(selected[kind, key]["reference"]):
+                reason = "variante_del_tiempo"
         return {"date": target, "kind": kind, "identity": identity, "key": key, "status": status, "reason": reason}
 
     days = []
@@ -189,7 +209,9 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
             if observance == "sin_verificar" and provenance:
                 issue("ordo", target, {"attempts": raw_ordo.get("attempts")}, "ordo_santoral_no_acreditado")
         known_saint = selection["status"] in {"verificado", "sin_santo_en_aci"}
-        expectations = ([compare(target, "evangelios", citation, reference_key(citation))] if citation else [])
+        season = fields.get("season", "") if not fields.get("reason") else ""
+        expectations = ([compare(target, "evangelios", citation, reference_key(citation), season=season)]
+                        if citation else [])
         expectations += [compare(target, "santos", name, key, aliases) for key, name in names.items()]
         for kind in KINDS:
             scoped = [item for item in expectations if item["kind"] == kind and
@@ -225,8 +247,20 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
                                       known=known_saint, read=day_status in {"presente", "faltante"},
                                       optional=selection["status"] == "sin_santo_en_aci"),
         }
+        if assignment["comparison"]["evangelio"] == "coincide" and len(assignment["gospel"]) == 1:
+            assigned_season = panel_season(assignment["gospel"][0])
+            tagged = any(panel_season(r["reference"]) for r in
+                         inventory["evangelios"].get(reference_key(citation), {}).values())
+            if assigned_season and season and assigned_season != season_label(season):
+                assignment["comparison"]["evangelio"] = "no_coincide"
+            elif (tagged and not assigned_season) or (assigned_season and not season):
+                assignment["comparison"]["evangelio"] = "sin_verificar"
         comparisons = set(assignment["comparison"].values())
         state = "sin_verificar"
+        saints = [item for item in expectations if item["kind"] == "santos"]
+        available = [item for item in saints if item["status"] == "encontrado"]
+        ready_saint = (selection["status"] == "verificado" and len(available) == 1 and
+                       all(item["status"] in {"encontrado", "faltante"} for item in saints))
         if day_status == "sin_verificar":
             reason = ("asignacion_fecha_duplicada" if len(assignments_by_day[target]) > 1
                       else "asignacion_estado_no_acreditado" if assigned else "asignacion_sin_evidencia")
@@ -235,10 +269,6 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
             state = "ambiguo"
         elif citation and known_saint:
             # Only one saint is assigned. Missing alternatives stay in the notice.
-            saints = [item for item in expectations if item["kind"] == "santos"]
-            available = [item for item in saints if item["status"] == "encontrado"]
-            ready_saint = (len(available) == 1 and
-                           all(item["status"] in {"encontrado", "faltante"} for item in saints))
             if "sin_verificar" in comparisons:
                 issue("asignaciones", target, assigned, "asignacion_identidad_no_acreditada")
             elif comparisons == {"coincide"}:
@@ -255,6 +285,8 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
                 # variants require an explicit matching declaration in the catalogue.
                 if gospel.get("variant", "misa_unica") != variant:
                     issue("armado", target, {}, "variante_de_ficha_no_acreditada")
+                elif gospel.get("reference_literal") is False:
+                    issue("armado", target, {}, "cita_literal_no_acreditada")
                 elif fields.get("reason") or not fields.get("title") or not fields.get("color"):
                     issue("armado", target, {"attempts": raw_ordo.get("attempts", 1)},
                           fields.get("reason") or "metadatos_liturgicos_incompletos")
@@ -264,7 +296,7 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
                     state = "listo_para_armar"
                     proposal = dict(date=target, title=fields["title"], author=author,
                                     reflection="Reflexión del día:", color=fields["color"],
-                                    color_mode="seleccionado", gospel=citation, variant=variant,
+                                    color_mode="seleccionado", gospel=gospel["reference"], variant=variant,
                                     saint=available[0]["identity"], gospel_id=gospel["admin_id"],
                                     saint_id=saint["admin_id"])
             elif len(available) > 1:
@@ -277,6 +309,18 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
                          catalogue=expectations, assignment=assignment))
         if proposal:
             days[-1]["proposal"] = proposal
+        if reviews is not None:
+            key = reference_key(citation)
+            existing = inventory["evangelios"].get(key, {})
+            matches = list(seasonal_rows(existing, season).values())
+            trusted = (coverage["evangelios"] == "cobertura_verificada" or key[:2] in books or proposal is not None)
+            for identifier, row in observed["evangelios"].get(key, {}).items():
+                if identifier not in existing or row["reference"] != existing[identifier]["reference"]:
+                    trusted = False
+            pick = selected.get(("santos", available[0]["key"])) if ready_saint else None
+            reviews.append(alarma_revision.project_day(
+                days[-1], author if AUTHOR.fullmatch(author) else "", matches, pick,
+                trusted_listing=trusted))
     return {"schema_version": "dios_hoy.alarma.operativa.v2", "timezone": "America/Bogota",
             "as_of": as_of, "days": days, "items": [item for day in days for item in day["catalogue"]],
             "catalogue_stage": catalogue_stage,
@@ -414,12 +458,21 @@ def panel_inputs_verified(report, panel, diagnostics):
     )
 
 
-def remote_inputs_verified(report, panel, diagnostics):
-    # Editorial conflicts or a missing author must not hide successful acquisition.
-    return panel_inputs_verified(report, panel, diagnostics) and all(
-        day["ordo"]["status"] == "verificado"
+def verified_dates(report, panel):
+    """Technical coverage, independent of whether an editor has created a day."""
+    if (panel.get("source") != "panel-readonly-playwright" or
+            any(not stage["observed"] or stage["coverage"] not in
+                {"cobertura_verificada", "identidades_no_validas"}
+                for stage in report["catalogue_stage"].values())):
+        return []
+    return [day["date"] for day in report["days"] if (
+        day["ordo"]["status"] == "verificado" and day["ordo"]["citation"]
         and day["ordo"]["provenance"].get("acquisition") == "browser_run"
-        and day["saint_selection"]["status"] != "sin_verificar" for day in report["days"])
+        and day["saint_selection"]["status"] != "sin_verificar"
+        and day["assignment"]["status"] in {"presente", "faltante", "ambiguo"}
+        and all(item["status"] != "sin_verificar" or item.get("reason") in
+                {"ficha_relacionada", "variante_de_tiempo_no_acreditada"}
+                for item in day["catalogue"]))]
 
 
 def main():
@@ -436,7 +489,11 @@ def main():
         return
     inputs = [load(args.directory / (name + ".json")) for name in
               ("ordo", "aci", "catalogue", "assignments", "targeted", "diagnostics")]
-    report = build(args.as_of, *inputs, author=os.environ.get("DIOCESIS_AUTHOR_NAME", "").strip())
+    private = (os.environ.get("ALARMA_REVISION_PRIVADA") == "1" and args.check_remote
+               and not args.preliminary and not args.check_panel)
+    reviews = [] if private else None
+    report = build(args.as_of, *inputs, author=os.environ.get("DIOCESIS_AUTHOR_NAME", "").strip(),
+                   reviews=reviews)
     if args.check_panel:
         for kind, stage in report["catalogue_stage"].items():
             print(f"Catálogo {kind}: {stage['observed']} fichas; {stage['coverage']}.")
@@ -454,12 +511,22 @@ def main():
             {**item, "status": "sin_verificar"} for item in report["items"]
             if item["status"] not in {"encontrado", "ambiguo"}]}), encoding="utf-8")
     else:
+        if args.check_remote:
+            report["verified_dates"] = verified_dates(report, inputs[2])
         (args.directory / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         print(github_summary(report), end="", flush=True)
-        if args.check_remote and not remote_inputs_verified(report, inputs[2], inputs[5]):
-            print("::error::Lectura remota incompleta. Consulte las siete fechas y el diagnóstico del resumen.",
-                  file=sys.stderr)
-            raise SystemExit(1)
+        if private:
+            alarma_revision.save(Path(os.environ["RUNNER_TEMP"]) / "revision-privada.json",
+                                 args.as_of, reviews, os.environ["GITHUB_RUN_ID"])
+        if args.check_remote:
+            verified = report["verified_dates"]
+            missing = [d for d in window(args.as_of)[:3] if d not in verified]
+            print(f"\nCobertura técnica: {len(verified)}/7. Fechas verificadas: {', '.join(verified) or 'ninguna'}.")
+            if missing:
+                print("Correo omitido. Sin verificar en D+1 a D+3: " + ", ".join(missing))
+                print("::error::No se pudieron verificar las tres fechas inmediatas.", file=sys.stderr)
+                raise SystemExit(1)
+            print("D+1 a D+3 verificados. Se permite el aviso si está autorizado.")
 
 
 if __name__ == "__main__":

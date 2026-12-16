@@ -294,6 +294,10 @@ class AlarmBehavior(unittest.TestCase):
             check(False)
             source["items"][0]["acquisition"] = "browser_run"
             assignments["items"].pop()
+            check(True)
+            assignments["items"] = assignments["items"][:3]
+            check(True)
+            assignments["items"].pop()
             check(False)
             source["items"] = []
             check(False)

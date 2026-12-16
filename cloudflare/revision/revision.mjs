@@ -1,0 +1,52 @@
+// One immutable snapshot per Actions run. All mutations happen inside one object.
+const key = value => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+const text = value => typeof value === "string" && value.length <= 320;
+const filled = value => text(value) && value.trim().length > 0;
+const image = value => value === "" || (typeof value === "string" && value.length <= 48000 &&
+  /^data:image\/jpeg;base64,[\w+/]+=*$/.test(value));
+
+export function bogota(now) {
+  return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Bogota" }).format(now);
+}
+
+function validDay(d, date) {
+  const list = values => Array.isArray(values) && values.every(text);
+  return d?.date === date && [d.title, d.color, d.season, d.author, d.citation, d.passage, d.mass].every(text)
+    && d.reflection === "Reflexión del día:" && typeof d.seasonal === "boolean"
+    && list(d.reasons) && d.calendar && list(d.calendar.gospel) && list(d.calendar.saint)
+    && text(d.calendar.status) && typeof d.calendar.day_observed === "boolean"
+    && Array.isArray(d.saints) && d.saints.every(s => text(s?.name) && text(s.status))
+    && (!d.saint || (key(d.saint.key) && text(d.saint.name) && image(d.saint.image)))
+    && Array.isArray(d.options) && d.options.every(o => key(o?.key) && text(o.name)
+      && image(o.image) && text(o.reference) && typeof o.literal === "boolean");
+}
+
+export function accept(batch, previous, now) {
+  if (batch?.base !== bogota(now) || typeof batch.run !== "string" || !/^[1-9]\d{0,19}$/.test(batch.run)
+    || !Array.isArray(batch.days) || batch.days.length !== 7) return 400;
+  const start = Date.parse(batch.base);
+  if (!batch.days.every((d, i) => validDay(d, new Date(start + 86400000 * (i + 1)).toISOString().slice(0, 10)))) return 400;
+  if (previous && BigInt(batch.run) <= BigInt(previous.run)) return 409;
+  return 201;
+}
+
+export function ready(day) {
+  return day.reasons.length === 0 && day.calendar.status === "faltante" && !day.calendar.day_observed
+    && !day.calendar.gospel.length && !day.calendar.saint.length
+    && [day.title, day.color, day.author, day.season, day.citation, day.passage, day.mass, day.saint?.name].every(filled)
+    && day.options.length > 0 && day.options.every(o => o.literal && filled(o.reference) && filled(o.name))
+    && new Set(day.options.map(o => o.reference)).size === day.options.length
+    && new Set(day.options.map(o => o.key)).size === day.options.length
+    && (day.options.length === 1 || day.options.every(o => o.image));
+}
+
+export function decision(batch, action, previous, actor, now) {
+  const day = batch?.days.find(item => item.date === action?.date);
+  if (!day || !actor || batch.base !== bogota(now) || batch.run !== action.run ||
+      (previous?.state ?? "") !== action.previous || previous?.state === "confirmada") return null;
+  if (!ready(day) || !["confirmada", "pendiente"].includes(action.state)) return null;
+  if (action.state === "pendiente" && (previous || action.choice)) return null;
+  if (action.state === "confirmada" && !day.options.some(o => o.key === action.choice)) return null;
+  return { run: batch.run, date: day.date, state: action.state, choice: action.choice || "",
+    saint: day.saint.key, actor, at: now.toISOString() };
+}

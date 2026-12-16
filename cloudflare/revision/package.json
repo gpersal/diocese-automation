@@ -1,0 +1,17 @@
+{
+  "name": "diocesis-revision-editorial",
+  "version": "1.0.0",
+  "scripts": {
+    "test": "node --test revision.test.mjs turnos.test.mjs",
+    "check": "wrangler deploy --dry-run"
+  },
+  "type": "module",
+  "private": true,
+  "dependencies": {
+    "jose": "6.3.1"
+  },
+  "devDependencies": {
+    "miniflare": "5.20261207.1",
+    "wrangler": "4.172.1"
+  }
+}

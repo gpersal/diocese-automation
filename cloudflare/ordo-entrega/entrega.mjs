@@ -49,7 +49,7 @@ async function read(browser, dates) {
   const metric = { ms: null, close: "sin_referencia" };
   let response;
   try {
-    response = await browser.script(scriptFor(dates), { library: "playwright", keepAlive: 10000, timeout: 60000 });
+    response = await browser.script(scriptFor(dates, true), { library: "playwright", keepAlive: 10000, timeout: 60000 });
     const ms = response.headers.get("x-browser-ms-used");
     if (/^\d{1,9}$/.test(ms || "")) metric.ms = Number(ms);
     if (!response.ok) return { reason: "browser_run_http_" + response.status, metric };
@@ -92,45 +92,120 @@ async function dispatch(api, token, clave, packet) {
   return id;
 }
 
+export const slots = ["0630", "0730", "0830"];
+
+export function scheduledId(timestamp) {
+  const t = new Date(timestamp);
+  const slot = slots[t.getUTCHours() - 11];
+  if (!slot || t.getUTCMinutes() !== 30) throw Error("horario_no_autorizado");
+  return "ordo-" + week(timestamp).base + "-" + slot;
+}
+
+// A successful email step is the receipt. A failed POST is not proof of rejection.
+export function mailState(jobs) {
+  if (!Array.isArray(jobs.jobs) || jobs.jobs.length !== jobs.total_count) return "incierto";
+  const matches = jobs.jobs.filter(job => job.name === "correo");
+  if (matches.length !== 1) return "incierto";
+  const job = matches[0];
+  if (job.conclusion === "skipped") return "pendiente";
+  const steps = job.steps || [];
+  const send = steps.find(s => s.name === "Enviar un único resumen o diagnóstico con Gmail");
+  if (send?.conclusion === "success") return "aceptado";
+  if (send?.conclusion === "skipped" ||
+      steps.some(s => s.name === "Gmail no aceptó el envío" && s.conclusion === "success"))
+    return "pendiente";
+  return "incierto";
+}
+
+async function dailyPlan(get, env, original, clave, base, dates, now) {
+  const history = await get("/runs?branch=main&event=workflow_dispatch&per_page=100&created=%3E%3D" + base);
+  const runs = history.workflow_runs;
+  if (!Array.isArray(runs) || runs.length !== history.total_count) throw Error("historial_incompleto");
+  const today = runs.filter(r => r.display_title.startsWith(original));
+  if (today.some(r => r.status !== "completed")) return { stop: "en_curso" };
+  const cache = env.LECTURAS.getByName(base);
+  if (!await cache.claim(clave.slice(-4), base)) return { stop: "turno_repetido_o_en_curso" };
+  const saved = await cache.load();
+  if (saved.base && saved.base !== base) throw Error("fecha_incorrecta");
+  if (saved.dispatch && !today.some(r => r.display_title === saved.dispatch &&
+      (!saved.id || r.id === saved.id))) throw Error("entrega_no_conciliada");
+  if (today.some(r => r.display_title === clave)) return { stop: "turno_repetido" };
+  for (const run of today) {
+    if (!slots.some(slot => run.display_title === original + "-" + slot) ||
+        run.display_title >= clave || run.run_attempt !== 1) throw Error("turno_previo_incompatible");
+    const receipt = mailState(await get("/runs/" + run.id + "/jobs", ACTIONS));
+    if (receipt === "aceptado") return { stop: "gmail_aceptado", id: run.id };
+    if (receipt !== "pendiente") throw Error("gmail_sin_confirmar_no_reenviar");
+  }
+  const reused = (saved.items ?? []).filter(row => dates.includes(row.date) &&
+    row.citation && row.variant && row.variant !== "sin_verificar" && row.heading &&
+    row.source && row.detail && row.edition && row.celebration &&
+    Date.parse(row.extracted_at) >= now - 3 * 3600000 && Date.parse(row.extracted_at) <= now &&
+    week(Date.parse(row.extracted_at)).base === base);
+  const pending = dates.filter(date => !reused.some(row => row.date === date));
+  return { reused, pending, reason: pending.length ? await quota(env.BROWSER) : "" };
+}
+
 export async function runWeek(step, event, env, api = fetch, clock = Date.now) {
   // Derive all durable step names and dates from the original event, not a replay's wall clock.
   const { base, dates } = week(event.timestamp);
   const original = "ordo-" + base;
   const clave = event.instanceId;
-  const recheck = clave !== original;
-  if (recheck && !new RegExp("^" + original + "-verificar-[1-9][0-9]{0,15}$").test(clave))
+  const daily = slots.some(slot => clave === original + "-" + slot);
+  const recheck = !daily && clave !== original;
+  const pilot = clave.startsWith(original + "-ensayo-");
+  if (recheck && !new RegExp("^" + original + "-(?:verificar|ensayo)-[1-9][0-9]{0,15}$").test(clave))
     throw Error("identificador_no_valido");
-  const reason = await step.do("Comprobar permiso y cuota", once, async () => {
-    const allowed = recheck ? env.ORDO_HABILITADO === clave : [base, "diario"].includes(env.ORDO_HABILITADO);
+  const plan = await step.do("Comprobar permiso y cuota", once, async () => {
+    const allowed = daily ? env.ORDO_HABILITADO === "diario" &&
+      scheduledId(event.payload?.scheduledTime ?? event.timestamp) === clave
+      : env.ORDO_HABILITADO === (recheck ? clave : base);
     if (!allowed || !env.GITHUB_DISPATCH_TOKEN ||
         week(clock()).base !== base) throw Error("entrega_no_habilitada");
-    const get = async path => {
-      const response = await api(WORKFLOW + path, github(env.GITHUB_DISPATCH_TOKEN));
+    const get = async (path, root = WORKFLOW) => {
+      const response = await api(root + path, github(env.GITHUB_DISPATCH_TOKEN));
       if (!response.ok) throw Error("github_previo_http_" + response.status);
       return response.json();
     };
     if ((await get("")).state !== "active") throw Error("receptor_inactivo");
+    if (daily) return dailyPlan(get, env, original, clave, base, dates, clock());
     const runs = await get("/runs?branch=main&event=workflow_dispatch&per_page=100&created=%3E%3D" + base);
     if (!Array.isArray(runs.workflow_runs) || runs.total_count !== runs.workflow_runs.length ||
-        runs.workflow_runs.some(run => run.display_title.startsWith(original + "-verificar-") || run.status !== "completed"))
+        runs.workflow_runs.some(run => run.display_title.startsWith(original + "-") || run.status !== "completed"))
       throw Error("revision_previa_o_en_curso");
     const previous = runs.workflow_runs.filter(run => run.display_title === original);
-    if (recheck ? previous.length !== 1 || previous[0].conclusion !== "failure" ||
-        clave !== original + "-verificar-" + previous[0].id : previous.length > 0)
+    if (recheck ? previous.length !== 1 || previous[0].conclusion !== (pilot ? "success" : "failure") ||
+        clave !== original + (pilot ? "-ensayo-" : "-verificar-") + previous[0].id : previous.length > 0)
       throw Error("revision_previa_o_en_curso");
-    return quota(env.BROWSER);
+    return { reason: await quota(env.BROWSER), pending: dates, reused: [] };
   });
+  if (plan.stop) return { base, state: plan.stop, id: plan.id || null, usage: [] };
+  const { reason, pending, reused } = plan;
   const packet = await step.do("Ordo semanal y cierre", once, async () => {
-    const result = reason || week(clock()).base !== base ?
-      { reason: reason || "browser_run_fecha_vencida" } : await read(env.BROWSER, dates);
-    return { schema: "ordo.entrega.v1", base, generated_at: new Date(clock()).toISOString(),
+    const result = !pending.length || reason || week(clock()).base !== base ?
+      { reason: reason || "browser_run_fecha_vencida" } : await read(env.BROWSER, pending);
+    const items = dates.map(date => reused.find(r => r.date === date) ||
+      result.rows?.find(r => r.date === date) || project([], date, result.reason));
+    return { schema: "ordo.entrega.v1", base, generated_at: new Date(clock()).toISOString(), items,
       attempts: result.metric ? 1 : 0, usage: result.metric ? [result.metric] : [],
-      items: result.rows || dates.map(date => project([], date, result.reason)) };
+      ...(daily ? { reused: reused.map(row => row.date) } : {}) };
+  });
+  if (daily) await step.do("Guardar citas antes de la entrega", once, async () => {
+    await env.LECTURAS.getByName(base).save({ base, slot: clave.slice(-4), items: packet.items, dispatch: clave });
   });
   const id = await step.do("Entregar a Actions una vez", once, async () => {
     if (week(clock()).base !== base || clock() - Date.parse(packet.generated_at) > 3600000)
       throw Error("entrega_vencida");
-    return dispatch(api, env.GITHUB_DISPATCH_TOKEN, clave, packet);
+    try {
+      return await dispatch(api, env.GITHUB_DISPATCH_TOKEN, clave, packet);
+    } catch (error) {
+      if (daily && /^github_dispatch_http_4(?!08)\d\d$/.test(error.message))
+        await env.LECTURAS.getByName(base).save({ base, slot: clave.slice(-4), items: packet.items });
+      throw error;
+    }
+  });
+  if (daily) await step.do("Guardar ID de Actions", once, async () => {
+    await env.LECTURAS.getByName(base).save({ base, slot: clave.slice(-4), items: packet.items, dispatch: clave, id });
   });
   // Only poll the known run. Never repeat the dispatch, login or browser on an uncertain outcome.
   for (let i = 1; i <= 8; i++) {
@@ -141,6 +216,11 @@ export async function runWeek(step, event, env, api = fetch, clock = Date.now) {
         if (!response.ok) return "sin_confirmar";
         const run = await response.json();
         if (run.id !== id || run.status !== "completed") return "en_curso";
+        if (daily && run.conclusion === "success") {
+          const response = await api(ACTIONS + "/runs/" + id + "/jobs", github(env.GITHUB_DISPATCH_TOKEN));
+          if (!response.ok) return "sin_confirmar";
+          if (mailState(await response.json()) !== "aceptado") return "fallido";
+        }
         return run.conclusion === "success" ? "correcto" : "fallido";
       } catch { return "sin_confirmar"; }
     });

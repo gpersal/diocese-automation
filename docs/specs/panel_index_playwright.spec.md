@@ -38,7 +38,7 @@ Ruta recomendada:
   - `https://admin.diocesisdeneiva.org/espiritualidad/evangelios`
   - `https://admin.diocesisdeneiva.org/espiritualidad/santos`
 - Los IDs se derivan de URLs de edicion/detalle cuando existan.
-- La alarma compara el pasaje normalizado. Para seleccionar [variantes editoriales](revision_anticipada_dios_hoy.spec.md#citas-y-variantes-editoriales) se deberá conservar también la cita literal de cada ficha con sus espacios y su ID en privado. Si el listado trunca, reconstruye o normaliza el campo, no acredita la grafía original. Dos IDs del mismo pasaje no demuestran un duplicado.
+- La alarma busca por pasaje y conserva la cita literal con sus espacios para seleccionar [variantes editoriales](revision_anticipada_dios_hoy.spec.md#citas-y-variantes-editoriales). El lector marca `reference_literal` solo si un nodo visible contiene la cita completa. Una cita reconstruida no acredita el espaciado. Con la revisión privada habilitada se puede incluir una miniatura de la imagen ya cargada. No se exportan el ID ni la URL de la ficha.
 - El lector real agrega `coverage` por listado. Se considera completo cuando los IDs leidos coinciden con el total visible, o al agotar una secuencia estable de controles numerados consecutivos desde 1 sin repetir IDs entre paginas. Despues de cada clic, el lector exige la URL anunciada por el enlace cuando existe, fichas nuevas, ausencia de un indicador visible de carga y una vista estable antes de contar las fichas. Si cambia el paginador, una pagina no avanza, se alcanza el limite o no existe evidencia de cierre, conservar solo los resultados observados y no confirmar ausencias.
 - `--no-debug` desactiva capturas y HTML de fallos. La alarma usa esta opcion porque el repositorio es publico.
 

@@ -40,17 +40,27 @@ No se ensayó la restricción de unicidad creando fichas en el panel.
 2. Comparar el pasaje completo, conservar las grafías encontradas y distinguir los IDs.
    Que el texto literal sea único no garantiza que exista una sola ilustración del pasaje.
    Una referencia truncada, ilegible o reconstruida no acredita su espaciado original.
-3. **Anunciación (Lucas 1, 26-38).** Hay dos fichas deliberadas: ilustración de Adviento e
-   ilustración de Cuaresma. Para el 20 de diciembre de 2026, IV domingo de Adviento, proponer
-   la de Adviento. En Cuaresma proponer la de Cuaresma. No inferir cuál es cuál por el espacio,
-   el orden de los resultados, el color ni la antigüedad del logo.
-4. Para proponer una variante, exigir que la correspondencia entre tiempo del Ordo, cita
-   literal, ficha e ilustración esté verificada. Si no consta o varias encajan, mostrar las
-   alternativas en privado para que el responsable identifique la correcta antes de confirmar.
-   No marcar faltante ni escoger la primera. Revalidar la ficha seleccionada, no solo el pasaje.
+3. Si una ficha del pasaje tiene sufijo, comparar la etiqueta tras el guion con el
+   tiempo verificado del Ordo. Distinguirla del guion del rango de versículos. No inferir
+   el tiempo por el espacio, el orden, el color ni el logo. Ambos tramos del Tiempo
+   Ordinario usan la misma etiqueta. Con una sola ficha sin etiqueta se mantiene la regla
+   ordinaria de cobertura y cita completa.
+4. Si ninguna etiqueta corresponde, no elegir una de otro tiempo ni declarar el pasaje
+   faltante. Si varias son compatibles, mostrar las alternativas con sus imágenes en
+   privado, sin preselección. Exigir la elección y después la confirmación por fecha.
 
-La alarma vigente agrupa por pasaje. La resolución por ilustración y la vista previa son
-requisitos pendientes, no resultados de la prueba del 16.
+| Pasaje | Tiempo del Ordo | Cita literal comunicada por la Diócesis |
+| --- | --- | --- |
+| Anunciación | Adviento (incluido el 20 de diciembre de 2026) | `Lucas 1, 26-38 - Adviento` |
+| Anunciación | Cuaresma | `Lucas 1, 26-38 - Cuaresma` |
+| Mt 5,17-19 | I o II Tiempo Ordinario | `Mateo 5, 17-19 - Tiempo Ordinario` |
+| Mt 5,17-19 | Cuaresma | `Mateo 5, 17-19 - Cuaresma` |
+
+Solo para esos dos pares confirmados, si el inventario está reconciliado pero hay otras
+citas ilegibles con libro identificado, se admite la coincidencia de ambas cadenas exactas
+en dos fichas distintas, con una sola para el tiempo esperado. No se generaliza al libro,
+a un listado incompleto ni a citas reconstruidas. Se mantiene la confirmación humana.
+Estas reglas son posteriores al piloto del 16, no una relectura del panel.
 
 ## Abastecimiento automático de citas
 
@@ -80,8 +90,9 @@ Para activar la alarma, confirmar acceso de lectura y cobertura real del panel, 
 
 **Regla acordada el 16 de diciembre de 2026.** La consulta no requiere intervención.
 Crear un día sí requiere aprobación humana previa, tanto en la fase 2 como en la 3.
-Este es un requisito del [hito B](../fases/FASE_2_ALARMA_EDITORIAL.md#hito-b-armado-con-fichas-existentes),
-no una función activa del piloto. En `solo_resumen` nunca se escribe.
+Los pasos 1 a 3 ya se pueden probar en la [vista privada](../runbook/REVISION_PRIVADA.md)
+del [hito B](../fases/FASE_2_ALARMA_EDITORIAL.md#hito-b-armado-con-fichas-existentes).
+Los pasos 4 y 5 siguen sin habilitarse. En `solo_resumen` nunca se escribe en el panel.
 
 1. **Mostrar lo que existe.** Para cada fecha, distinguir el registro de Dios Hoy, sus
    asignaciones y las fichas del catálogo. Mostrar coincidencias, alternativas, fuentes y

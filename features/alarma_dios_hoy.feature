@@ -53,10 +53,15 @@ Feature: Revision editorial anticipada
     And no se declara un duplicado ni se propone una ficha nueva
 
   Scenario: La ilustración de la Anunciación depende del tiempo litúrgico
-    Given dos fichas de la Anunciación con ilustraciones verificadas de Adviento y Cuaresma
+    Given las fichas "Lucas 1, 26-38 - Adviento" y "Lucas 1, 26-38 - Cuaresma"
     When el Ordo indica "Lc 1,26-38" para el IV domingo de Adviento
-    Then se propone la ficha de Adviento independientemente de los espacios en su cita
+    Then se propone "Lucas 1, 26-38 - Adviento" conservando los espacios y el sufijo
     And se conserva la de Cuaresma sin modificarla
+
+  Scenario: Ambos tramos del tiempo ordinario comparten el mismo sufijo
+    Given las fichas "Mateo 5, 17-19 - Tiempo Ordinario" y "Mateo 5, 17-19 - Cuaresma"
+    When el Ordo indica "Mt 5,17-19" en el I o el II Tiempo Ordinario
+    Then se propone "Mateo 5, 17-19 - Tiempo Ordinario" sin crear ni modificar el día
 
   Scenario: No se conoce la relación entre la ficha y su ilustración
     Given varias fichas del mismo pasaje sin identificar la variante de la fecha

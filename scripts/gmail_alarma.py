@@ -102,7 +102,7 @@ def post_with_retries(request, operation):
             time.sleep(delay)
 
 
-def send_email(settings, subject, body):
+def send_email(settings, subject, body, *, html=None):
     client_id, client_secret, refresh_token, sender, recipient = settings
     token = post_with_retries(Request(TOKEN_URL, data=urlencode({
         "client_id": client_id,
@@ -121,6 +121,8 @@ def send_email(settings, subject, body):
     message["To"] = recipient
     message["Subject"] = subject
     message.set_content(body)
+    if html:
+        message.add_alternative(html, subtype="html")
     raw = base64.urlsafe_b64encode(message.as_bytes()).decode("ascii")
     result = post_with_retries(Request(SEND_URL, data=json.dumps({"raw": raw}).encode(), headers={
         "Authorization": f"Bearer {token['access_token']}",

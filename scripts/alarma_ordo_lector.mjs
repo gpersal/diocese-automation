@@ -236,8 +236,8 @@ export function calendarReader() {
 
 export const { collect, edition, citationFromMisa, weekHeadings } = calendarReader();
 
-export function scriptFor(dates) {
-  if (dates.length !== 7 || new Set(dates).size !== 7 ||
+export function scriptFor(dates, partial = false) {
+  if ((!partial && dates.length !== 7) || !dates.length || dates.length > 7 || new Set(dates).size !== dates.length ||
       dates.some(day => !/^\d{4}-\d{2}-\d{2}$/.test(day))) throw new Error("Semana no válida");
   return "async ({ page }) => {\n" + calendarReader.toString() +
     "\npage.setDefaultTimeout(6500);\n" +

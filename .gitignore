@@ -3,3 +3,6 @@ node_modules/
 logs/
 __pycache__/
 *.pyc
+cloudflare/revision/.wrangler/
+cloudflare/revision/.dev.vars*
+output/playwright/
