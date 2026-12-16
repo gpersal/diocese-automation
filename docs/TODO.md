@@ -53,9 +53,18 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   se probó después solo en una página local; los registros reales no prueban su causa.
 - [x] [206 pruebas sin credenciales en GitHub](https://github.com/gpersal/diocese-automation/actions/runs/49705602498)
   en la primera corrección: 174 Python y 32 JavaScript.
+- [x] [209 pruebas finales en GitHub](https://github.com/gpersal/diocese-automation/actions/runs/49706598356):
+  175 Python y 34 JavaScript, ninguna omitida. El lector empaquetado por Wrangler obtuvo en el
+  Mac las siete citas al primer intento en 13,007 s y el receptor validó las siete filas.
+  La comparación literal de prueba distinguió un espacio en `Lc 7, 19-23`; el comparador
+  del proyecto confirmó que corresponde a `Lucas 7,19-23`, pero no a `Lucas 7,18b-23`.
+- [x] Publicar el Worker de entrega corregido desde `20f3bae` a las 22:04 de Bogotá,
+  versión `90479d75-f837-44ed-a844-d9ac5c6f9761`, sin habilitación, cron ni URL pública.
+  Se conserva el secreto de entrega. Sin otra instancia, consumo de Browser Run ni correo.
 - [ ] Segunda prueba integral autorizada una sola vez, con aviso piloto y sin horario.
-  Requiere la incorporación de la corrección al receptor protegido de `main` y despliegue
-  del lector. Si es la misma fecha, usar la [revalidación vinculada al fallo](runbook/ENTREGA_ORDO_CLOUDFLARE.md#revalidación-única-el-mismo-día).
+  Requiere permiso separado para fusionar la [corrección del receptor](https://github.com/gpersal/diocese-automation/pull/3)
+  en `main`, única rama admitida por el entorno protegido de correo. Si es la misma fecha,
+  usar la [revalidación vinculada al fallo](runbook/ENTREGA_ORDO_CLOUDFLARE.md#revalidación-única-el-mismo-día).
   No reiniciar el envío anterior. Verificar cobertura, cierre, consumo y recepción por separado.
 - [ ] Antes de activar: confirmar cobertura completa con permiso, canal independiente de
   fallos y hora de Bogotá. El armado sigue simulado.

@@ -7,7 +7,9 @@ confirmó el disparo desde Cloudflare y la aceptación del aviso por Gmail, pero
 y ninguna lectura del panel. Se retiraron las habilitaciones temporales. Sin horario activo.
 La [prueba aislada posterior](https://github.com/gpersal/diocese-automation/actions/runs/49705605559)
 leyó las siete fechas del panel con relevo antes del inicio de sesión. La corrección del Ordo
-se probó localmente. Estas evidencias separadas no sustituyen la prueba integral.
+se probó localmente y se publicó sin activar el Worker. El receptor corregido sigue en
+[revisión](https://github.com/gpersal/diocese-automation/pull/3). Estas evidencias separadas
+no sustituyen la prueba integral.
 
 ## Ejecución vigente: semana del Ordo en línea
 
