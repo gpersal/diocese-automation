@@ -7,7 +7,8 @@ video conserva su código, sus permisos y su horario. El Mac no participa en la 
 
 ## Qué sucede en una revisión
 
-1. Un disparo autorizado inicia `diocesis-ordo-semanal` con identificador `ordo-AAAA-MM-DD`.
+1. Un disparo autorizado inicia `diocesis-ordo-semanal` con identificador `ordo-AAAA-MM-DD`
+   en el piloto manual o con sufijo de [turno](#turnos-y-entrega) en operación diaria.
    D es la fecha de Bogotá del disparo, no la primera fecha a verificar. En un disparo del
    16 de diciembre se revisan del 17 al 23. No se requiere completar archivos por semana.
 2. [Worker](../../cloudflare/ordo-entrega/entrega.mjs): comprueba la autorización de la fecha,
@@ -31,7 +32,9 @@ video conserva su código, sus permisos y su horario. El Mac no participa en la 
    No copiar el lote a comentarios del PR, registros públicos o artefactos.
 5. [Receptor](../../.github/workflows/diocesis-alarma-entrega.yml): solo GitHub alojado, evento
    y repositorio previstos, `main`, actor permitido y primer intento. Valida antigüedad (una
-   hora, tolerancia futura de cinco minutos), fechas exactas y unicidad del run por clave.
+   hora para el sobre, tolerancia futura de cinco minutos), fechas exactas y unicidad del run por clave.
+   Solo en respaldos diarios, las capturas expresamente reutilizadas pueden tener hasta tres
+   horas de antigüedad y deben ser del mismo día de Bogotá. Se conserva su fecha de extracción.
    Un sobre inválido detiene el acceso al panel y al correo. Una fila no acreditada no
    invalida las demás. No consulta de nuevo el Ordo ni recibe un token de Cloudflare.
 6. GitHub comprueba el acceso con un GET sin credenciales. Solo ante un fallo transitorio
@@ -47,8 +50,9 @@ video conserva su código, sus permisos y su horario. El Mac no participa en la 
 7. El resumen de Actions separa pendientes, ambigüedad, resultados parciales y fallos. Si
    se autoriza, un job aislado usa `alarma-correo` y Gmail solo para envío. Un aviso por
    corrida incluye las siete fechas, citas y santos esperados, estados, incidencias y enlace.
-   Si la revisión falla tras validarse el lote, intenta notificar el informe parcial o un
-   diagnóstico genérico. Sin pendientes también hay informe. No vuelca fichas privadas ni IDs.
+   Si la revisión falla tras validarse el lote, el último turno o el piloto manual intentan
+   notificar el informe parcial o un diagnóstico genérico. Sin pendientes también hay informe.
+   No vuelca fichas privadas ni IDs.
    Primero «Santo (Ordo)» si corresponde; después «Santo» con los otros nombres de ACI,
    sin duplicados conocidos. Un nombre sin cotejo no lleva un estado del panel inventado.
    Si el Ordo falla, los nombres públicos de ACI siguen visibles sin cambiar la selección.
@@ -59,7 +63,44 @@ video conserva su código, sus permisos y su horario. El Mac no participa en la 
    autorizado correo ni que el destinatario lo haya recibido. Si no se obtiene ID, la tarea
    falla sin volver a disparar. Conciliar por clave en GitHub antes de cualquier intervención.
    Si no arranca Actions, se cancela o falla Gmail, el mismo correo no puede garantizar el aviso.
-   Pendiente antes de declarar servicio vigilado: alerta independiente por ausencia de ejecución.
+   Los dos canales acordados son Gmail y GitHub. Si ni siquiera arranca Actions, comprobar
+   la instancia en Cloudflare. No existe un tercer canal que detecte la caída de ambos.
+
+## Turnos y entrega
+
+El [cron de Cloudflare](https://developers.cloudflare.com/workers/configuration/cron-triggers/)
+usa UTC. Una sola expresión `30 11,12,13 * * *` cubre los tres turnos en Bogotá.
+El disparo no garantiza la hora exacta de llegada: GitHub puede tener cola.
+
+| Hora Colombia | Clave del día D | Acción |
+| --- | --- | --- |
+| 06:30 | `ordo-D-0630` | Revisar D+1 a D+7. Enviar si se completó la adquisición, aun con pendientes editoriales. |
+| 07:30 | `ordo-D-0730` | Si el primer turno no arrancó o falló de forma recuperable, completar la revisión y avisar. |
+| 08:30 | `ordo-D-0830` | Última oportunidad: si la lectura sigue fallando y el receptor validó el lote, enviar un informe parcial o un diagnóstico. |
+
+- **Sin repeticiones por dudas editoriales.** Una fecha sin registro o una ficha por
+  identificar se comunica en el primer correo. No es un fallo de transporte.
+- **Antes de abrir Browser Run:** revisar los trabajos de la fecha. Una instancia en curso
+  detiene el respaldo. La clave de turno y una reserva de diez minutos en un Durable Object
+  evitan que dos disparos solapados inicien la lectura. Un historial incompleto o una
+  entrega sin ID conciliable detiene el proceso. No repetir a ciegas.
+- **Reutilización:** Cloudflare guarda solo filas públicas del Ordo, fecha y referencias
+  de entrega por día en almacenamiento SQLite con borrado al llegar la medianoche de Bogotá.
+  El historial del Workflow es independiente. Las siete fechas sanas no vuelven a abrir
+  Browser Run, aun si falló el panel o el envío. Si falta una, se consulta solo esa.
+  Se comprueba la cuota antes de abrir otra sesión. Un respaldo que sí necesita un nuevo
+  informe vuelve a cotejar ACI y el panel en GitHub; no reutiliza credenciales de sesión.
+- **Comprobante:** revisar los [pasos del trabajo de correo](https://docs.github.com/en/rest/actions/workflow-jobs),
+  no solo el resultado general del run. Un envío aceptado por Gmail detiene los respaldos.
+  No significa que alguien haya abierto el correo. Con un trabajo omitido o rechazo explícito
+  se permite el siguiente turno. Si se perdió la respuesta de Gmail, comprobar la bandeja
+  manualmente. No pedir permiso de lectura ni reenviar a ciegas. Mantener sincronizados los
+  nombres de los pasos de correo y los controles de Cloudflare y Python al renombrarlos.
+- **Canal principal:** Gmail lleva texto plano y una alternativa HTML sin scripts,
+  formularios ni fotos privadas. Incluye recuentos, los siete días, celebración y color
+  disponibles, fichas, asignaciones, fallos y enlace técnico. No hay aprobación por correo.
+  Si falla Gmail, queda el resumen de GitHub. Si la plantilla excede el límite interno
+  o no se puede generar, se conserva la alternativa de texto.
 
 ## Preparación por única vez
 
@@ -111,9 +152,11 @@ npx wrangler workflows trigger diocesis-ordo-semanal --id ordo-AAAA-MM-DD --conf
    cobertura del panel, pendientes por fecha y aceptación/recepción del correo si fue autorizado.
    No publicar capturas del panel ni valores de secretos. Quitar ambas variables de prueba.
    No usar «Re-run jobs» ni repetir el envío si no se conoce el desenlace.
-5. **Solo tras aceptación y autorización específica** fijar una hora de Bogotá, convertir a UTC
-   (+5 h, cuidando el cambio de día) y configurar un solo cron en
-   [wrangler.jsonc](../../cloudflare/ordo-entrega/wrangler.jsonc). Para el modo diario,
+5. **Solo tras aceptación y autorización específica**, fusionar la versión revisada,
+   comprobar el token y el entorno de Gmail, y desplegar el Worker con la migración
+   `lecturas-v1`. En [wrangler.jsonc](../../cloudflare/ordo-entrega/wrangler.jsonc) cambiar
+   `crons: []` a `"crons": ["30 11,12,13 * * *"]` para el despliegue diario. No mezclar con
+   pilotos manuales el mismo día. Retirar `ORDO_REVALIDAR` y configurar
    `ORDO_HABILITADO=diario` en Cloudflare y, por separado, `ORDO_CORREO=diario` en GitHub.
    Guardar las variables de ejecución en la configuración de despliegue o preservarlas al
    publicar. Volver a verificar permisos. No añadir cron en Actions.
@@ -122,6 +165,9 @@ npx wrangler workflows trigger diocesis-ordo-semanal --id ordo-AAAA-MM-DD --conf
    prototipo nativo. Una instancia ya disparada no se cancela retirando el cron.
 
 ## Revalidación única el mismo día
+
+Esta sección es exclusiva del piloto manual con permiso fechado. No es el procedimiento
+automático de recuperación diaria. No combinar ambas modalidades en la misma fecha.
 
 Esta protección es del proyecto, no una cuota de GitHub o Cloudflare. Se incorporó en
 [`268be88`](https://github.com/gpersal/diocese-automation/commit/268be88) y se acotó la

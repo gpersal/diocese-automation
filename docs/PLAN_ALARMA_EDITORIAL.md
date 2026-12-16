@@ -14,6 +14,19 @@ aviso de las 09:37. Quedan [pendientes editoriales](TODO.md); los avisos diarios
 
 ## Ejecución vigente: semana del Ordo en línea
 
+**Decisión del 16 de diciembre.** Gmail es el canal principal y el resumen de GitHub el
+respaldo técnico. Configuración preparada, no activada: 06:30 en Bogotá, 07:30 y 08:30
+solo para recuperación. Una incidencia editorial no provoca otro intento. Consultar la
+[matriz de turnos y entrega](runbook/ENTREGA_ORDO_CLOUDFLARE.md#turnos-y-entrega)
+antes de habilitar producción. La pantalla privada y el guardado de días son independientes.
+
+| PR | Qué aporta | Estado al 16 de diciembre |
+| --- | --- | --- |
+| [#1](https://github.com/gpersal/diocese-automation/pull/1) | Lectura de siete días, entrega del Ordo desde Cloudflare a GitHub, cotejo con ACI y panel, informe y armado simulado | Fusionado |
+| [#2](https://github.com/gpersal/diocese-automation/pull/2) | Prueba manual aislada del correo con Gmail OAuth; no consulta fuentes ni programa el envío | Fusionado |
+| [#3](https://github.com/gpersal/diocese-automation/pull/3) | Tarjeta y fecha correctas en el Ordo, relevo de máquina antes del acceso y nombres de ACI junto al santo del Ordo | Fusionado |
+| [#4](https://github.com/gpersal/diocese-automation/pull/4) | Variantes por tiempo, aprobación privada sin publicar, correo visual, turnos de recuperación y caché diaria | En revisión, no desplegado |
+
 Decisión del 15 de diciembre: Cloudflare controla el inicio, comprueba cuota y lee el Ordo;
 GitHub recibe la semana al arrancar, consulta ACI, coteja el panel en solo lectura y prepara
 un único informe. Gmail se habilita por separado. No se inicia otra alternativa en paralelo.

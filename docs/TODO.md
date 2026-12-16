@@ -2,6 +2,28 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-16: Gmail principal y respaldos de la mañana
+
+- [x] [PR #4](https://github.com/gpersal/diocese-automation/pull/4): correo HTML con
+  texto alternativo. Reutiliza la revisión semanal; muestra asignados, listos y pendientes,
+  liturgia, evangelios, santos, asignaciones e incidencias. El enlace de GitHub es secundario.
+  La aprobación sigue siendo privada y no se realiza por correo.
+- [x] [Turnos de Bogotá](runbook/ENTREGA_ORDO_CLOUDFLARE.md#turnos-y-entrega):
+  06:30 principal, 07:30 y 08:30 solo para recuperación. Una aceptación comprobada
+  de Gmail detiene los respaldos. Si no se sabe si se envió, no reenviar automáticamente.
+  Si el Ordo ya se leyó, no volver a consultarlo. Reutilización por fecha y borrado diario
+  en Cloudflare; los datos privados del panel no se guardan en esta caché.
+- [x] [Pruebas en GitHub](https://github.com/gpersal/diocese-automation/actions/runs/49846449312)
+  del código `4b25768`: 187 Python, 38 Node y 4 de emulación/interfaz. **229 aprobadas,
+  ninguna omitida**. Incluye una sesión para siete citas, recuperación de una fecha,
+  solapamiento de turnos, rechazo y respuesta incierta de Gmail. Vista previa de prueba
+  a 375 y 780 px sin desplazamiento horizontal. Sin consumo de Browser Run ni correo real.
+- [ ] Fusionar el PR tras revisión, desplegar sin cron y validar el nuevo mensaje en una
+  prueba integral expresamente autorizada. El correo de las 09:37 era el formato anterior.
+- [ ] Solo después de autorizar el servicio, habilitar las dos variables y un cron,
+  observar los tres turnos y confirmar una sola recepción. No activar la escritura
+  del panel ni la automatización de aprobación al habilitar la alarma.
+
 ## 2026-12-16: revisión privada y variantes por tiempo
 
 - [x] Implementar la [vista de siete fechas](runbook/REVISION_PRIVADA.md) y la entrega
@@ -93,9 +115,8 @@ Adviento; el 20 es el IV domingo de Adviento y del 21 al 23 son ferias de la IV 
   el 16 de diciembre a las 10:00 de Bogotá. Coincide exactamente con el nombre anterior,
   incluido el tratamiento. El bloqueo del 17 corresponde al ensayo previo a la configuración.
   No se repitió la corrida ni se creó el día. Verificar la propuesta en la próxima revisión autorizada.
-- [ ] Revisar las dos fichas sin cita legible (Lucas y Juan). El 19, 21, 22 y 23 se vio
-  una ficha por cita, pero la de Lucas sin referencia podría ser otra coincidencia.
-  `presente_sin_unicidad` no significa que se haya demostrado un duplicado.
+- [x] Cerrar la revisión puntual del catálogo por decisión editorial. No requiere
+  edición del panel ni cambios en las reglas. `presente_sin_unicidad` no demuestra un duplicado.
 - [x] Aclaración editorial del 20: **la Anunciación tiene dos variantes intencionales**
   del mismo pasaje, con ilustraciones para Adviento y Cuaresma. El informe agrupó el pasaje,
   no detectó dos citas literales idénticas. Para el IV domingo de Adviento corresponde
