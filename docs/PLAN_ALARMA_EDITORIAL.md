@@ -15,7 +15,11 @@ Tras fusionar el PR #4 se actualizó el Worker sin cron. En el
 [ensayo de las 11:50](https://github.com/gpersal/diocese-automation/actions/runs/49851234847)
 el control previo impidió abrir Browser Run. Se leyeron las siete fechas del panel, pero
 ninguna cita del Ordo. El correo se omitió por falta de cobertura en los tres días cercanos.
-No se ha comprobado la recepción del formato nuevo ni autorizado el servicio diario.
+Con el PR #5, la [prueba de las 12:17](https://github.com/gpersal/diocese-automation/actions/runs/49857121359)
+verificó las siete fechas en una sola sesión de Browser Run. El 20 quedó listo para confirmar
+con la plantilla del IV Domingo de Adviento, no con Santo Domingo de Silos. Gmail aceptó
+un mensaje HTML con texto alternativo a las 12:20. Falta confirmar la recepción y el
+aspecto del correo. Se retiraron las autorizaciones temporales y no hay cron activo.
 
 ## Ejecución vigente: semana del Ordo en línea
 
@@ -37,6 +41,7 @@ aparte la existencia del santo de esa fecha para otros años; nunca sustituye al
 | [#2](https://github.com/gpersal/diocese-automation/pull/2) | Prueba manual aislada del correo con Gmail OAuth; no consulta fuentes ni programa el envío | Fusionado |
 | [#3](https://github.com/gpersal/diocese-automation/pull/3) | Tarjeta y fecha correctas en el Ordo, relevo de máquina antes del acceso y nombres de ACI junto al santo del Ordo | Fusionado |
 | [#4](https://github.com/gpersal/diocese-automation/pull/4) | Variantes por tiempo, aprobación privada sin publicar, correo visual, turnos de recuperación y caché diaria | Fusionado; Worker de entrega actualizado sin cron. Vista privada sin desplegar |
+| [#5](https://github.com/gpersal/diocese-automation/pull/5) | Disponibilidad del navegador, plantillas dominicales y santoral para otros años | Fusionado; entrega probada sin cron, sin escritura |
 
 Decisión del 15 de diciembre: Cloudflare controla el inicio, comprueba cuota y lee el Ordo;
 GitHub recibe la semana al arrancar, consulta ACI, coteja el panel en solo lectura y prepara

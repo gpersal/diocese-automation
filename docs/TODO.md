@@ -2,6 +2,51 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-16: plantilla dominical y prueba integral de las 12:17 (Bogotá)
+
+- [x] [PR #5](https://github.com/gpersal/diocese-automation/pull/5), fusionado en
+  [main](https://github.com/gpersal/diocese-automation/commit/b6568b1933dab08dcc7a8be8151703e3c3f0ed80).
+  [237 pruebas aprobadas](https://github.com/gpersal/diocese-automation/actions/runs/49856625591)
+  sin omisiones: 192 Python, 41 Node y 4 de interfaz/emulación.
+- [x] Diagnóstico de las 11:50: el historial no muestra sesión solapada; la anterior cerró
+  a las 09:34:04. El código agrupaba tres motivos y abandonaba ante una sola respuesta.
+  No se puede distinguir retrospectivamente cuál fue. Ahora se diferencia sesión activa,
+  espera y falta de aperturas. Se consulta solo la disponibilidad tras 5 y 15 s adicionales
+  si hay contención, sin abrir más sesiones. Saldo insuficiente o desconocido detiene la apertura.
+- [x] [Lectura aislada del panel](https://github.com/gpersal/diocese-automation/actions/runs/49854703116):
+  catálogo de 400 fichas, una para el III y otra para el IV de Adviento, una categoría de
+  Cuaresma y otra de Tiempo Ordinario. No se inspeccionó el diseño de las imágenes.
+  [Regla dominical](specs/revision_anticipada_dios_hoy.spec.md#entradas-y-reglas): nunca
+  proponer un santo en lugar de la plantilla. Si falta, informar. El estado de la ficha
+  del santo de la fecha se informa aparte, solo para otros años.
+- [x] [Única prueba integral de reemplazo](https://github.com/gpersal/diocese-automation/actions/runs/49857121359)
+  tras confirmar que el trabajo de correo de las 11:50 se omitió. Disponibilidad inmediata.
+  Un navegador, una entrega a Actions, un solo servidor para el cotejo y **7/7 fechas**
+  verificadas técnicamente. Se observaron 453 evangelios y 400 santos, con 13 y 7 filtros
+  confirmados respectivamente. Sin escritura en el panel ni cambios al video.
+- [x] [Gmail aceptó un correo de prueba](https://github.com/gpersal/diocese-automation/actions/runs/49857121359/job/153634051612)
+  a las 12:20:29 en HTML y texto alternativo. GitHub finalizó a las 12:20:31 y Cloudflare
+  confirmó el resultado a las 12:21:23. Se retiraron las tres autorizaciones temporales.
+  Versión final de `diocesis-ordo-entrega`: `efb8c874-1ca6-404c-86f9-ebc44053cac6`.
+  **Cero horarios activos.**
+- [ ] Confirmar recepción y aspecto del nuevo correo con el responsable. No activar avisos
+  diarios sin autorización posterior. No crear días sin revisión y confirmación por fecha.
+
+**Semana del 17 al 23 de diciembre.** La cobertura técnica no equivale a siete días listos.
+
+| Fecha | Evangelio | Resultado en el panel |
+| --- | --- | --- |
+| 17 | Mt 1,1-17 | Ya asignado: ambas fichas coinciden. Falta la alternativa Beata Matilde del Sagrado Corazón Téllez Robles. |
+| 18 | Mt 1,18-24 | Sin registro. Evangelio y una ficha del santoral disponibles. Cotejar San Modesto; falta Beata Julia Nemesia Valle. |
+| 19 | Lc 1,5-25 | Sin registro. Santo encontrado. Revisar la selección del evangelio. |
+| 20 | Lc 1,26-38 | Sin registro. Listo para confirmar con la variante de Adviento y la plantilla del IV Domingo de Adviento, morado. Santo Domingo de Silos encontrado, solo para otros años. |
+| 21 | Lc 1,39-45 | Sin registro. Santo encontrado. Revisar la selección del evangelio. |
+| 22 | Lc 1,46-56 | Sin registro. Santo encontrado. Revisar la selección del evangelio. |
+| 23 | Lc 1,57-66 | Sin registro. Santo encontrado. Revisar la selección del evangelio. |
+
+Los días 19, 21, 22 y 23 tienen ficha de evangelio observada. El cotejo no acreditó una
+selección única; no se deducen duplicados ni ausencia de la ficha.
+
 ## 2026-12-16: resultado del PR #4 y del ensayo de las 11:50 (Bogotá)
 
 - [x] Aplicar el criterio definitivo en el receptor y en el envío: es obligatorio verificar
@@ -25,10 +70,8 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 - [x] Retirar las autorizaciones temporales de GitHub y Cloudflare. Versión final de
   `diocesis-ordo-entrega`: `ba69289d-360a-416b-be57-43f961b03f3f`. Cero horarios activos.
   No se modificaron el panel ni el video.
-- [ ] Antes de otra prueba, distinguir en el diagnóstico sesión activa, espera de apertura
-  y falta de aperturas disponibles, sin registrar identificadores. El ensayo no distinguió
-  estas causas. Validar el correo HTML con una nueva autorización y revisar su recepción
-  antes de activar los avisos diarios. El correo de las 09:37 era el formato anterior.
+- [x] Distinguir las causas de indisponibilidad antes de una nueva prueba. Resuelto en el
+  PR #5. El correo de las 09:37 era el formato anterior, no el nuevo ensayo de las 12:20.
 
 ## 2026-12-16: Gmail principal y respaldos de la mañana
 
@@ -76,15 +119,16 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 - [ ] Antes de cualquier publicación futura, implementar la relectura del día y fichas,
   consumo de la aprobación, guardado y verificación. No hay escritor conectado a la vista.
 
-### Consumo de las dos pruebas que abrieron Browser Run
+### Consumo de las pruebas que abrieron Browser Run
 
 | Prueba (Bogotá) | Hasta respuesta | Incremento del contador |
 | --- | ---: | ---: |
 | [15 de diciembre](https://github.com/gpersal/diocese-automation/actions/runs/49688210427) | 18,468 s | 18,595 s |
 | [16 de diciembre](https://github.com/gpersal/diocese-automation/actions/runs/49821172272) | 8,166 s | 8,382 s |
-| Total | 26,634 s | **26,977 s** |
+| [16 de diciembre, 12:17](https://github.com/gpersal/diocese-automation/actions/runs/49857121359) | 7,884 s | 7,985 s |
+| Total | 34,518 s | **34,962 s** |
 
-Lectura tras el primer ensayo del 16: 573,023 s de 600 disponibles, cero sesiones abiertas.
+Lectura tras el ensayo de las 12:17: 565,038 s de 600 disponibles, cero sesiones abiertas.
 No es saldo en vivo. La prueba de las 11:50 no abrió ninguna sesión de navegador.
 La [restricción para repetir el flujo](runbook/ENTREGA_ORDO_CLOUDFLARE.md#revalidación-única-el-mismo-día)
 la implementó el proyecto, no Cloudflare. El primer run del 16 concluyó con éxito técnico;
@@ -311,7 +355,7 @@ Adviento; el 20 es el IV domingo de Adviento y del 21 al 23 son ferias de la IV 
 | 17 | Mt 1,1-17 | Evangelio y San Lázaro disponibles. Falta la alternativa Beata Matilde del Sagrado Corazón Téllez Robles. | Sin registro; listo para armar. |
 | 18 | Mt 1,18-24 | Evangelio y Santa María de la O disponibles. San Modesto por cotejar. Falta Beata Julia Nemesia Valle. | Sin registro; pendiente editorial. |
 | 19 | Lc 1,5-25 | Beato Urbano V disponible. Evangelio presente sin unicidad acreditada. | Sin registro; sin verificar la selección. |
-| 20 | Lc 1,26-38 | Santo Domingo de Silos disponible. Varias fichas del evangelio. | Sin registro; pendiente editorial. |
+| 20 | Lc 1,26-38 | Santo Domingo de Silos disponible solo como referencia histórica. Varias fichas del evangelio. | Sin registro en este piloto. El 16 se confirmó la plantilla del IV Domingo de Adviento. |
 | 21 | Lc 1,39-45 | San Pedro Canisio disponible. Evangelio presente sin unicidad acreditada. | Sin registro; sin verificar la selección. |
 
 ### Evidencia y diagnóstico del 14
