@@ -3,8 +3,10 @@
 from collections import Counter
 from copy import deepcopy
 from dataclasses import dataclass, field
+from datetime import date
 from threading import Lock
 
+from alarma_liturgia import sunday_template
 from panel_catalog_match import (attested_gospel_books, coverage_reason, indexed, panel_reference_key,
                                  reference_key, saint_key, seasonal_rows, verified_editions)
 
@@ -99,7 +101,9 @@ def _eligible(day):
         and ordo.get("status") == "verificado"
         and reference_key(ordo.get("citation")) == panel_reference_key(form["gospel"]) != ""
         and isinstance(ordo.get("provenance"), dict) and ordo["provenance"].get("variant") == form["variant"]
-        and selection.get("status") == "verificado" and selection.get("source") in ("ordo", "aci")
+        and selection.get("status") == "verificado"
+        and (selection.get("source") == "plantilla_dominical" if date.fromisoformat(day["date"]).weekday() == 6
+             else selection.get("source") in ("ordo", "aci"))
     )
 
 
@@ -108,6 +112,10 @@ def _references(day, catalogue):
 
     form = day["proposal"]
     aliases = ACI_DAY_ALIASES.get(day["date"][5:], {}) if day["saint_selection"]["source"] == "aci" else {}
+    if day["saint_selection"]["source"] == "plantilla_dominical":
+        _, aliases = sunday_template(day["ordo"]["liturgy"])
+        if saint_key(form["saint"]) not in aliases:
+            return "sin_verificar", {}
 
     def saint_identity(name):
         key = saint_key(name)

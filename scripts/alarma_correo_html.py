@@ -40,9 +40,16 @@ def card(day):
         season += f" · Semana {numeral}"
     season = " &nbsp; / &nbsp; ".join(part for part in (season, liturgy) if part)
     calendar = CALENDAR.get(day["calendar"], "Calendario sin verificar")
+    template = day.get("template")
+    template_line = ""
+    if template:
+        label = e(template["label"]) or "Tiempo por verificar"
+        template_line = (f'<div style="margin-top:5px"><b>Plantilla dominical</b> &nbsp; {label} · '
+                         f'{state(template["status"])}</div>')
     if day["calendar"] == "presente":
         comp = day["comparison"]
-        calendar += f' · Evangelio: {state(comp.get("evangelio"))} · Santo: {state(comp.get("santo"))}'
+        field = "Plantilla" if template else "Santo"
+        calendar += f' · Evangelio: {state(comp.get("evangelio"))} · {field}: {state(comp.get("santo"))}'
     gospel = e(day["citation"]) or "Cita sin confirmar"
     if day["variant"]:
         gospel += " · " + e(day["season"])
@@ -51,7 +58,7 @@ def card(day):
     for name, result, ordo in day["saints"]:
         tag = f' <b style="color:{GOLD}">(Ordo)</b>' if ordo else ""
         label = state(result) if result else "Otra opción de ACI, sin cotejo"
-        if result == "faltante" and has_saint:
+        if result == "faltante" and has_saint and not template:
             label = "Falta esta alternativa"
         saints.append(f'{e(name)}{tag} <span style="color:#536660">· {label}</span>')
     names = "<br>".join(saints) or "Sin nombre confirmado"
@@ -62,7 +69,8 @@ def card(day):
       <div style="font:21px/1.3 Georgia,serif;margin:5px 0">{title}</div>
       <div style="color:#536660;font-size:14px">{season}</div>
       <div style="margin-top:10px"><b>Evangelio</b> &nbsp; {gospel} · {state(day["gospel"])}</div>
-      <div style="margin-top:5px"><b>Santoral</b> &nbsp; {names}</div>
+      {template_line}
+      <div style="margin-top:5px"><b>{"Solo para otros años (no asignar)" if template else "Santoral"}</b> &nbsp; {names}</div>
       <div style="margin-top:7px;color:{color};font-size:14px">{calendar}</div>
     </td></tr>"""
 

@@ -5,6 +5,7 @@ import re
 from unicodedata import normalize
 
 from alarma_ordo import advent, saint_observance, valid_heading
+from panel_catalog_match import saint_key, season_label
 
 
 WEEKDAYS = ("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
@@ -245,6 +246,40 @@ def _title(day, season, name, week):
     if day.weekday() == 6:
         return f"Domingo {ROMAN[week]} {suffix}"
     return f"{weekday} de la {ROMAN[week]} semana {suffix}"
+
+
+def sunday_template(info):
+    """Return a public label and exact catalog aliases, never a person's name."""
+    season, week = info.get("season"), info.get("week")
+    title = info.get("title", "")
+    if not title or season not in (*WEEKS, CHRISTMAS, TRIDUUM):
+        return "", {}
+    if season in WEEKS and type(week) is int and 1 <= week <= WEEKS[season][1] and (
+            title == f"Domingo {ROMAN[week]} {WEEKS[season][0]}"):
+        if season == ADVENT:
+            label = f"{ROMAN[week]} Domingo de Adviento"
+            numbers = [ROMAN[week], str(week), f"{week}º", ("", "primer", "segundo", "tercer", "cuarto")[week]]
+            if week in (1, 3):
+                numbers.append(numbers[-1] + "o")
+            aliases = [pattern.format(n) for n in numbers for pattern in (
+                "{} Domingo de Adviento", "Domingo {} de Adviento", "Domingo de Adviento {}",
+                "{} Domingo del tiempo de Adviento", "Domingo {} del tiempo de Adviento",
+                "{} Domingo Adviento", "Domingo {} Adviento", "Domingo Adviento {}")]
+        else:
+            label = "Domingo " + WEEKS[season][0]
+            aliases = [label, "Domingo " + season_label(season)]
+            if season not in ORDINARY:
+                aliases.extend(["Domingo del tiempo de " + season_label(season), "Domingo " + season])
+    elif title.startswith("Domingo "):
+        label, aliases = title, [title]
+    elif season == ADVENT:
+        return "", {}
+    else:
+        label = "Domingo de " + season_label(season).capitalize()
+        if season in ORDINARY:
+            label = "Domingo del tiempo ordinario"
+        aliases = [label, "Domingo " + season]
+    return label, {saint_key(name): saint_key(label) for name in aliases}
 
 
 def liturgy(target, row) -> dict:

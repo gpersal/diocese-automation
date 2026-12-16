@@ -27,6 +27,9 @@ SAINT = {"admin_id": "st-privado", "name": "San Ejemplo, obispo"}
 def fixture(*additional):
     catalogue = {"evangelios": [GOSPEL.copy()], "santos": [SAINT.copy()],
                  "coverage": {k: {"complete": True, "expected_total": 1} for k in ("evangelios", "santos")}}
+    template = "II Domingo de Adviento"
+    catalogue["santos"].append({"admin_id": "domingo", "name": template})
+    catalogue["coverage"]["santos"]["expected_total"] = 2
     absent = {WEEK[i] for i in (0, *additional)}
     panel = FixturePanel(as_of=AS_OF, catalogue=catalogue, absent=absent, default_color="Morado")
     ordo, aci, assignments = [], [], []
@@ -44,7 +47,8 @@ def fixture(*additional):
         if target in absent:
             assignments.append(dict(date=target, status="faltante", gospel=[], saint=[]))
         else:
-            assignments.append(dict(date=target, status="presente", gospel=[GOSPEL["reference"]], saint=[SAINT["name"]]))
+            assignments.append(dict(date=target, status="presente", gospel=[GOSPEL["reference"]],
+                                    saint=[template if target == WEEK[-1] else SAINT["name"]]))
     report = build(AS_OF, {"items": ordo}, {"items": aci}, catalogue, {"items": assignments},
                    author="Monseñor Juan Ejemplo")
     return report, panel
@@ -90,6 +94,7 @@ Reflexión del día: «Reflexión del día:»"""
         report["days"].reverse()
         result = simulate(report, panel)
         self.assertEqual(set(panel.days), set(WEEK))
+        self.assertEqual(panel.days[WEEK[-1]]["saint_id"], "domingo")
         blocks = notice_sections(result)[CREATED]
         self.assertEqual([b.splitlines()[0] for b in blocks], ["Día creado y verificado: " + d for d in WEEK])
         self.assertEqual(send_to_mock(result).count("Color del día: Morado (por defecto)"), 6)

@@ -16,6 +16,17 @@ La [adquisición directa por Cloudflare Browser Run](../ARQUITECTURA_EJECUCION_R
 
 ## Entradas y reglas
 
+- **Domingo (excepción prioritaria, 16 de diciembre):** el campo «Santo del día» recibe la
+  plantilla dominical del catálogo, nunca una persona. Buscar el diseño del tiempo litúrgico;
+  en Adviento exigir también el ordinal del domingo. Para un domingo con título propio,
+  comprobar su ficha específica. No sustituir el I o II de Adviento por el III o IV.
+  Aceptar solo equivalencias explícitas, no coincidencias parciales con nombres como
+  «Santo Domingo de Silos». Si falta el diseño, informarlo tras comprobar catálogo y
+  búsqueda dirigida. Si no hay evidencia o hay varias coincidencias, pedir revisión.
+  La ausencia de plantilla bloquea el armado, no el aviso si se pudo verificar.
+  Cotejar también las fichas de santos de la fecha y conservar los resultados en el informe
+  como referencia para otros años. No ofrecerlas como alternativa, ni sustituir la lectura
+  del calendario y del panel del año en que vaya a usarse una ficha.
 - **Ordo:** obtener automáticamente las citas del Ordo Colombiano vigente para D+1 a D+7 mediante el flujo descrito abajo. No pedir confirmación o carga de citas antes de cada corrida, tampoco en el primer piloto. Se necesita la cita, no el texto completo. Guadalupe usa `Lc 1,39-47`; el rango distinto del resumen es una discrepancia documentada, no un pendiente. Para el 16 de diciembre de 2026, usar `Lc 7,19-23` solo con evidencia de «Lecturas del día» del Ordo y conservar `Lc 7,18b-23` como cita del resumen.
 - **Santo del día, primero el Ordo:** si el Ordo vigente indica explícitamente una celebración, memoria o conmemoración de un santo aplicable a Neiva para la fecha, esa identidad tiene prioridad. No contar menciones en notas históricas, aniversarios o calendarios de otras jurisdicciones. Si hay varias opciones aplicables y no se puede resolver su prioridad, conservarlas como caso editorial sin seleccionar una por orden de aparición.
 - **ACI Prensa / EWTN News Español:** consultar todas las fechas, reutilizando la descarga de cada mes. Un santo propio inequívoco del Ordo tiene prioridad para el cotejo. Mostrarlo primero como «Santo (Ordo)» y conservar los demás nombres de ACI como «Santo», sin duplicados conocidos ni etiquetas de provisionalidad. Cuando no hay santo propio, cotejar todos los candidatos de ACI. Si falla el Ordo, conservar los nombres sin dar por cerrada la selección ni afirmar faltantes. Solo usar equivalencias verificadas, incluidos títulos litúrgicos conocidos. La [ruta mensual legada](../fuentes/ACIPRENSA.md#migración-a-ewtn-news-español) se admite mientras la respuesta y su paginación sean verificables. Una redirección a la portada, formato no reconocido, mes incompleto o vacío no acreditado es `sin_verificar`. Reservar `sin_santo_en_aci` para una consulta que sí permite confirmar que la fecha no tiene candidatos.

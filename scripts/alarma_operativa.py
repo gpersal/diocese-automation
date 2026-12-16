@@ -12,7 +12,7 @@ import sys
 from zoneinfo import ZoneInfo
 
 from alarma_ordo import ORIGIN, reading, saint_observance
-from alarma_liturgia import ROMAN, liturgy
+from alarma_liturgia import ROMAN, liturgy, sunday_template
 from alarma_armado import notice_sections
 import alarma_revision
 from panel_catalog_match import (attested_gospel_books, classify, coverage_reason, indexed,
@@ -213,7 +213,26 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
             aci_status = "sin_verificar"
             aci_names = {}
         selection = {"source": "ordo", "status": observance}
-        if observance == "verificado":
+        future_saints = []
+        sunday = date.fromisoformat(target).weekday() == 6
+        if sunday:
+            # Historical saints must never participate in assignment or approval.
+            historical = dict(aci_names)
+            if observance == "verificado":
+                name = provenance["celebration"]
+                historical[saint_key(name)] = name
+            for key, name in historical.items():
+                item = compare(target, "santos", name, key, aliases)
+                item["ordo"] = observance == "verificado" and key == saint_key(provenance["celebration"])
+                future_saints.append(item)
+            if aci_status == "sin_verificar":
+                issue("aci", target, saint_day, "aci_fecha_sin_cobertura")
+            label, aliases = sunday_template(fields)
+            names = {saint_key(label): label} if label else {}
+            selection = {"source": "plantilla_dominical", "status": "verificado" if label else "sin_verificar"}
+            if not label and citation:
+                issue("ordo", target, {}, "plantilla_tiempo_sin_verificar")
+        elif observance == "verificado":
             name = provenance["celebration"]
             names = {saint_key(name): name}
         elif observance == "sin_santo_aplicable":
@@ -252,7 +271,7 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
                       "day_observed": assigned.get("day_observed") is True or day_status == "presente"}
         if assigned.get("saint_observed") is True:
             assignment["saint_identity_unverified"] = True
-        if observance == "sin_verificar" and aci_status == "verificado":
+        if not sunday and observance == "sin_verificar" and aci_status == "verificado":
             selection["aci_provisional"] = match_assignment(
                 assignment["saint"], aci_names.keys(), saint_key, known=True, read=day_status == "presente")
         assignment["comparison"] = {
@@ -282,7 +301,7 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
             reason = ("asignacion_fecha_duplicada" if len(assignments_by_day[target]) > 1
                       else "asignacion_estado_no_acreditado" if assigned else "asignacion_sin_evidencia")
             issue("asignaciones", target, assigned, reason)
-        elif day_status == "ambiguo" or observance == "ambiguo" or comparisons & {"no_coincide", "multiple"}:
+        elif day_status == "ambiguo" or selection["status"] == "ambiguo" or comparisons & {"no_coincide", "multiple"}:
             state = "ambiguo"
         elif citation and known_saint:
             # Only one saint is assigned. Missing alternatives stay in the notice.
@@ -314,7 +333,7 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
                     proposal = dict(date=target, title=fields["title"], author=author,
                                     reflection="Reflexión del día:", color=fields["color"],
                                     color_mode="seleccionado", gospel=gospel["reference"], variant=variant,
-                                    saint=available[0]["identity"], gospel_id=gospel["admin_id"],
+                                    saint=saint["name"] if sunday else available[0]["identity"], gospel_id=gospel["admin_id"],
                                     saint_id=saint["admin_id"])
             elif len(available) > 1:
                 state = "ambiguo"
@@ -324,6 +343,8 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
                          aci={"status": aci_status, "source": saint_day.get("source"),
                               "candidates": [row for row in candidates if day_key(row.get("name")) in aci_names]},
                          catalogue=expectations, assignment=assignment))
+        if sunday:
+            days[-1]["future_saints"] = future_saints
         if proposal:
             days[-1]["proposal"] = proposal
         if reviews is not None:
@@ -351,7 +372,9 @@ def sections(report):
     for day in report["days"]:
         for item in day["catalogue"]:
             if item["status"] in EDITORIAL:
-                editorial.append(f"{day['date']} | {item['kind']} | {item['identity']} | {item['status']}")
+                kind = ("plantilla dominical" if "future_saints" in day and item["kind"] == "santos"
+                        else item["kind"])
+                editorial.append(f"{day['date']} | {kind} | {item['identity']} | {item['status']}")
         if day["assignment"]["status"] == "ambiguo":
             editorial.append(f"{day['date']} | registro del dia ambiguo")
         if day["assignment"]["status"] == "presente" and "sin_asignar" in day["assignment"]["comparison"].values():
@@ -363,7 +386,8 @@ def sections(report):
             editorial.append(f"{day['date']} | varios santos disponibles; falta elegir uno")
         for kind, comparison in day["assignment"]["comparison"].items():
             if comparison in {"no_coincide", "multiple"}:
-                editorial.append(f"{day['date']} | asignacion de {kind}: {comparison}")
+                field = "plantilla dominical" if "future_saints" in day and kind == "santo" else kind
+                editorial.append(f"{day['date']} | asignacion de {field}: {comparison}")
         if day["status"] == "listo_para_armar":
             ready.append(day["date"])
         elif day.get("proposal") and day["status"] in {"ambiguo", "pendiente_editorial"}:
@@ -424,6 +448,11 @@ def github_summary(report):
         selection = day["saint_selection"]
         saint = (f"[ACI]({aci_url}): {selection['status']} ({len(day['aci']['candidates'])})"
                  if selection["source"] == "aci" else "Ordo: " + selection["status"])
+        if "future_saints" in day:
+            template = next((i for i in day["catalogue"] if i["kind"] == "santos"), {})
+            saint = "Plantilla dominical: " + template.get("status", "sin_verificar")
+            history = ", ".join(escape(i["identity"]) + ": " + i["status"] for i in day["future_saints"])
+            saint += "; solo otros años: " + (history or "sin referencia")
         if "aci_provisional" in selection:
             saint += f"; [ACI]({aci_url}) provisional: {selection['aci_provisional']}"
         assignment = day["assignment"]
@@ -526,7 +555,8 @@ def main():
     if args.preliminary:
         # Search all known identities, including apparent misses, before confirming absence.
         (args.directory / "preliminary.json").write_text(json.dumps({"items": [
-            {**item, "status": "sin_verificar"} for item in report["items"]
+            {**item, "status": "sin_verificar"} for day in report["days"]
+            for item in day["catalogue"] + day.get("future_saints", [])
             if item["status"] not in {"encontrado", "ambiguo"}]}), encoding="utf-8")
     else:
         if args.check_remote:

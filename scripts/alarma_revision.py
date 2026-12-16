@@ -51,7 +51,8 @@ def project_day(day, author, matches, saint, *, trusted_listing):
     if not author:
         reasons.append("Falta configurar el autor.")
     if not saint or not saint.get("name"):
-        reasons.append("Falta identificar una ficha de santo inequívoca.")
+        reasons.append("Falta identificar la plantilla dominical." if "future_saints" in day
+                       else "Falta identificar una ficha de santo inequívoca.")
     if gospel.get("reason") == "variante_de_tiempo_no_acreditada":
         reasons.append("Hay fichas del pasaje, pero no se confirmó una para este tiempo litúrgico.")
     elif not options or not trusted_listing or gospel.get("status") not in {"encontrado", "ambiguo"}:

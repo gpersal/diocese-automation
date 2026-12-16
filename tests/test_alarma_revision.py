@@ -9,7 +9,8 @@ from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from alarma_armado import FixturePanel, simulate
-from alarma_entrega import message
+from alarma_entrega import email_week, message
+from alarma_correo_html import card
 from alarma_operativa import build, github_summary
 from alarma_ordo import ORIGIN
 from alarma_revision import save, send
@@ -38,6 +39,13 @@ def inputs(season=ADVENT, references=LUKE, citation="Lc 1,26-38", assigned=None)
                           "santos": dict(complete=True, expected_total=1)}}
     assignment = dict(date=target, status="presente" if assigned else "faltante",
                       gospel=[assigned] if assigned else [], saint=["San Ejemplo"] if assigned else [])
+    template = {ADVENT:"IV Domingo de Adviento", LENT:"Domingo de Cuaresma",
+                ORDINARY2:"Domingo del Tiempo Ordinario"}.get(season)
+    if template:
+        index["santos"].append(dict(name=template, admin_id="plantilla"))
+        index["coverage"]["santos"]["expected_total"] = 2
+        if assigned:
+            assignment["saint"] = [template]
     return (base, {"items": [row]}, {"items": [dict(date=target, status="verificado",
             candidates=[dict(name="San Ejemplo")])]}, index, {"items": [assignment]})
 
@@ -49,6 +57,53 @@ def review(*args, author="Monseñor Juan Ejemplo"):
 
 
 class PrivateReview(unittest.TestCase):
+    def test_sunday_uses_template_and_checks_saint_for_later_years(self):
+        args = inputs()
+        args[2]["items"][0]["candidates"] = [{"name":"Santo Domingo de Silos"}]
+        args[3]["santos"][0]["name"] = "Santo Domingo de Silos"
+        args[3]["santos"][1]["name"] = "Cuarto Domingo de Adviento"
+        report, private = review(*args)
+        day = report["days"][0]
+        self.assertEqual(day["proposal"]["saint_id"], "plantilla")
+        self.assertEqual(day["future_saints"][0]["status"], "encontrado")
+        self.assertEqual(private[0]["saint"]["name"], "Cuarto Domingo de Adviento")
+        self.assertEqual(len(private[0]["saints"]), 1)
+        for text in (message(report), card(email_week(report)["days"][0])):
+            for label in ("Plantilla dominical", "IV Domingo de Adviento", "otros años", "Santo Domingo de Silos"):
+                self.assertIn(label, text)
+            self.assertNotIn("privado-", text)
+        args[4]["items"][0].update(status="presente", gospel=[LUKE[1]], saint=["Santo Domingo de Silos"])
+        self.assertEqual(review(*args)[0]["days"][0]["assignment"]["comparison"]["santo"], "no_coincide")
+        args[4]["items"][0]["saint"] = ["Cuarto Domingo de Adviento"]
+        self.assertEqual(review(*args)[0]["days"][0]["status"], "ya_asignado")
+
+    def test_wrong_sunday_or_duplicate_does_not_allow_substitution(self):
+        args = inputs()
+        panel = args[3]
+        panel["santos"][1]["name"] = "III Domingo de Adviento"
+        report, private = review(*args, {"completed_identities":{"santos":["iv domingo de adviento"]}})
+        self.assertIn("plantilla dominical | IV Domingo de Adviento | faltante", message(report))
+        self.assertNotIn("proposal", report["days"][0])
+        self.assertIsNone(private[0]["saint"])
+        for n, name in enumerate(("Domingo IV de Adviento", "4 Domingo de Adviento")):
+            panel["santos"].append(dict(name=name,admin_id=f"d{n}"))
+        panel["coverage"]["santos"]["expected_total"] = 4
+        report, private = review(*args)
+        self.assertEqual(report["days"][0]["catalogue"][1]["status"], "ambiguo")
+        self.assertIsNone(private[0]["saint"])
+        self.assertNotIn("proposal", report["days"][0])
+
+    def test_sunday_archive_does_not_block_template_or_leak_into_proposal(self):
+        args = inputs()
+        args[2]["items"][0]["candidates"] = [{"name":"San Ausente"}]
+        report, private = review(*args, {"completed_identities":{"santos":["san ausente"]}})
+        day = report["days"][0]
+        self.assertEqual(day["future_saints"][0]["status"], "faltante")
+        self.assertEqual(day["proposal"]["saint_id"], "plantilla")
+        self.assertEqual(private[0]["reasons"], [])
+        self.assertNotIn("santos | San Ausente", message(report))
+        self.assertIn("San Ausente | Panel: faltante", message(report))
+
     def test_explicit_seasons_preserve_literals_and_select_by_time_not_order(self):
         for season, refs, citation, expected in [
             (ADVENT, LUKE, "Lc 1,26-38", LUKE[1]), (LENT, LUKE, "Lc 1,26-38", LUKE[0]),

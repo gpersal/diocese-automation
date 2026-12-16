@@ -60,6 +60,8 @@ def deliver(env, today, transport=send_email):
         except (KeyError, ValueError, TypeError, IndexError, AttributeError):
             pass  # The plain alternative must survive a malformed presentation.
     transport(settings, subject, body + "\n\nEjecución en GitHub: " + link, **options)
+    if transport is send_email:
+        print("Formato entregado: " + ("HTML y texto alternativo." if options else "solo texto."))
     return complete
 
 

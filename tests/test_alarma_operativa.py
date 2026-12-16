@@ -251,7 +251,10 @@ class AlarmBehavior(unittest.TestCase):
         index = {"evangelios": [{"admin_id": "A", "reference": "Mt 5,13-16"}],
                  "santos": [{"admin_id": "B", "name": "San Juan de la Cruz"}],
                  "coverage": {k: {"complete": True, "expected_total": 1} for k in ("santos", "evangelios")}}
-        return ({"items": [sixteenth() if day == "2026-12-16" else ordo(day) for day in dates]},
+        rows = [sixteenth() if day == "2026-12-16" else ordo(day) for day in dates]
+        heading = "13 diciembre, domingo. 3ª Sem. de Adviento, Morado"
+        rows[1].update(heading=heading, celebration=heading, season="Tiempo de Adviento")
+        return ({"items": rows},
                 {"items": [dict(date=day, status="verificado", candidates=[{"name": "San Juan de la Cruz"}])
                            for day in dates]}, index,
                 {"items": [dict(date=day, status="presente" if day_exists else "faltante",
@@ -260,6 +263,7 @@ class AlarmBehavior(unittest.TestCase):
 
     def test_ya_asignado_and_all_clear_notification(self):
         inputs = self.inputs()
+        self.with_sunday(inputs[2], inputs[3])
         inputs[2]["evangelios"].append({"admin_id": "C", "reference": "Lc 7,19-23"})
         inputs[2]["coverage"]["evangelios"]["expected_total"] = 2
         report = build("2026-12-11", *inputs)
@@ -268,10 +272,16 @@ class AlarmBehavior(unittest.TestCase):
         deliver_notice(report, transport)
         self.assertIn("Sin pendientes", transport.call_args.args[0])
 
+    def with_sunday(self, panel, assignments):
+        panel["santos"].append(dict(name="III Domingo de Adviento", admin_id="D"))
+        panel["coverage"]["santos"]["expected_total"] = len(panel["santos"])
+        assignments["items"][1]["saint"] = ["III Domingo de Adviento"]
+
     def test_remote_check_preserves_the_report_but_fails_on_unavailable_inputs(self):
         script = Path(__file__).resolve().parents[1] / "scripts" / "alarma_operativa.py"
         source, aci, panel, assignments = self.inputs()
         panel["source"] = "panel-readonly-playwright"
+        self.with_sunday(panel, assignments)
         for row in source["items"]:
             row["acquisition"] = "browser_run"
         with TemporaryDirectory() as folder:
@@ -287,8 +297,11 @@ class AlarmBehavior(unittest.TestCase):
             panel["coverage"]["santos"]["complete"] = False
             check(False)
             panel["coverage"]["santos"]["complete"] = True
-            aci["items"][1]["status"] = "sin_verificar"
+            aci["items"][2]["status"] = "sin_verificar"
             check(False)
+            aci["items"][2]["status"] = "verificado"
+            aci["items"][1]["status"] = "sin_verificar"
+            check(True)  # Sunday's archival lookup does not invalidate a verified template.
             aci["items"][1]["status"] = "verificado"
             source["items"][0]["acquisition"] = "archivo_autorizado"
             check(False)

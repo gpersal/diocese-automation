@@ -13,7 +13,11 @@ video conserva su código, sus permisos y su horario. El Mac no participa en la 
    16 de diciembre se revisan del 17 al 23. No se requiere completar archivos por semana.
 2. [Worker](../../cloudflare/ordo-entrega/entrega.mjs): comprueba la autorización de la fecha,
    el receptor activo en GitHub, el historial y [los límites](../PLAN_ALARMA_EDITORIAL.md#límites-de-cloudflare-y-criterio-de-parada).
-   Saldo desconocido o inferior a 160 s, otra sesión o espera de adquisición: no abre navegador.
+   Saldo desconocido o inferior a 160 s: no abre navegador. Si hay una sesión activa
+   (`browser_run_sesion_activa`), una espera de apertura (`browser_run_espera_apertura`)
+   o ninguna apertura disponible (`browser_run_sin_aperturas`), volver a consultar solo
+   `limits()` después de 5 s y, si persiste, 15 s más. Cada paso deja la causa sin IDs.
+   No cerrar sesiones ajenas ni repetir una lectura. Si sigue bloqueado, no abrir navegador.
    Se remiten siete estados técnicos si el receptor está disponible. Un fallo de autorización,
    receptor inactivo o historial no fiable detiene el proceso antes de consultar el Ordo.
 3. En caso favorable, el [lector](../../scripts/alarma_ordo_lector.mjs) usa una sola llamada
@@ -183,6 +187,13 @@ usar esa misma clave como ID de instancia, `ORDO_HABILITADO` del Worker, `ORDO_R
 y `ORDO_CORREO` del repositorio. Asunto marcado [PRUEBA]. Retirar las tres habilitaciones
 al finalizar, incluso si falla. No sirve para repetir un turno diario, ni se activa
 automáticamente. La modalidad `-verificar-` siguiente sigue exigiendo fallo previo.
+
+**Sustitución excepcional de un ensayo que no envió nada.** Solo si se autorizó de nuevo:
+el original tuvo éxito y su único ensayo terminó en fallo con el trabajo `correo` omitido
+(`skipped`). Usar la clave de ensayo con el ID del **ensayo fallido** en vez del original.
+Cloudflare y GitHub comprueban el historial y el estado de ese trabajo independientemente.
+Una respuesta incierta, otro intento, un tercer antecedente, un horario diario o una clave
+no coincidente impiden esa sustitución. No hay encadenamiento ni repetición automática.
 
 Esta sección es exclusiva del piloto manual con permiso fechado. No es el procedimiento
 automático de recuperación diaria. No combinar ambas modalidades en la misma fecha.
