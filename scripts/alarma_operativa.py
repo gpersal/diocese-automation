@@ -402,8 +402,7 @@ def load(path):
         return {}
 
 
-def remote_inputs_verified(report, panel, diagnostics):
-    # Editorial conflicts or a missing author must not hide successful acquisition.
+def panel_inputs_verified(report, panel, diagnostics):
     return (
         panel.get("source") == "panel-readonly-playwright"
         and all(stage["observed"] and stage["coverage"] in {"cobertura_verificada", "identidades_no_validas"}
@@ -411,12 +410,16 @@ def remote_inputs_verified(report, panel, diagnostics):
         and not any(diagnostics.get(stage, {}).get("reason") for stage in
                     ("panel", "catalogo", "asignaciones", "busqueda"))
         and len(report["days"]) == 7
-        and all(day["ordo"]["status"] == "verificado"
-                and day["ordo"]["provenance"].get("acquisition") == "browser_run"
-                and day["assignment"]["status"] != "sin_verificar"
-                and day["saint_selection"]["status"] != "sin_verificar"
-                for day in report["days"])
+        and all(day["assignment"]["status"] != "sin_verificar" for day in report["days"])
     )
+
+
+def remote_inputs_verified(report, panel, diagnostics):
+    # Editorial conflicts or a missing author must not hide successful acquisition.
+    return panel_inputs_verified(report, panel, diagnostics) and all(
+        day["ordo"]["status"] == "verificado"
+        and day["ordo"]["provenance"].get("acquisition") == "browser_run"
+        and day["saint_selection"]["status"] != "sin_verificar" for day in report["days"])
 
 
 def main():
@@ -426,6 +429,7 @@ def main():
     parser.add_argument("--dates", action="store_true")
     parser.add_argument("--preliminary", action="store_true")
     parser.add_argument("--check-remote", action="store_true")
+    parser.add_argument("--check-panel", action="store_true")
     args = parser.parse_args()
     if args.dates:
         print(*window(args.as_of))
@@ -433,6 +437,17 @@ def main():
     inputs = [load(args.directory / (name + ".json")) for name in
               ("ordo", "aci", "catalogue", "assignments", "targeted", "diagnostics")]
     report = build(args.as_of, *inputs, author=os.environ.get("DIOCESIS_AUTHOR_NAME", "").strip())
+    if args.check_panel:
+        for kind, stage in report["catalogue_stage"].items():
+            print(f"Catálogo {kind}: {stage['observed']} fichas; {stage['coverage']}.")
+        total = sum(day["assignment"]["status"] != "sin_verificar" for day in report["days"])
+        print(f"Calendario: {total}/7 fechas leídas. Sin consulta al Ordo, ACI ni correo.")
+        for issue in report["issues"]:
+            if issue["stage"] in {"catalogo", "asignaciones", "busqueda"}:
+                print(f"{issue['stage']}: {issue['reason']}")
+        if not panel_inputs_verified(report, inputs[2], inputs[5]):
+            raise SystemExit("Lectura del panel incompleta.")
+        return
     if args.preliminary:
         # Search all known identities, including apparent misses, before confirming absence.
         (args.directory / "preliminary.json").write_text(json.dumps({"items": [

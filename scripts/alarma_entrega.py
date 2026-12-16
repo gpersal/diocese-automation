@@ -9,8 +9,9 @@ import sys
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from alarma_lanzar import BOGOTA, prepare, week
-from alarma_operativa import load, notice
+from alarma_operativa import ACI_DAY_ALIASES, load, notice
 from alarma_ordo_fuente import capture_time
+from panel_catalog_match import saint_key
 
 REPO = "gpersal/diocese-automation"
 WORKFLOW = "diocesis-alarma-entrega.yml"
@@ -99,14 +100,43 @@ def receive():
 def message(report):
     # Only public expectations and verification states, never observed panel values or IDs.
     lines = ["Dios Hoy | Revisión de siete días en solo lectura. No se creó ni editó ningún día.", ""]
+    panel_offline = all(day["assignment"]["status"] == "sin_verificar" for day in report["days"]) and any(
+        issue["reason"].startswith("login_") for issue in report["issues"])
+    if panel_offline:
+        lines.append("No se pudo acceder al panel. No se verificaron días, fichas ni asignaciones. "
+                     "Esto no significa que falten. Las referencias siguientes provienen de las fuentes públicas.")
     for day in report["days"]:
-        lines.append(f"{day['date']} | Día: {day['assignment']['status']} | {day['status']}")
-        lines.append("  Evangelio: " + (day["ordo"]["citation"] or "sin verificar"))
+        lines.extend(["", day["date"]])
+        if not panel_offline:
+            lines.append("  Día en el panel: " + day["assignment"]["status"].replace("_", " "))
+            if day["status"] != day["assignment"]["status"]:
+                lines.append("  Resultado: " + day["status"].replace("_", " "))
+        lines.append("  Evangelio (Ordo): " + (day["ordo"]["citation"] or "sin confirmar en la fuente"))
+        aliases = ACI_DAY_ALIASES.get(day["date"][5:], {})
+        shown = set()
         for item in day["catalogue"]:
-            label = "Santo: " + item["identity"] if item["kind"] == "santos" else "Ficha del evangelio"
-            lines.append(f"  {label}: {item['status']}")
-        if not any(item["kind"] == "santos" for item in day["catalogue"]):
-            lines.append("  Santo: " + day["saint_selection"]["status"])
+            if item["kind"] == "santos":
+                mark = " (Ordo)" if day["saint_selection"]["source"] == "ordo" else ""
+                label = f"Santo{mark}: " + item["identity"]
+                key = saint_key(item["identity"])
+                shown.add(aliases.get(key, key))
+            elif panel_offline:
+                continue
+            else:
+                label = "Ficha del evangelio"
+            suffix = "" if panel_offline else " | Panel: " + item["status"].replace("_", " ")
+            lines.append("  " + label + suffix)
+        # Additional public names are informative, not panel results or alternative assignments.
+        aci = day["aci"]
+        if aci["status"] == "verificado":
+            for row in aci["candidates"]:
+                key = saint_key(row["name"])
+                key = aliases.get(key, key)
+                if key and key not in shown:
+                    lines.append("  Santo: " + row["name"])
+                    shown.add(key)
+        if not shown:
+            lines.append("  Santo: " + day["saint_selection"]["status"].replace("_", " "))
     lines.extend(["", notice(report)])
     return "\n".join(lines)
 

@@ -30,7 +30,9 @@ jobs:
     outputs:
       fecha: ${{ steps.validar.outputs.base }}
       aviso: ${{ steps.revisar.outputs.aviso }}
-    steps:
+      trasladar: ${{ steps.conexion.outputs.trasladar }}
+      probe: ${{ steps.conexion.outputs.probe }}
+    steps: &lectura
       - name: Verificar repositorio, rama, emisor e intento
         env:
           ACTOR: ${{ vars.ORDO_ACTOR_ID }}
@@ -64,10 +66,16 @@ jobs:
         run: |
           npm ci --no-audit --no-fund
           npx playwright install chromium
+      - name: Comprobar la conexión antes de recibir credenciales
+        id: conexion
+        if: github.job == 'revision' && steps.browser.outcome == 'success'
+        continue-on-error: true
+        run: node scripts/alarma_panel.mjs --preflight
       - name: Contrastar santoral, fichas y asignaciones sin modificar el panel
         id: revisar
-        if: ${{ !cancelled() && steps.validar.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.validar.outcome == 'success' && steps.conexion.outputs.trasladar != 'true' }}
         env:
+          ALARMA_ACCESO_PREVIO: ${{ steps.conexion.outputs.probe || needs.revision.outputs.probe }}
           ALARMA_PREPARAR_AVISO: '1'
           ALARMA_BROWSER_READY: ${{ steps.browser.outcome == 'success' && '1' || '0' }}
           DIOCESIS_AUTHOR_NAME: ${{ vars.DIOCESIS_AUTHOR_NAME }}
@@ -77,8 +85,20 @@ jobs:
           set -o pipefail
           bash scripts/alarma_solo_resumen.sh | tee -a "$GITHUB_STEP_SUMMARY"
 
-  correo:
+  recuperacion:
     needs: revision
+    if: needs.revision.outputs.trasladar == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      aviso: ${{ steps.revisar.outputs.aviso }}
+    steps: *lectura
+
+  correo:
+    needs: [revision, recuperacion]
     if: >-
       ${{ !cancelled() && github.run_attempt == '1' && github.ref == 'refs/heads/main' &&
           needs.revision.outputs.fecha != '' &&
@@ -97,8 +117,8 @@ jobs:
       - name: Enviar un único resumen o diagnóstico con Gmail
         env:
           FECHA_REVISION: ${{ needs.revision.outputs.fecha }}
-          AVISO: ${{ needs.revision.outputs.aviso }}
-          RESULTADO: ${{ needs.revision.result }}
+          AVISO: ${{ needs.recuperacion.outputs.aviso || needs.revision.outputs.aviso }}
+          RESULTADO: ${{ needs.revision.outputs.trasladar == 'true' && needs.recuperacion.result || needs.revision.result }}
           ORDO_CORREO: ${{ vars.ORDO_CORREO }}
           ALARMA_GMAIL_CLIENT_ID: ${{ vars.ALARMA_GMAIL_CLIENT_ID }}
           ALARMA_GMAIL_CLIENT_SECRET: ${{ secrets.ALARMA_GMAIL_CLIENT_SECRET }}

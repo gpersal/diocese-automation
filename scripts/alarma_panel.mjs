@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { appendFile, readFile, rename, writeFile } from "node:fs/promises";
 import { get } from "node:https";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -35,6 +35,16 @@ export function probeLogin(request = get) {
     });
     req.on("error", error => finish(false, ["ETIMEDOUT", "EAI_AGAIN", "ECONNRESET", "ECONNREFUSED"].includes(error.code)));
   });
+}
+
+// A second runner is eligible only before any HTTP response or credential submission.
+export function transferAllowed(check) {
+  return check.retry === true && check.ok === false && check.status === 0 &&
+    ["dns", "conexion", "tls", "respuesta"].includes(check.stage);
+}
+
+function logCheck(check) {
+  console.log("Acceso GET: etapa=" + check.stage + " http=" + check.status + " ms=" + check.ms);
 }
 
 export async function runPanel({ login, catalogo, asignaciones, busqueda, record }) {
@@ -102,14 +112,15 @@ async function main(dir, asOf, ...dates) {
     }
     await runPanel({
       login: async progress => {
-        const check = await probeLogin();
-        console.log("Acceso GET: etapa=" + check.stage + " http=" + check.status + " ms=" + check.ms);
+        const prior = process.env.ALARMA_ACCESO_PREVIO;
+        const check = prior ? JSON.parse(prior) : await probeLogin();
+        logCheck(check);
         if (!check.ok && !check.retry) {
           progress(check.stage === "desafio" ? check.stage :
             "preconsulta_" + (check.status ? "http_" + check.status : check.stage));
           throw new Error("Acceso no confirmado");
         }
-        if (check.retry) await new Promise(resolve => setTimeout(resolve, 3000));
+        if (check.retry && !(prior && transferAllowed(check))) await new Promise(resolve => setTimeout(resolve, 3000));
         progress("reintento_formulario_1");
         await installReadonlyGuard(context, () => phase, progress);
         await withPage(220_000, async page => {
@@ -145,5 +156,14 @@ async function main(dir, asOf, ...dates) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await main(...process.argv.slice(2));
+  if (process.argv[2] === "--preflight") {
+    const check = await probeLogin();
+    logCheck(check);
+    const transfer = transferAllowed(check);
+    await appendFile(process.env.GITHUB_OUTPUT,
+      "probe=" + JSON.stringify(check) + "\ntrasladar=" + transfer + "\n");
+    if (transfer) console.log("Sin respuesta antes del acceso. La revisión pasa a un segundo runner.");
+  } else {
+    await main(...process.argv.slice(2));
+  }
 }

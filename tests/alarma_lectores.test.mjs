@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { chromium } from "playwright";
-import { citationFromMisa, collect, edition } from "../scripts/alarma_ordo_calendario.mjs";
+import { calendarReader, citationFromMisa, collect, edition } from "../scripts/alarma_ordo_calendario.mjs";
 import { readDay, readWithRetry } from "../scripts/alarma_asignaciones.mjs";
 import { loadLoginForm } from "../scripts/panel_manifest_probe.mjs";
-import { runPanel, probeLogin } from "../scripts/alarma_panel.mjs";
+import { runPanel, probeLogin, transferAllowed } from "../scripts/alarma_panel.mjs";
 import { EventEmitter } from "node:events";
 
 test("diagnóstico GET sin datos privados distingue conexión, TLS y respuesta", async () => {
@@ -24,6 +24,8 @@ test("diagnóstico GET sin datos privados distingue conexión, TLS y respuesta",
     });
     assert.equal(result.stage, reason);
     assert.equal(result.retry, true);
+    assert.equal(transferAllowed(result), true);
+    assert.equal(transferAllowed({ ...result, retry: false }), false);
     assert.equal(JSON.stringify(result).includes("privado"), false);
   }
 });
@@ -38,6 +40,7 @@ test("sin sesión no se siguen redirecciones ni se reintentan rechazos o desafí
       return request;
     });
     assert.equal(result.retry, retry);
+    assert.equal(transferAllowed(result), false);
     assert.equal(result.ok, statusCode === 200 && !challenge);
   }
 });
@@ -106,6 +109,32 @@ test("un fallo de selector conserva una sola fecha y el evangelio verificado", a
   });
   assert.equal(attempts, 1);
   assert.deepEqual(result, { date: "2026-12-13", status: "sin_verificar", reason: "santo_asignado_selector_no_confirmado", attempts: 1, ...evidence });
+});
+
+test("el día de Bogotá ya puede ser hoy en el Ordo: solo la tarjeta activa, nunca sus copias", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({ timezoneId: "UTC" });
+  page.setDefaultTimeout(2000);
+  const { selectHomeDate } = calendarReader();
+  const slide = (active, day, weekday) => `<ion-slide class="${active ? "swiper-slide-active" : ""}">
+    <h2 onclick="window.chosen='${active ? "activa" : "copia"}'">${day} diciembre</h2>
+    <h3>${weekday}</h3></ion-slide>`;
+  const home = async (day, weekday) => page.setContent(`
+    <style>ion-slide, ion-col {display:block}</style>
+    <app-inicio class="ion-page"><ion-header>
+    ${slide(false, 16, "miércoles")}${slide(true, day, weekday)}${slide(false, 16, "miércoles")}
+    </ion-header><ion-grid><h3>Próximas celebraciones</h3><ion-row>
+      <ion-col onclick="window.chosen='próxima'">Miércoles 16 diciembre</ion-col>
+    </ion-row></ion-grid></app-inicio>`);
+  await home(16, "Miércoles");
+  await selectHomeDate(page, "2026-12-16");
+  assert.equal(await page.evaluate(() => window.chosen), "activa");
+  await home(15, "Martes");
+  await selectHomeDate(page, "2026-12-16");
+  assert.equal(await page.evaluate(() => window.chosen), "próxima");
+  await home(16, "Jueves");
+  await assert.rejects(selectHomeDate(page, "2026-12-16"), /ordo_fecha_no_confirmada/);
 });
 
 test("el lector reutiliza solo la lista verificada y detiene la semana si volver genera un desafío", async () => {

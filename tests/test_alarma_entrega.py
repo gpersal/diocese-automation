@@ -82,6 +82,34 @@ class Delivery(unittest.TestCase):
         for value in ("admin-only", "private-id", "no publicar", " | faltante"):
             self.assertNotIn(value, body)
 
+    def test_aci_names_survive_missing_ordo_and_unreachable_panel(self):
+        candidates = [{"name": "Santa Adelaida"}, {"name": "San Josep Manyanet y Vives"}]
+        aci = {"items": [dict(date=self.dates[1], status="verificado", candidates=candidates)]}
+        failed = dict(reason="login_abrir_formulario_tiempo_agotado", attempts=3)
+        report = build(self.base, self.receive(), aci, {}, {},
+                       diagnostics={"asignaciones": failed, "catalogo": failed})
+        body = message(report)
+        self.assertIn("No se pudo acceder al panel", body)
+        self.assertNotIn("provisional", body)
+        self.assertIn("Santo: Santa Adelaida", body)
+        self.assertIn("Santo: San Josep Manyanet y Vives", body)
+        self.assertNotIn("sin_verificar | sin_verificar", body)
+        self.assertFalse(report["days"][1]["catalogue"])
+        self.assertNotIn("proposal", report["days"][1])
+
+    def test_mail_prioritizes_ordo_and_keeps_distinct_aci_names_without_panel_claims(self):
+        aci = {"items": [dict(date=self.dates[0], status="verificado", candidates=[
+            {"name": "SAN EJEMPLO, Obispo"}, {"name": "Santa Clara"}, {"name": "Santa Clara, Virgen"}])]}
+        report = build(self.base, self.receive(), aci, {}, {})
+        body = message(report)
+        self.assertIn("Santo (Ordo): San Ejemplo", body)
+        self.assertLess(body.index("Santo (Ordo)"), body.index("Santo: Santa Clara"))
+        self.assertNotIn("SAN EJEMPLO", body)
+        self.assertEqual(body.count("Santa Clara"), 1)
+        self.assertIn("  Santo: Santa Clara\n", body)
+        self.assertEqual([item["identity"] for item in report["days"][0]["catalogue"]
+                          if item["kind"] == "santos"], ["San Ejemplo"])
+
     def test_no_email_without_date_specific_or_daily_permission(self):
         transport = Mock()
         for changes in (dict(ORDO_CORREO=""), dict(ORDO_CORREO="2026-12-18"),

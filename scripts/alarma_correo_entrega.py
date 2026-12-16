@@ -43,4 +43,4 @@ if __name__ == "__main__":
         sys.exit("Gmail: envío no confirmado. No repetir automáticamente.")
     print("Gmail aceptó el aviso. Confirmar recepción en el buzón.")
     if not complete:
-        sys.exit("La revisión está incompleta; no repetir el correo.")
+        print("La revisión está incompleta; no repetir el correo.")
