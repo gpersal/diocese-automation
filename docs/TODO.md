@@ -16,6 +16,10 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   cambio de versión, caducidad por fecha de Bogotá y variantes en ambos órdenes.
   Python: 180 aprobadas y 3 omitidas por falta de GNU timeout en el Mac. JavaScript:
   34 del flujo existente y 3 del nuevo módulo. Sin datos reales, correos ni Browser Run.
+- [x] [Pruebas del PR #4 en GitHub Actions](https://github.com/gpersal/diocese-automation/actions/runs/49835932698):
+  183 de Python, 34 de JavaScript y 3 de la vista privada en Linux. 220 aprobadas,
+  ninguna omitida. Incluye los tres casos de reintento omitidos en el Mac. La vista
+  se probó con el emulador, no con infraestructura de producción.
 - [ ] Aprovisionar el acceso privado y probar la vista en la cuenta tras revisar la
   configuración. Validar en una próxima lectura autorizada la correspondencia literal
   de las fichas reales, las miniaturas y el autor. No se ha desplegado el nuevo Worker.
