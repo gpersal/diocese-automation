@@ -63,18 +63,37 @@ export function calendarReader() {
 
   const active = (page, name) => page.locator(name + ".ion-page:not(.ion-page-hidden)");
 
+  async function selectHomeDate(page, date) {
+    // After 19:00 in Bogota, tomorrow may already be today for the browser.
+    const stamp = new Date(date + "T12:00:00Z");
+    const words = Object.fromEntries(format.formatToParts(stamp).map(({ type, value }) => [type, value]));
+    const day = new RegExp(String.raw`^0?${stamp.getUTCDate()}\s+(?:de\s+)?${words.month}$`, "i");
+    const header = active(page, "app-inicio").locator("ion-header ion-slide.swiper-slide-active");
+    await header.first().waitFor({ state: "visible" });
+    if (await header.count() !== 1) throw new Error("ordo_selector_fecha_no_unico");
+    const target = header.getByRole("heading", { level: 2, name: day });
+    if (await target.count() === 1) {
+      const weekday = await header.locator("h3").innerText();
+      if (weekday.trim().toLowerCase() !== words.weekday) throw new Error("ordo_fecha_no_confirmada");
+      await target.click();
+    } else {
+      const upcoming = active(page, "app-inicio").locator("ion-grid").filter({
+        has: page.getByRole("heading", { name: "Pr\u00f3ximas celebraciones", exact: true }),
+      });
+      const card = upcoming.locator("ion-row").last().locator(":scope > ion-col")
+        .filter({ hasText: new RegExp("^\\s*" + words.weekday + "\\b", "i"), visible: true });
+      await card.first().waitFor({ state: "visible" });
+      if (await card.count() !== 1) throw new Error("ordo_selector_fecha_no_unico");
+      await card.click();
+    }
+  }
+
   async function readGospelCitation(page, view, date) {
     const readingsLink = view.getByRole("heading", { name: "Lecturas del d\u00eda", exact: true }).filter({ visible: true });
     if (!await readingsLink.count()) {
       // The annual view can omit the daily readings that the home page offers.
       await openOrdo(page, home);
-      const upcoming = active(page, "app-inicio").locator("ion-grid").filter({
-        has: page.getByRole("heading", { name: "Pr\u00f3ximas celebraciones", exact: true }),
-      });
-      const weekday = format.formatToParts(new Date(date + "T12:00:00Z")).find(part => part.type === "weekday").value;
-      const card = upcoming.locator("ion-row").last().locator(":scope > ion-col")
-        .filter({ hasText: new RegExp(String.raw`^\s*${weekday}\b`, "i"), visible: true });
-      await card.click();
+      await selectHomeDate(page, date);
       await view.getByRole("heading", { name: label(date) }).waitFor();
       if (page.url() !== detail) throw new Error("ordo_fecha_no_confirmada");
     }
@@ -212,7 +231,7 @@ export function calendarReader() {
     }
   }
 
-  return { collect, edition, citationFromMisa, weekHeadings };
+  return { collect, edition, citationFromMisa, weekHeadings, selectHomeDate };
 }
 
 export const { collect, edition, citationFromMisa, weekHeadings } = calendarReader();

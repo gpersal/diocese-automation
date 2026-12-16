@@ -20,6 +20,11 @@ Toda la ruta operativa es remota. La [prueba de Cloudflare](../ARQUITECTURA_EJEC
 
 Para el santo del día, consultar primero el Ordo vigente. Si allí figura un santo aplicable a la fecha y jurisdicción, se usa esa identidad. ACI Prensa queda como respaldo de selección cuando el Ordo no indica uno y como fuente editorial para la ficha. Un fallo al abrir el Ordo no demuestra ausencia: permite cotejar ACI por separado, pero no dar por cerrada la selección del santo.
 
+La selección y el aviso son distintos: leer también ACI cuando el Ordo sí especifique un
+santo. Abrir cada mes una vez, recorriendo su paginación. En el correo listar primero el
+propio como «Santo (Ordo)» y después los demás como «Santo», sin repetir identidades
+verificadas. No atribuirles una comprobación de ficha o de asignación que no se realizó.
+
 El [santoral de ACI Prensa migró a EWTN News Español](../fuentes/ACIPRENSA.md#migración-a-ewtn-news-español). La ruta mensual antigua todavía devolvió candidatos para las siete fechas de prueba. El piloto debe detectar si esa ruta deja de entregar un listado verificable, sin confundirlo con ausencia de santos. El formato nuevo de EWTN queda por validar; no basta con cambiar la URL.
 
 El [ensayo Ordo–CEC del 17 al 19 de diciembre](../fuentes/LECTURAS_OFICIALES_ALTERNAS.md#prueba-ordocec-del-17-al-19-de-diciembre-de-2026) recuperó textos históricos con la misma cita para las tres ferias. Eso ayuda a la fase 3, no bloquea la fase 2. La fase 2 recibe solo citas del Ordo vigente; una [tabla generada automáticamente](../fuentes/ORDO_TABLA_ANUAL.md) es una forma de entregarlas a Actions sin depender de la consulta web diaria. ACI Prensa suministra los candidatos a santo para la fecha; la CEC no reemplaza el santoral.

@@ -9,11 +9,19 @@ import sys
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from alarma_lanzar import BOGOTA, prepare, week
-from alarma_operativa import load, notice
+from alarma_operativa import ACI_DAY_ALIASES, load, notice
 from alarma_ordo_fuente import capture_time
+from panel_catalog_match import saint_key
 
 REPO = "gpersal/diocese-automation"
 WORKFLOW = "diocesis-alarma-entrega.yml"
+
+
+def recheck_key(base, env):
+    key = env.get("ORDO_REVALIDAR", "")
+    if key and not re.fullmatch("ordo-" + base + r"-verificar-[1-9][0-9]{0,15}", key):
+        raise ValueError("revalidacion_no_autorizada")
+    return key
 
 
 def validate(inputs, env, now):
@@ -22,7 +30,7 @@ def validate(inputs, env, now):
             and env.get("GITHUB_REPOSITORY") == REPO and env.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
             and env.get("GITHUB_REF") == "refs/heads/main" and env.get("GITHUB_RUN_ATTEMPT") == "1"
             and env.get("ORDO_ACTOR_ID", "").isdigit() and env["ORDO_ACTOR_ID"] == env.get("GITHUB_ACTOR_ID")
-            and inputs.get("clave") == "ordo-" + base):
+            and inputs.get("clave") == (recheck_key(base, env) or "ordo-" + base)):
         raise ValueError("origen_no_autorizado")
     raw = inputs.get("lote")
     if not isinstance(raw, str) or len(raw.encode()) > 60000:
@@ -69,8 +77,18 @@ def check_unique(base, env, opener=None):
     with (opener or build_opener(NoRedirect())).open(request, timeout=15) as response:
         history = json.load(response)
     runs = history["workflow_runs"]
-    ids = [run["id"] for run in runs if run["display_title"] == "ordo-" + base]
-    if history["total_count"] != len(runs) or ids != [int(env["GITHUB_RUN_ID"])]:
+    original = "ordo-" + base
+    recheck = recheck_key(base, env)
+    first = [run for run in runs if run["display_title"] == original]
+    repeats = [run for run in runs if run["display_title"].startswith(original + "-verificar-")]
+    selected = repeats if recheck else first
+    if (history["total_count"] != len(runs) or len(selected) != 1
+            or selected[0]["id"] != int(env["GITHUB_RUN_ID"])
+            or selected[0]["display_title"] != (recheck or original)
+            or (not recheck and repeats)
+            or (recheck and (len(first) != 1 or first[0].get("status") != "completed"
+                             or first[0].get("conclusion") != "failure"
+                             or recheck != f"{original}-verificar-{first[0]['id']}"))):
         raise ValueError("duplicado_o_historial_incompleto")
 
 
@@ -99,14 +117,43 @@ def receive():
 def message(report):
     # Only public expectations and verification states, never observed panel values or IDs.
     lines = ["Dios Hoy | Revisión de siete días en solo lectura. No se creó ni editó ningún día.", ""]
+    panel_offline = all(day["assignment"]["status"] == "sin_verificar" for day in report["days"]) and any(
+        issue["reason"].startswith("login_") for issue in report["issues"])
+    if panel_offline:
+        lines.append("No se pudo acceder al panel. No se verificaron días, fichas ni asignaciones. "
+                     "Esto no significa que falten. Las referencias siguientes provienen de las fuentes públicas.")
     for day in report["days"]:
-        lines.append(f"{day['date']} | Día: {day['assignment']['status']} | {day['status']}")
-        lines.append("  Evangelio: " + (day["ordo"]["citation"] or "sin verificar"))
+        lines.extend(["", day["date"]])
+        if not panel_offline:
+            lines.append("  Día en el panel: " + day["assignment"]["status"].replace("_", " "))
+            if day["status"] != day["assignment"]["status"]:
+                lines.append("  Resultado: " + day["status"].replace("_", " "))
+        lines.append("  Evangelio (Ordo): " + (day["ordo"]["citation"] or "sin confirmar en la fuente"))
+        aliases = ACI_DAY_ALIASES.get(day["date"][5:], {})
+        shown = set()
         for item in day["catalogue"]:
-            label = "Santo: " + item["identity"] if item["kind"] == "santos" else "Ficha del evangelio"
-            lines.append(f"  {label}: {item['status']}")
-        if not any(item["kind"] == "santos" for item in day["catalogue"]):
-            lines.append("  Santo: " + day["saint_selection"]["status"])
+            if item["kind"] == "santos":
+                mark = " (Ordo)" if day["saint_selection"]["source"] == "ordo" else ""
+                label = f"Santo{mark}: " + item["identity"]
+                key = saint_key(item["identity"])
+                shown.add(aliases.get(key, key))
+            elif panel_offline:
+                continue
+            else:
+                label = "Ficha del evangelio"
+            suffix = "" if panel_offline else " | Panel: " + item["status"].replace("_", " ")
+            lines.append("  " + label + suffix)
+        # Additional public names are informative, not panel results or alternative assignments.
+        aci = day["aci"]
+        if aci["status"] == "verificado":
+            for row in aci["candidates"]:
+                key = saint_key(row["name"])
+                key = aliases.get(key, key)
+                if key and key not in shown:
+                    lines.append("  Santo: " + row["name"])
+                    shown.add(key)
+        if not shown:
+            lines.append("  Santo: " + day["saint_selection"]["status"].replace("_", " "))
     lines.extend(["", notice(report)])
     return "\n".join(lines)
 

@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { runWeek, week } from "../cloudflare/ordo-entrega/entrega.mjs";
 
 const now = Date.parse("2026-12-17T18:00:00Z");
@@ -60,8 +61,15 @@ function fixture(options = {}) {
     assert.equal(settings.retries.limit, 0);
     return run();
   }, sleep: async () => {} };
-  return { calls, packets, env, run: () => runWeek(step, event, env, api, () => now) };
+  return { calls, packets, env, run: () => runWeek(step, options.event || event, env, api, () => now) };
 }
+
+test("el runtime del Worker acepta redirect:error sin seguir redirecciones de GitHub", () => {
+  const config = JSON.parse(readFileSync(new URL("../cloudflare/ordo-entrega/wrangler.jsonc", import.meta.url)));
+  const flags = config.compatibility_flags ?? [];
+  assert.ok(config.compatibility_date >= "2026-12-22" || flags.includes("fetch_redirect_error"));
+  assert.ok(!flags.includes("no_fetch_redirect_error"));
+});
 
 test("semana de Bogotá cruza año y se calcula antes de medianoche local", () => {
   const result = week(Date.parse("2027-01-01T04:59:59Z"));
@@ -97,6 +105,28 @@ test("sin autorización, receptor inactivo o ejecución previa no se adquiere na
     await assert.rejects(f.run);
     assert.deepEqual(f.calls, []);
   }
+});
+
+test("la segunda prueba requiere permiso exacto, un fallo previo y ninguna revalidación", async () => {
+  const previous = { display_title: event.instanceId, status: "completed", id: 23, conclusion: "failure" };
+  const clave = event.instanceId + "-verificar-23";
+  const check = (runs, permit) => {
+    const f = fixture({ event: { ...event, instanceId: clave },
+      history: { total_count: runs.length, workflow_runs: runs } });
+    f.env.ORDO_HABILITADO = permit;
+    return f;
+  };
+  for (const f of [check([], clave), check([previous], base), check([previous], "diario"),
+    check([{ ...previous, id: 24 }], clave), check([{ ...previous, conclusion: "success" }], clave),
+    check([previous, { ...previous, display_title: clave }], clave),
+    check([{ ...previous, status: "in_progress" }], clave)]) {
+    await assert.rejects(f.run);
+    assert.deepEqual(f.calls, []);
+  }
+  const allowed = check([previous], clave);
+  await allowed.run();
+  assert.deepEqual(allowed.calls, ["browser", "close:fake-session", "dispatch", "poll"]);
+  assert.equal(allowed.packets[0].clave, clave);
 });
 
 test("cuota insuficiente, desconocida o en uso: cero sesiones, siete diagnósticos", async () => {

@@ -34,8 +34,12 @@ video conserva su código, sus permisos y su horario. El Mac no participa en la 
    hora, tolerancia futura de cinco minutos), fechas exactas y unicidad del run por clave.
    Un sobre inválido detiene el acceso al panel y al correo. Una fila no acreditada no
    invalida las demás. No consulta de nuevo el Ordo ni recibe un token de Cloudflare.
-6. GitHub resuelve el santo por el Ordo y usa ACI cuando corresponde, reutilizando el listado
-   mensual. Si falla el Ordo, los candidatos de ACI solo son provisionales. Comparte una sesión
+6. GitHub comprueba el acceso con un GET sin credenciales. Solo ante un fallo transitorio
+   sin respuesta HTTP puede terminar ese trabajo y continuar en un segundo runner del mismo
+   run. Se valida otra vez el mismo lote, no se repite el Ordo ni la preconsulta. No hay
+   relevo ante un rechazo, desafío, respuesta HTTP o una vez iniciada la autenticación.
+   Un único trabajo consulta ACI para todas las fechas reutilizando la descarga mensual
+   y da prioridad al santo inequívoco del Ordo para el cotejo. Comparte una sesión
    de lectura del panel para catálogo, asignaciones y búsquedas dirigidas. No repite una búsqueda
    que ya hizo como control. Comprueba fecha y mes antes de reutilizar el calendario. Una ficha
    existente y un día efectivamente asignado son comprobaciones distintas. Con ambas fichas y
@@ -45,6 +49,11 @@ video conserva su código, sus permisos y su horario. El Mac no participa en la 
    corrida incluye las siete fechas, citas y santos esperados, estados, incidencias y enlace.
    Si la revisión falla tras validarse el lote, intenta notificar el informe parcial o un
    diagnóstico genérico. Sin pendientes también hay informe. No vuelca fichas privadas ni IDs.
+   Primero «Santo (Ordo)» si corresponde; después «Santo» con los otros nombres de ACI,
+   sin duplicados conocidos. Un nombre sin cotejo no lleva un estado del panel inventado.
+   Si el Ordo falla, los nombres públicos de ACI siguen visibles sin cambiar la selección.
+   Si el acceso falla para toda la ventana, explicarlo una vez. El resultado de Gmail indica
+   aceptación del mensaje, no éxito de la lectura ni entrega garantizada en la bandeja.
 8. Con el ID devuelto, Cloudflare comprueba el estado de Actions hasta ocho veces en 40 min,
    sin navegador. El éxito técnico no implica que no haya pendientes editoriales, que se haya
    autorizado correo ni que el destinatario lo haya recibido. Si no se obtiene ID, la tarea
@@ -53,6 +62,14 @@ video conserva su código, sus permisos y su horario. El Mac no participa en la 
    Pendiente antes de declarar servicio vigilado: alerta independiente por ausencia de ejecución.
 
 ## Preparación por única vez
+
+**Compatibilidad de Cloudflare.** Con fecha de compatibilidad anterior al 22 de diciembre
+de 2026, conservar [`fetch_redirect_error`](https://developers.cloudflare.com/workers/configuration/compatibility-flags/).
+Sin esa opción, `redirect: "error"` puede fallar antes de salir la solicitud a GitHub, aun
+cuando Node y el empaquetado local pasen. No cambiar a seguimiento automático de redirecciones.
+El 15 de diciembre se comprobó que solo falló el paso previo y que había cero entregas y
+cero aperturas antes de reiniciar la misma instancia. No reiniciar una instancia que ya
+pudo consultar el Ordo, disparar Actions o enviar correo sin conciliar antes los resultados.
 
 1. Revisar y autorizar la incorporación del [PR 1](https://github.com/gpersal/diocese-automation/pull/1)
    a `main`. Verificar que el [receptor figure en Actions](https://github.com/gpersal/diocese-automation/actions/workflows/diocesis-alarma-entrega.yml).
@@ -103,6 +120,32 @@ npx wrangler workflows trigger diocesis-ordo-semanal --id ordo-AAAA-MM-DD --conf
 6. Para pausar: desactivar el cron, retirar ambas autorizaciones, revisar instancias pendientes
    y revocar el token dedicado si ya no se usará. No desconectar el video ni eliminar el
    prototipo nativo. Una instancia ya disparada no se cancela retirando el cron.
+
+## Revalidación única el mismo día
+
+Solo para una segunda prueba **expresamente autorizada** y tras conciliar el primer correo.
+No es un reintento automático. Si cambió el día de Bogotá, no reutilizar la fecha anterior:
+aplica el procedimiento ordinario para la nueva semana. Nunca modificar la protección del correo.
+
+1. Confirmar el único run original de la fecha, terminado con conclusión `failure`, y la
+   ausencia de otra revisión en curso. Comprobar que la corrección está en `main` y en el
+   Worker, sin cron, con saldo suficiente. No usar «Re-run jobs».
+2. Para D y el ID del run original, la clave exacta es `ordo-AAAA-MM-DD-verificar-ID`.
+   Usarla como `ORDO_HABILITADO` en Cloudflare y `ORDO_REVALIDAR` en Actions. Si se autorizó
+   el correo, fijar también `ORDO_CORREO` a esa misma clave. Ni la fecha sola ni `diario`
+   autorizan el segundo mensaje. Disparar una única instancia con esa clave como ID.
+3. Worker y receptor verifican historial y clave. Una revalidación existente, un primer run
+   exitoso, historial incompleto, ID diferente, intento repetido o cambio de fecha impiden
+   usar esa autorización. No sustituir una ejecución incierta por otra. Conciliar el resultado,
+   retirar las tres variables temporales y anotar por separado correo y cotejo.
+
+## Prueba aislada del panel
+
+En «Dios Hoy - Panel dry-run (solo lectura)» usar `alarma_remota=false` y
+`probe_real_panel=true`. `sample_date` es la primera de siete fechas (mañana por defecto).
+El manifiesto se valida con el formulario ficticio; la sesión privada consulta únicamente
+catálogos y asignaciones con el lector real. No se contrastan fuentes ni se preparan correos.
+La ausencia de registro en el calendario no demuestra ausencia de fichas.
 
 ## Evidencia sin gasto de navegador remoto
 

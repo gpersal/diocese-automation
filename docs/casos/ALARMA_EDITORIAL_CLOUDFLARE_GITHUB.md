@@ -15,7 +15,9 @@ no corregía el acceso, y ampliar el tiempo de espera no corregía el consumo de
 
 Por eso separamos dos trabajos: obtener la referencia litúrgica y verificar el contenido
 diocesano. Se eligió que Cloudflare programe, lea y entregue; GitHub compara e informa.
-**Aún no se ha ensayado esa entrega de extremo a extremo.** Consultar la
+El [ensayo real](https://github.com/gpersal/diocese-automation/actions/runs/49688210427) probó la
+entrega y el correo de diagnóstico, no el cotejo completo: seis citas y un timeout al abrir
+el panel. Un aviso aceptado y un resultado técnico fallido pueden coexistir. Consultar la
 [guía de la ruta B](../runbook/ENTREGA_ORDO_CLOUDFLARE.md) antes de cualquier activación.
 
 ## Qué significa revisar un día
@@ -23,7 +25,8 @@ diocesano. Se eligió que Cloudflare programe, lea y entregue; GitHub compara e 
 Para cada fecha de mañana a D+7, ambas incluidas, responder tres preguntas distintas:
 
 1. ¿Qué celebración, cita, semana, color y santo corresponden según el Ordo colombiano?
-   Si no indica un santo aplicable, consultar el santoral de ACI Prensa. Un fallo del Ordo
+   Consultar ACI Prensa para todas las fechas. Si el Ordo confirma un santo propio, marcarlo
+   primero y mantener los demás nombres en el aviso sin sustituirlo. Un fallo del Ordo
    no demuestra que no haya santo propio. No calcular la cita a partir de otro año.
 2. ¿Existen las fichas correctas en el catálogo? Buscar variantes del nombre y validar la
    identidad. En el evangelio comparar libro, capítulo, versículos, segmentos y variante.
@@ -85,8 +88,8 @@ emisor y validar la identidad y rama esperadas en el receptor. No reutilizar por
 permisos del video. Las credenciales del panel y del futuro correo corresponden a GitHub.
 No extraerlas al Mac. La conexión de compilación de Cloudflare no concede permiso de ejecución.
 
-**Trabajo pendiente.** Integrar el [receptor](../../.github/workflows/diocesis-alarma-entrega.yml) en la rama predeterminada antes de usarlo en
-producción. Validar autorización, fecha base, D+1 a D+7 sin duplicados, edición, antigüedad y
+**Receptor integrado en main.** El [receptor](../../.github/workflows/diocesis-alarma-entrega.yml)
+debe validar autorización, fecha base, D+1 a D+7 sin duplicados, edición, antigüedad y
 procedencia antes de comparar. Reutilizar [la validación de citas](../../scripts/alarma_lanzar.py)
 y [el cotejo](../../scripts/alarma_solo_resumen.sh), sin volver a consultar el Ordo desde GitHub.
 El registro temporal es interno a esa corrida. No publicar el lote bruto ni datos privados.
@@ -95,6 +98,8 @@ El registro temporal es interno a esa corrida. No publicar el lote bruto ni dato
 
 | Observación | Interpretación y regla para el futuro |
 | --- | --- |
+| El lector no ve mañana entre las próximas celebraciones. | En UTC puede ser ya el día actual. Revisar solo la tarjeta activa y contrastar los encabezados del detalle y la lectura antes de aceptar una cita. |
+| Una máquina no conecta y otra sí. | [La prueba aislada](https://github.com/gpersal/diocese-automation/actions/runs/49705605559) recuperó 7/7 con un relevo antes de autenticar. No prueba la causa de red ni justifica repetir credenciales o ignorar rechazos. |
 | La portada abre o el formulario responde. | No demuestra acceso autenticado. Confirmar una página privada y luego la cobertura del calendario. Una navegación intermedia fallida no prueba que la contraseña sea incorrecta. |
 | La vista previa del Ordo difiere de la lectura. | Comparar fecha, celebración y variante con la cita que acompaña al texto. Para Guadalupe se adoptó Lc 1,39-47, no 48; para el 16 de diciembre de 2026, Lc 7,19-23, no 18b-23. No generalizar una excepción a todas las fechas. |
 | Una búsqueda no devuelve filas. | Confirmar que el filtro funcionó con un control positivo y que hay cobertura. Una traducción, un tratamiento o un nombre abreviado puede ocultar una coincidencia. Un nombre parecido no prueba identidad. |

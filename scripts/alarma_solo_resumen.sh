@@ -31,13 +31,17 @@ silently() {
   esac
 }
 
-if [[ -s "$RUNNER_TEMP/ordo-web.json" ]]; then
-  mv "$RUNNER_TEMP/ordo-web.json" "$dir/ordo.json"
+if [[ ${ALARMA_SOLO_PANEL:-0} == 1 ]]; then
+  printf '{}\n' > "$dir/diagnostics.json"
 else
-  record ordo 0 browser_run_entrega_no_recibida
+  if [[ -s "$RUNNER_TEMP/ordo-web.json" ]]; then
+    mv "$RUNNER_TEMP/ordo-web.json" "$dir/ordo.json"
+  else
+    record ordo 0 browser_run_entrega_no_recibida
+  fi
+  silently aci 135s env -u DIOCESIS_USERNAME -u DIOCESIS_PASSWORD python3 \
+    scripts/alarma_aci.py "$dir/aci.json" "${dates[@]}"
 fi
-silently aci 135s env -u DIOCESIS_USERNAME -u DIOCESIS_PASSWORD python3 \
-  scripts/alarma_aci.py "$dir/aci.json" "${dates[@]}" --ordo "$dir/ordo.json"
 
 if [[ ${ALARMA_BROWSER_READY:-1} != 1 ]]; then
   record catalogo 0 navegador_no_disponible
@@ -53,6 +57,11 @@ else
     sed -nE '/^[0-9]{4}-[0-9]{2}-[0-9]{2} (presente|faltante|ambiguo|sin_verificar) [0-9]+ [a-z0-9_]+( [a-z0-9_,]+)?$/s/^/- /p' "$dir/panel.log"
     printf '\n'
   fi
+fi
+unset DIOCESIS_USERNAME DIOCESIS_PASSWORD
+if [[ ${ALARMA_SOLO_PANEL:-0} == 1 ]]; then
+  python3 scripts/alarma_operativa.py --as-of "$date_of_run" --directory "$dir" --check-panel
+  exit 0
 fi
 rc=0
 python3 scripts/alarma_operativa.py --as-of "$date_of_run" --directory "$dir" --check-remote || rc=$?

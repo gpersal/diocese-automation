@@ -2,6 +2,7 @@
   "name": "diocesis-ordo-entrega",
   "main": "worker.mjs",
   "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["fetch_redirect_error"],
   "keep_names": false,
   "workers_dev": false,
   "preview_urls": false,
