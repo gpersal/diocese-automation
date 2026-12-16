@@ -129,6 +129,24 @@ def check_unique(base, env, opener=None):
     first = [run for run in runs if run["display_title"] == original]
     repeats = [run for run in runs if run["display_title"].startswith(original + "-")]
     pilot = recheck.startswith(original + "-ensayo-")
+    if pilot and len(repeats) == 2:
+        # Only replace a failed format test whose mail job provably never ran.
+        current = [r for r in repeats if str(r["id"]) == env["GITHUB_RUN_ID"]]
+        failed = [r for r in repeats if str(r["id"]) != env["GITHUB_RUN_ID"]]
+        if (history["total_count"] != len(runs) or len(first) != 1 or len(current) != 1 or len(failed) != 1
+                or any(r.get("run_attempt") != 1 for r in first + repeats)
+                or first[0].get("status") != "completed" or first[0].get("conclusion") != "success"
+                or failed[0].get("status") != "completed" or failed[0].get("conclusion") != "failure"
+                or failed[0]["display_title"] != f"{original}-ensayo-{first[0]['id']}"
+                or current[0]["display_title"] != recheck or recheck != f"{original}-ensayo-{failed[0]['id']}"):
+            raise ValueError("ensayo_previo_invalido")
+        endpoint = f"https://api.github.com/repos/{REPO}/actions/runs/{int(failed[0]['id'])}/jobs"
+        with client.open(Request(endpoint, headers=request.headers), timeout=15) as response:
+            jobs = json.load(response)
+        if not prior_mail_pending(jobs) or not any(
+                j["name"] == "correo" and j.get("conclusion") == "skipped" for j in jobs["jobs"]):
+            raise ValueError("correo_previo_no_omitido")
+        return
     purpose = "ensayo" if pilot else "verificar"
     selected = repeats if recheck else first
     if (history["total_count"] != len(runs) or len(selected) != 1
@@ -171,6 +189,10 @@ def receive():
 
 
 def public_saints(day):
+    if "future_saints" in day:
+        for item in day["future_saints"]:
+            yield item["identity"], item["status"], item["ordo"]
+        return
     aliases = ACI_DAY_ALIASES.get(day["date"][5:], {})
     shown = set()
     for item in day["catalogue"]:
@@ -188,6 +210,12 @@ def public_saints(day):
                 yield row["name"], "", False
 
 
+def sunday_card(day):
+    if "future_saints" in day:
+        template = next((i for i in day["catalogue"] if i["kind"] == "santos"), {})
+        return {"label": template.get("identity", ""), "status": template.get("status", "sin_verificar")}
+
+
 def email_week(report):
     # Only public source labels and comparison states cross into the mail job.
     days = []
@@ -200,7 +228,7 @@ def email_week(report):
                          week=info.get("week"), status=day["status"], calendar=assignment["status"],
                          comparison=assignment.get("comparison", {}), citation=day["ordo"]["citation"],
                          gospel=gospel.get("status"), variant=gospel.get("reason") == "variante_del_tiempo",
-                         saints=list(public_saints(day))))
+                         template=sunday_card(day), saints=list(public_saints(day))))
     return dict(days=days, issues=report["issues"], counts={
         kind: stage["observed"] for kind, stage in report["catalogue_stage"].items()})
 
@@ -232,13 +260,19 @@ def message(report):
             elif item.get("reason") == "variante_de_tiempo_no_acreditada":
                 suffix += " (comprobar variante del tiempo litúrgico)"
             lines.append("  Ficha del evangelio" + suffix)
+        template = sunday_card(day)
+        if template:
+            label = template["label"] or "Tiempo por verificar"
+            lines.append(f"  Plantilla dominical: {label} | Panel: " + template["status"].replace("_", " "))
+            lines.append("  Solo para otros años, no asignar este domingo:")
         saints = list(public_saints(day))
         for name, status, ordo in saints:
             mark = " (Ordo)" if ordo else ""
             suffix = "" if panel_offline or not status else " | Panel: " + status.replace("_", " ")
             lines.append(f"  Santo{mark}: " + name + suffix)
         if not saints:
-            lines.append("  Santo: " + day["saint_selection"]["status"].replace("_", " "))
+            lines.append("  Santo: " + ("sin referencia" if template else
+                                        day["saint_selection"]["status"].replace("_", " ")))
     lines.extend(["", notice(report)])
     return "\n".join(lines)
 

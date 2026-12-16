@@ -237,6 +237,25 @@ class Delivery(unittest.TestCase):
                 deliver(self.mail | dict(AVISO=json.dumps(body)), self.now.date(), transport)
             transport.assert_not_called()
 
+    def test_replace_only_one_failed_pilot_with_skipped_mail(self):
+        original = "ordo-" + self.base
+        key = original + "-ensayo-15"
+        env = self.mail | dict(ORDO_CORREO=key, ORDO_REVALIDAR=key)
+        first = dict(id=12, display_title=original, status="completed", conclusion="success", run_attempt=1)
+        failed = first | dict(id=15, display_title=original+"-ensayo-12", conclusion="failure")
+        current = dict(id=23, display_title=key, run_attempt=1)
+        for prior, receipt in ((failed, "success"), (failed, "failure"), (failed, "skipped"),
+                               (failed | dict(run_attempt=2), "skipped"), (failed | dict(id=14), "skipped")):
+            client = Mock()
+            client.open.side_effect = [
+                io.BytesIO(json.dumps(dict(total_count=3,workflow_runs=[current,first,prior])).encode()),
+                io.BytesIO(json.dumps(dict(total_count=1,jobs=[dict(name="correo",conclusion=receipt)])).encode())]
+            if prior == failed and receipt == "skipped":
+                check_unique(self.base,env,client)
+            else:
+                with self.assertRaises(ValueError):
+                    check_unique(self.base,env,client)
+
     def test_new_format_pilot_requires_explicit_key_matching_prior_success(self):
         original = "ordo-" + self.base
         key = original + "-ensayo-12"

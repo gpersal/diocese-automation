@@ -76,6 +76,7 @@ function render(day) {
   }
   const detail = $("#detail");
   const calendar = day.calendar;
+  const sunday = new Date(day.date).getUTCDay() === 0;
   const observed = calendar.day_observed ? "Día registrado" :
     calendar.status === "faltante" ? "Día sin registro" : "Día sin verificar";
   const pair = el("div", null, "pair");
@@ -83,7 +84,7 @@ function render(day) {
   detail.replaceChildren(pair);
   if (calendar.day_observed) {
     detail.append(el("p", "Evangelio asignado: " + (calendar.gospel.join(" · ") || "No identificado")),
-      el("p", "Santo asignado: " + (calendar.saint.join(" · ") || "No identificado")));
+      el("p", (sunday ? "Plantilla asignada: " : "Santo asignado: ") + (calendar.saint.join(" · ") || "No identificado")));
   }
   for (const reason of day.reasons) detail.append(el("p", reason, "warning"));
   const list = el("dl");
@@ -108,7 +109,7 @@ function render(day) {
     options.append(picture(item, multi && day.ready && day.saved?.state !== "confirmada"));
   }
   gospel.append(options);
-  const saint = field("Santo del día", null, multi);
+  const saint = field(sunday ? "Plantilla dominical" : "Santo del día", null, multi);
   saint.append(el("p", day.saint ? "Ficha encontrada" : "Selección pendiente", "small"));
   if (day.saint) saint.append(picture(day.saint));
   for (const s of day.saints) {

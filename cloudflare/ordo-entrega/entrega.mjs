@@ -21,10 +21,22 @@ async function quota(browser) {
     if (!Number.isFinite(used) || used < 0 || !Array.isArray(result.activeSessions))
       return "browser_run_saldo_desconocido";
     if (600 - used < 160) return "browser_run_saldo_insuficiente";
-    if (result.activeSessions.length || result.timeUntilNextAllowedBrowserAcquisition > 0 ||
-        result.allowedBrowserAcquisitions === 0) return "browser_run_ocupado";
+    if (result.activeSessions.length) return "browser_run_sesion_activa";
+    if (result.timeUntilNextAllowedBrowserAcquisition > 0) return "browser_run_espera_apertura";
+    if (result.allowedBrowserAcquisitions === 0) return "browser_run_sin_aperturas";
     return "";
   } catch { return "browser_run_saldo_desconocido"; }
+}
+
+// Wait for transient contention, never retry a browser session or charge another reading.
+async function awaitAvailability(step, browser, reason) {
+  for (const seconds of [5, 15]) {
+    if (!["browser_run_sesion_activa", "browser_run_espera_apertura", "browser_run_sin_aperturas"]
+        .includes(reason)) break;
+    await step.sleep("Esperar disponibilidad " + seconds, seconds + " seconds");
+    reason = await step.do("Revisar disponibilidad " + seconds, once, () => quota(browser));
+  }
+  return reason;
 }
 
 function project(rows, date, reason) {
@@ -171,16 +183,30 @@ export async function runWeek(step, event, env, api = fetch, clock = Date.now) {
     if (daily) return dailyPlan(get, env, original, clave, base, dates, clock());
     const runs = await get("/runs?branch=main&event=workflow_dispatch&per_page=100&created=%3E%3D" + base);
     if (!Array.isArray(runs.workflow_runs) || runs.total_count !== runs.workflow_runs.length ||
-        runs.workflow_runs.some(run => run.display_title.startsWith(original + "-") || run.status !== "completed"))
+        runs.workflow_runs.some(run => run.status !== "completed"))
       throw Error("revision_previa_o_en_curso");
     const previous = runs.workflow_runs.filter(run => run.display_title === original);
-    if (recheck ? previous.length !== 1 || previous[0].conclusion !== (pilot ? "success" : "failure") ||
+    const repeats = runs.workflow_runs.filter(run => run.display_title.startsWith(original + "-"));
+    if (repeats.length) {
+      // A single replacement format test is tied to the skipped attempt, not to the morning mail.
+      const failed = repeats[0];
+      if (!pilot || previous.length !== 1 || previous[0].conclusion !== "success" ||
+          previous[0].run_attempt !== 1 || repeats.length !== 1 || failed.run_attempt !== 1 ||
+          failed.display_title !== original + "-ensayo-" + previous[0].id ||
+          failed.conclusion !== "failure" || clave !== original + "-ensayo-" + failed.id)
+        throw Error("revision_previa_o_en_curso");
+      const jobs = await get("/runs/" + failed.id + "/jobs", ACTIONS);
+      if (mailState(jobs) !== "pendiente" ||
+          !jobs.jobs.some(job => job.name === "correo" && job.conclusion === "skipped"))
+        throw Error("correo_previo_no_omitido");
+    } else if (recheck ? previous.length !== 1 || previous[0].conclusion !== (pilot ? "success" : "failure") ||
         clave !== original + (pilot ? "-ensayo-" : "-verificar-") + previous[0].id : previous.length > 0)
       throw Error("revision_previa_o_en_curso");
     return { reason: await quota(env.BROWSER), pending: dates, reused: [] };
   });
   if (plan.stop) return { base, state: plan.stop, id: plan.id || null, usage: [] };
-  const { reason, pending, reused } = plan;
+  const { pending, reused } = plan;
+  const reason = await awaitAvailability(step, env.BROWSER, plan.reason);
   const packet = await step.do("Ordo semanal y cierre", once, async () => {
     const result = !pending.length || reason || week(clock()).base !== base ?
       { reason: reason || "browser_run_fecha_vencida" } : await read(env.BROWSER, pending);

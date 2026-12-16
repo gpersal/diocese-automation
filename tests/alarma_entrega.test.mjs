@@ -230,6 +230,52 @@ test("ensayo de formato: permiso fechado, éxito original y sin otras repeticion
   assert.equal(f.calls.filter(c => c === "browser").length, 1);
 });
 
+test("solo sustituye un ensayo fallido con correo omitido y autorización vinculada a ese intento", async () => {
+  const first = {display_title:event.instanceId, id:11, run_attempt:1, status:"completed", conclusion:"success"};
+  const failed = {...first, id:12, display_title:event.instanceId+"-ensayo-11", conclusion:"failure"};
+  const key = event.instanceId + "-ensayo-12";
+  const check = (runs, mail, permission = key) => {
+    const f = fixture({event:{...event,instanceId:key}, history:{total_count:runs.length,workflow_runs:runs},
+      receipt:{total_count:1,jobs:[{name:"correo",conclusion:mail}]}});
+    f.env.ORDO_HABILITADO = permission;
+    return f;
+  };
+  for (const f of [check([first,failed],"success"), check([first,failed],"failure"),
+    check([first,failed],"skipped",base), check([first,{...failed,run_attempt:2}],"skipped"),
+    check([first,failed,{...failed,display_title:key}],"skipped")]) {
+    await assert.rejects(f.run);
+    assert.deepEqual(f.calls, []);
+  }
+  const f = check([failed,first],"skipped");
+  await f.run();
+  assert.deepEqual(f.calls, ["browser","close:fake-session","dispatch","poll"]);
+});
+
+test("la espera de disponibilidad no abre sesiones ni repite la entrega", async () => {
+  const ready = {usedBrowserTimeSeconds:27,activeSessions:[],allowedBrowserAcquisitions:1};
+  for (const [limits, reason, probes] of [
+    [{activeSessions:[{id:"privado"}]},"sesion_activa",3],
+    [{allowedBrowserAcquisitions:0},"sin_aperturas",3],
+    [{timeUntilNextAllowedBrowserAcquisition:1},"espera_apertura",3],
+    [{usedBrowserTimeSeconds:550},"saldo_insuficiente",1],
+    [{usedBrowserTimeSeconds:NaN},"saldo_desconocido",1]]) {
+    const f = fixture();
+    let n = 0;
+    f.env.BROWSER.limits = async () => { n++; return {...ready,...limits}; };
+    await f.run();
+    assert.equal(n, probes);
+    assert.deepEqual(f.calls, ["dispatch","poll"]);
+    assert.equal(JSON.parse(f.packets[0].lote).items[0].reason, "browser_run_"+reason);
+    assert.ok(!f.packets[0].lote.includes("privado"));
+  }
+  const f = fixture();
+  const sequence = [{...ready,allowedBrowserAcquisitions:0},{...ready,timeUntilNextAllowedBrowserAcquisition:1},ready];
+  f.env.BROWSER.limits = async () => sequence.shift();
+  await f.run();
+  assert.deepEqual(f.calls, ["browser","close:fake-session","dispatch","poll"]);
+  assert.equal(sequence.length,0);
+});
+
 test("cuota insuficiente, desconocida o en uso: cero sesiones, siete diagnósticos", async () => {
   for (const quota of [{}, { usedBrowserTimeSeconds: 564, activeSessions: [] },
     { usedBrowserTimeSeconds: 1, activeSessions: [{}] },

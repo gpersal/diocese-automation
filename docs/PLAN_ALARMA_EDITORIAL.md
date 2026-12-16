@@ -27,6 +27,9 @@ Los cuatro días lejanos pueden quedar sin verificar; seis fechas cualesquiera n
 Una incidencia editorial no provoca otro intento. Consultar la
 [matriz de turnos y entrega](runbook/ENTREGA_ORDO_CLOUDFLARE.md#turnos-y-entrega)
 antes de habilitar producción. La pantalla privada y el guardado de días son independientes.
+Los domingos se contrasta la [plantilla del tiempo litúrgico](specs/revision_anticipada_dios_hoy.spec.md#entradas-y-reglas)
+en vez de asignar una persona. En Adviento se distingue el número de domingo. Se informa
+aparte la existencia del santo de esa fecha para otros años; nunca sustituye al diseño.
 
 | PR | Qué aporta | Estado al 16 de diciembre |
 | --- | --- | --- |
