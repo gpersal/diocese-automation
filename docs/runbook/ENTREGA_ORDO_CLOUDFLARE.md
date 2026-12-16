@@ -50,8 +50,8 @@ video conserva su código, sus permisos y su horario. El Mac no participa en la 
 7. El resumen de Actions separa pendientes, ambigüedad, resultados parciales y fallos. Si
    se autoriza, un job aislado usa `alarma-correo` y Gmail solo para envío. Un aviso por
    corrida incluye las siete fechas, citas y santos esperados, estados, incidencias y enlace.
-   Si la revisión falla tras validarse el lote, el último turno o el piloto manual intentan
-   notificar el informe parcial o un diagnóstico genérico. Sin pendientes también hay informe.
+   Si falla la verificación de D+1, D+2 o D+3, el diagnóstico queda solo en GitHub.
+   Sin pendientes también hay informe si se verificaron esas tres fechas.
    No vuelca fichas privadas ni IDs.
    Primero «Santo (Ordo)» si corresponde; después «Santo» con los otros nombres de ACI,
    sin duplicados conocidos. Un nombre sin cotejo no lleva un estado del panel inventado.
@@ -74,9 +74,19 @@ El disparo no garantiza la hora exacta de llegada: GitHub puede tener cola.
 
 | Hora Colombia | Clave del día D | Acción |
 | --- | --- | --- |
-| 06:30 | `ordo-D-0630` | Revisar D+1 a D+7. Enviar si se completó la adquisición, aun con pendientes editoriales. |
+| 06:30 | `ordo-D-0630` | Revisar D+1 a D+7. Enviar si se verificaron D+1, D+2 y D+3, aun con pendientes editoriales. |
 | 07:30 | `ordo-D-0730` | Si el primer turno no arrancó o falló de forma recuperable, completar la revisión y avisar. |
-| 08:30 | `ordo-D-0830` | Última oportunidad: si la lectura sigue fallando y el receptor validó el lote, enviar un informe parcial o un diagnóstico. |
+| 08:30 | `ordo-D-0830` | Última oportunidad si no hubo envío. Sin las tres fechas inmediatas no se envía correo; queda diagnóstico en GitHub. |
+
+**Prioridad por cercanía, no por cantidad.** En todos los turnos y en el piloto manual,
+debe constar la lectura de la cita del Ordo, del santoral aplicable y del panel
+(catálogos y calendario) para D+1, D+2 y D+3. Un día revisado y aún sin crear o una
+ficha ausente confirmada son resultados válidos. Una identidad dudosa no se da por
+confirmada, pero tampoco equivale a no haber podido consultar la fuente. Si solo faltan
+D+4 a D+7, se envía el informe en el primer turno válido y no se reintenta para
+completar esas fechas. Si faltan datos técnicos de D+2, ni siquiera 6/7 habilitan el envío.
+Se comprueba la cobertura en el lector y otra vez antes de Gmail. Nunca sustituir
+evidencia ausente por un correo genérico ni repetir tras una aceptación o respuesta incierta.
 
 - **Sin repeticiones por dudas editoriales.** Una fecha sin registro o una ficha por
   identificar se comunica en el primer correo. No es un fallo de transporte.
@@ -165,6 +175,14 @@ npx wrangler workflows trigger diocesis-ordo-semanal --id ordo-AAAA-MM-DD --conf
    prototipo nativo. Una instancia ya disparada no se cancela retirando el cron.
 
 ## Revalidación única el mismo día
+
+Para probar expresamente un formato nuevo tras un piloto manual **exitoso** se admite
+una única clave `ordo-AAAA-MM-DD-ensayo-ID`, donde ID corresponde al único run manual
+original de ese día. Solo con autorización específica, receptor en main y sin cron:
+usar esa misma clave como ID de instancia, `ORDO_HABILITADO` del Worker, `ORDO_REVALIDAR`
+y `ORDO_CORREO` del repositorio. Asunto marcado [PRUEBA]. Retirar las tres habilitaciones
+al finalizar, incluso si falla. No sirve para repetir un turno diario, ni se activa
+automáticamente. La modalidad `-verificar-` siguiente sigue exigiendo fallo previo.
 
 Esta sección es exclusiva del piloto manual con permiso fechado. No es el procedimiento
 automático de recuperación diaria. No combinar ambas modalidades en la misma fecha.

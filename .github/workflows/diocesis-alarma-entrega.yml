@@ -115,13 +115,12 @@ jobs:
     if: >-
       ${{ !cancelled() && github.run_attempt == '1' && github.ref == 'refs/heads/main' &&
           needs.revision.outputs.fecha != '' &&
+          ((needs.revision.outputs.lectura == 'success' && needs.revision.outputs.aviso != '') ||
+           (needs.recuperacion.outputs.lectura == 'success' && needs.recuperacion.outputs.aviso != '')) &&
           ((vars.ORDO_REVALIDAR == '' && inputs.clave == format('ordo-{0}', needs.revision.outputs.fecha) &&
             vars.ORDO_CORREO == needs.revision.outputs.fecha) ||
            (vars.ORDO_REVALIDAR == '' && vars.ORDO_CORREO == 'diario' && needs.revision.outputs.turno != '' &&
-            inputs.clave == format('ordo-{0}-{1}', needs.revision.outputs.fecha, needs.revision.outputs.turno) &&
-            (needs.revision.outputs.turno == '0830' ||
-             (needs.revision.outputs.lectura == 'success' && needs.revision.outputs.aviso != '') ||
-             (needs.recuperacion.outputs.lectura == 'success' && needs.recuperacion.outputs.aviso != ''))) ||
+            inputs.clave == format('ordo-{0}-{1}', needs.revision.outputs.fecha, needs.revision.outputs.turno)) ||
            (vars.ORDO_REVALIDAR == inputs.clave && vars.ORDO_CORREO == inputs.clave)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5

@@ -94,7 +94,7 @@ class Delivery(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     check_unique(self.base, env, opener)
         transport = Mock()
-        mail = self.mail | dict(ORDO_REVALIDAR=key, AVISO=json.dumps("Resumen"))
+        mail = self.mail | dict(ORDO_REVALIDAR=key, AVISO=json.dumps(dict(text="Resumen", verified=self.dates)))
         for permit in ("", self.base, "diario", key + "3"):
             with self.assertRaises(GmailError):
                 deliver(mail | dict(ORDO_CORREO=permit), self.now.date(), transport)
@@ -158,7 +158,7 @@ class Delivery(unittest.TestCase):
         first["assignment"]["gospel"] = ["privado"]
         first["proposal"] = {"gospel_id": "ID-privado"}
         first["ordo"]["liturgy"].update(colors=["Morado"], week=3, title="<b>Feria</b>")
-        envelope = dict(text=message(report), week=email_week(report))
+        envelope = dict(text=message(report), week=email_week(report), verified=self.dates)
         with patch("gmail_alarma.post_with_retries", side_effect=[{"access_token": "test"}, {"id": "test"}]) as post:
             deliver(self.mail | dict(AVISO=json.dumps(envelope)), self.now.date())
         data = json.loads(post.call_args.args[0].data)
@@ -209,25 +209,51 @@ class Delivery(unittest.TestCase):
                 check(dict(conclusion=outcome, steps=[dict(name="Enviar un único resumen o diagnóstico con Gmail",
                                                           conclusion=outcome)]))
 
-    def test_first_two_turns_defer_technical_failures_but_final_turn_sends_diagnostic(self):
-        transport = Mock()
-        env = self.mail | dict(ORDO_CORREO="diario", RESULTADO="failure")
-        for slot in ("0630", "0730"):
-            with self.assertRaises(GmailError):
-                deliver(env | dict(ORDO_TURNO=slot), self.now.date(), transport)
-        self.assertFalse(deliver(env | dict(ORDO_TURNO="0830"), self.now.date(), transport))
-        transport.assert_called_once()
-        self.assertIn("no se confirman faltantes", transport.call_args.args[2])
+    def test_nearest_three_required_even_in_last_turn_and_manual_pilot(self):
+        for slot in ("0630", "0730", "0830", ""):
+            env = self.mail | dict(ORDO_TURNO=slot, ORDO_CORREO="diario" if slot else self.base)
+            for i in range(3):
+                transport = Mock()
+                without = self.dates[:i] + self.dates[i+1:]
+                with self.assertRaises(GmailError):
+                    deliver(env | dict(AVISO=json.dumps(dict(text="Parcial", verified=without))),
+                            self.now.date(), transport)
+                transport.assert_not_called()
+            for count in (3, 5, 6, 7):
+                transport = Mock()
+                notice = json.dumps(dict(text="Resumen", verified=self.dates[:count]))
+                complete = deliver(env | dict(AVISO=notice), self.now.date(), transport)
+                transport.assert_called_once()
+                self.assertEqual(complete, count == 7)
+                _, subject, content = transport.call_args.args
+                self.assertIn("/actions/runs/23", content)
+                self.assertIn(f"{count}/7", content)
+                self.assertIn("semanal" if complete else "incompleta", subject)
 
-    def test_single_message_with_run_link_and_sanitized_fallback(self):
-        for mode, result, body in ((self.base, "success", "Resumen"), ("diario", "failure", "Parcial"),
-                                   (self.base, "failure", "")):
+    def test_no_generic_notice_without_evidence(self):
+        for body in ("", "Resumen", {}, dict(text="", verified=self.dates), dict(text="Resumen", verified=[])):
             transport = Mock()
-            ok = deliver(self.mail | dict(ORDO_CORREO=mode, RESULTADO=result, AVISO=json.dumps(body)),
-                         self.now.date(), transport)
-            transport.assert_called_once()
-            _, subject, content = transport.call_args.args
-            self.assertEqual(ok, result == "success")
-            self.assertIn("/actions/runs/23", content)
-            self.assertIn(body or "no se confirman faltantes", content)
-            self.assertIn("semanal" if ok else "incompleta", subject)
+            with self.assertRaises(GmailError):
+                deliver(self.mail | dict(AVISO=json.dumps(body)), self.now.date(), transport)
+            transport.assert_not_called()
+
+    def test_new_format_pilot_requires_explicit_key_matching_prior_success(self):
+        original = "ordo-" + self.base
+        key = original + "-ensayo-12"
+        env = self.mail | dict(ORDO_CORREO=key, ORDO_REVALIDAR=key)
+        inputs = dict(clave=key, lote=json.dumps(self.packet))
+        self.assertEqual(validate(inputs, env, self.now)[0], self.base)
+        previous = dict(display_title=original, status="completed", id=12, conclusion="success")
+        current = dict(id=23, display_title=key)
+        for prior in (previous, previous | dict(id=14), previous | dict(conclusion="failure")):
+            client = Mock()
+            client.open.return_value = io.BytesIO(json.dumps(dict(
+                total_count=2, workflow_runs=[prior, current])).encode())
+            if prior == previous:
+                check_unique(self.base, env, client)
+            else:
+                with self.assertRaises(ValueError):
+                    check_unique(self.base, env, client)
+        transport = Mock()
+        deliver(env | dict(AVISO=json.dumps(dict(text="Ensayo", verified=self.dates))), self.now.date(), transport)
+        self.assertTrue(transport.call_args.args[1].startswith("[PRUEBA]"))

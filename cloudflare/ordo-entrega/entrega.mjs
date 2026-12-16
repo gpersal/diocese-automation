@@ -153,7 +153,8 @@ export async function runWeek(step, event, env, api = fetch, clock = Date.now) {
   const clave = event.instanceId;
   const daily = slots.some(slot => clave === original + "-" + slot);
   const recheck = !daily && clave !== original;
-  if (recheck && !new RegExp("^" + original + "-verificar-[1-9][0-9]{0,15}$").test(clave))
+  const pilot = clave.startsWith(original + "-ensayo-");
+  if (recheck && !new RegExp("^" + original + "-(?:verificar|ensayo)-[1-9][0-9]{0,15}$").test(clave))
     throw Error("identificador_no_valido");
   const plan = await step.do("Comprobar permiso y cuota", once, async () => {
     const allowed = daily ? env.ORDO_HABILITADO === "diario" &&
@@ -173,8 +174,8 @@ export async function runWeek(step, event, env, api = fetch, clock = Date.now) {
         runs.workflow_runs.some(run => run.display_title.startsWith(original + "-") || run.status !== "completed"))
       throw Error("revision_previa_o_en_curso");
     const previous = runs.workflow_runs.filter(run => run.display_title === original);
-    if (recheck ? previous.length !== 1 || previous[0].conclusion !== "failure" ||
-        clave !== original + "-verificar-" + previous[0].id : previous.length > 0)
+    if (recheck ? previous.length !== 1 || previous[0].conclusion !== (pilot ? "success" : "failure") ||
+        clave !== original + (pilot ? "-ensayo-" : "-verificar-") + previous[0].id : previous.length > 0)
       throw Error("revision_previa_o_en_curso");
     return { reason: await quota(env.BROWSER), pending: dates, reused: [] };
   });

@@ -67,7 +67,7 @@ def card(day):
     </td></tr>"""
 
 
-def render(week, base, link, complete):
+def render(week, base, link, complete, verified=None):
     start = date.fromisoformat(base)
     days = week["days"]
     if [day["date"] for day in days] != [(start + timedelta(days=i)).isoformat() for i in range(1, 8)]:
@@ -88,6 +88,10 @@ def render(week, base, link, complete):
         for item in week["issues"])
     notes = '<h3>Incidencias y comprobaciones pendientes</h3>' + diagnostic if diagnostic else ""
     warning = "" if complete else '<p style="color:#902d24"><b>Lectura incompleta.</b> Lo no verificado no se considera faltante.</p>'
+    if verified is not None:
+        pending = [d["date"] for d in days if d["date"] not in verified]
+        detail = " Sin verificar: " + ", ".join(pending) + "." if pending else ""
+        warning = f'<p><b>Fechas verificadas: {len(verified)}/7.</b>{e(detail)}</p>' + warning
     counts = week["counts"]
     span = (str((start + timedelta(days=1)).day) if (start + timedelta(days=1)).month ==
             (start + timedelta(days=7)).month else short(1))

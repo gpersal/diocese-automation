@@ -458,12 +458,21 @@ def panel_inputs_verified(report, panel, diagnostics):
     )
 
 
-def remote_inputs_verified(report, panel, diagnostics):
-    # Editorial conflicts or a missing author must not hide successful acquisition.
-    return panel_inputs_verified(report, panel, diagnostics) and all(
-        day["ordo"]["status"] == "verificado"
+def verified_dates(report, panel):
+    """Technical coverage, independent of whether an editor has created a day."""
+    if (panel.get("source") != "panel-readonly-playwright" or
+            any(not stage["observed"] or stage["coverage"] not in
+                {"cobertura_verificada", "identidades_no_validas"}
+                for stage in report["catalogue_stage"].values())):
+        return []
+    return [day["date"] for day in report["days"] if (
+        day["ordo"]["status"] == "verificado" and day["ordo"]["citation"]
         and day["ordo"]["provenance"].get("acquisition") == "browser_run"
-        and day["saint_selection"]["status"] != "sin_verificar" for day in report["days"])
+        and day["saint_selection"]["status"] != "sin_verificar"
+        and day["assignment"]["status"] in {"presente", "faltante", "ambiguo"}
+        and all(item["status"] != "sin_verificar" or item.get("reason") in
+                {"ficha_relacionada", "variante_de_tiempo_no_acreditada"}
+                for item in day["catalogue"]))]
 
 
 def main():
@@ -502,15 +511,22 @@ def main():
             {**item, "status": "sin_verificar"} for item in report["items"]
             if item["status"] not in {"encontrado", "ambiguo"}]}), encoding="utf-8")
     else:
+        if args.check_remote:
+            report["verified_dates"] = verified_dates(report, inputs[2])
         (args.directory / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         print(github_summary(report), end="", flush=True)
         if private:
             alarma_revision.save(Path(os.environ["RUNNER_TEMP"]) / "revision-privada.json",
                                  args.as_of, reviews, os.environ["GITHUB_RUN_ID"])
-        if args.check_remote and not remote_inputs_verified(report, inputs[2], inputs[5]):
-            print("::error::Lectura remota incompleta. Consulte las siete fechas y el diagnóstico del resumen.",
-                  file=sys.stderr)
-            raise SystemExit(1)
+        if args.check_remote:
+            verified = report["verified_dates"]
+            missing = [d for d in window(args.as_of)[:3] if d not in verified]
+            print(f"\nCobertura técnica: {len(verified)}/7. Fechas verificadas: {', '.join(verified) or 'ninguna'}.")
+            if missing:
+                print("Correo omitido. Sin verificar en D+1 a D+3: " + ", ".join(missing))
+                print("::error::No se pudieron verificar las tres fechas inmediatas.", file=sys.stderr)
+                raise SystemExit(1)
+            print("D+1 a D+3 verificados. Se permite el aviso si está autorizado.")
 
 
 if __name__ == "__main__":

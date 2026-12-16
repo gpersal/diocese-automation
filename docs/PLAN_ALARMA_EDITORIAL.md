@@ -16,7 +16,10 @@ aviso de las 09:37. Quedan [pendientes editoriales](TODO.md); los avisos diarios
 
 **Decisión del 16 de diciembre.** Gmail es el canal principal y el resumen de GitHub el
 respaldo técnico. Configuración preparada, no activada: 06:30 en Bogotá, 07:30 y 08:30
-solo para recuperación. Una incidencia editorial no provoca otro intento. Consultar la
+solo para recuperación. Máximo un envío diario aceptado por Gmail. Solo enviar si se
+verificaron técnicamente **mañana, pasado mañana y el tercer día** (D+1 a D+3).
+Los cuatro días lejanos pueden quedar sin verificar; seis fechas cualesquiera no bastan.
+Una incidencia editorial no provoca otro intento. Consultar la
 [matriz de turnos y entrega](runbook/ENTREGA_ORDO_CLOUDFLARE.md#turnos-y-entrega)
 antes de habilitar producción. La pantalla privada y el guardado de días son independientes.
 

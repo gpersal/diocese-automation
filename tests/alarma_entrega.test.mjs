@@ -211,6 +211,25 @@ test("la segunda prueba requiere permiso exacto, un fallo previo y ninguna reval
   assert.equal(allowed.packets[0].clave, clave);
 });
 
+test("ensayo de formato: permiso fechado, éxito original y sin otras repeticiones", async () => {
+  const first = {display_title: event.instanceId, status: "completed", id: 23, conclusion: "success"};
+  const key = first.display_title + "-ensayo-23";
+  const check = (runs, permission = key) => {
+    const f = fixture({event: {...event, instanceId:key}, history: {total_count:runs.length, workflow_runs:runs}});
+    f.env.ORDO_HABILITADO = permission;
+    return f;
+  };
+  for (const f of [check([]), check([first], "diario"), check([first], base), check([{...first, id: 42}]),
+    check([{...first, conclusion:"failure"}]), check([first, {...first, display_title:key}])]) {
+    await assert.rejects(f.run);
+    assert.deepEqual(f.calls, []);
+  }
+  const f = check([first]);
+  await f.run();
+  assert.equal(f.packets[0].clave, key);
+  assert.equal(f.calls.filter(c => c === "browser").length, 1);
+});
+
 test("cuota insuficiente, desconocida o en uso: cero sesiones, siete diagnósticos", async () => {
   for (const quota of [{}, { usedBrowserTimeSeconds: 564, activeSessions: [] },
     { usedBrowserTimeSeconds: 1, activeSessions: [{}] },

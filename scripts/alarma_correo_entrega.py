@@ -1,6 +1,6 @@
 """Single gated delivery from the protected alarma-correo job."""
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import json
 import os
 import re
@@ -15,7 +15,7 @@ def deliver(env, today, transport=send_email):
     base = env.get("FECHA_REVISION", "")
     recheck = env.get("ORDO_REVALIDAR", "")
     allowed = (env.get("ORDO_CORREO") == recheck and
-               re.fullmatch("ordo-" + today.isoformat() + r"-verificar-[1-9][0-9]{0,15}", recheck)
+               re.fullmatch("ordo-" + today.isoformat() + r"-(?:verificar|ensayo)-[1-9][0-9]{0,15}", recheck)
                if recheck else env.get("ORDO_CORREO") in (base, "diario"))
     if not (base == today.isoformat() and allowed
             and env.get("GITHUB_RUN_ATTEMPT") == "1" and env.get("GITHUB_REF") == "refs/heads/main"
@@ -29,24 +29,32 @@ def deliver(env, today, transport=send_email):
         body = json.loads(env.get("AVISO", ""))
     except ValueError:
         body = None
-    week = body.get("week") if isinstance(body, dict) else None
-    if isinstance(body, dict):
-        body = body.get("text")
-    complete = env.get("RESULTADO") == "success"
+    if not isinstance(body, dict) or env.get("RESULTADO") != "success":
+        raise GmailError("Informe no disponible. Consultar el resumen de GitHub.")
+    dates = [(today + timedelta(days=i)).isoformat() for i in range(1, 8)]
+    verified = body.get("verified")
+    if (not isinstance(verified, list) or verified[:3] != dates[:3]
+            or verified != [day for day in dates if day in verified]):
+        raise GmailError("Sin evidencia suficiente de las tres fechas inmediatas.")
+    week = body.get("week")
+    complete = len(verified) == 7
+    body = body.get("text")
     if not isinstance(body, str) or not body or len(body) > 24000:
-        complete = False
-        body = "No se recuperó el informe de las siete fechas. Revisar la ejecución; no se confirman faltantes."
+        raise GmailError("Informe no disponible. Consultar el resumen de GitHub.")
     slot = env.get("ORDO_TURNO")
-    if slot and (slot not in ("0630", "0730", "0830") or env.get("ORDO_CORREO") != "diario"
-                 or recheck or (slot != "0830" and not complete)):
+    if (slot and (slot not in ("0630", "0730", "0830") or env.get("ORDO_CORREO") != "diario" or recheck)
+            or not slot and env.get("ORDO_CORREO") == "diario"):
         raise GmailError("Turno sin autorización para enviar este informe.")
     status = "Revisión semanal" if complete else "Revisión incompleta"
     subject = f"Dios Hoy | {status} del {base}" + (" (segunda prueba)" if recheck else "")
+    if "-ensayo-" in recheck:
+        subject = f"[PRUEBA] Dios Hoy | {status} del {base}"
+    body = f"Fechas verificadas: {len(verified)}/7. Las tres próximas fechas están verificadas.\n\n" + body
     link = "https://github.com/gpersal/diocese-automation/actions/runs/" + env["GITHUB_RUN_ID"]
     options = {}
     if week:
         try:
-            html = render(week, base, link, complete)
+            html = render(week, base, link, complete, verified)
             if len(html.encode()) < 94000:
                 options["html"] = html
         except (KeyError, ValueError, TypeError, IndexError, AttributeError):

@@ -9,7 +9,7 @@ import sys
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from alarma_lanzar import BOGOTA, prepare, week
-from alarma_operativa import ACI_DAY_ALIASES, load, notice
+from alarma_operativa import ACI_DAY_ALIASES, load, notice, window
 from alarma_ordo_fuente import capture_time
 from panel_catalog_match import saint_key
 
@@ -20,7 +20,7 @@ SLOTS = ("0630", "0730", "0830")
 
 def recheck_key(base, env):
     key = env.get("ORDO_REVALIDAR", "")
-    if key and not re.fullmatch("ordo-" + base + r"-verificar-[1-9][0-9]{0,15}", key):
+    if key and not re.fullmatch("ordo-" + base + r"-(?:verificar|ensayo)-[1-9][0-9]{0,15}", key):
         raise ValueError("revalidacion_no_autorizada")
     return key
 
@@ -127,7 +127,9 @@ def check_unique(base, env, opener=None):
         return
     recheck = recheck_key(base, env)
     first = [run for run in runs if run["display_title"] == original]
-    repeats = [run for run in runs if run["display_title"].startswith(original + "-verificar-")]
+    repeats = [run for run in runs if run["display_title"].startswith(original + "-")]
+    pilot = recheck.startswith(original + "-ensayo-")
+    purpose = "ensayo" if pilot else "verificar"
     selected = repeats if recheck else first
     if (history["total_count"] != len(runs) or len(selected) != 1
             or any(r["display_title"].startswith(original + "-" + s) for s in SLOTS for r in runs)
@@ -135,8 +137,8 @@ def check_unique(base, env, opener=None):
             or selected[0]["display_title"] != (recheck or original)
             or (not recheck and repeats)
             or (recheck and (len(first) != 1 or first[0].get("status") != "completed"
-                             or first[0].get("conclusion") != "failure"
-                             or recheck != f"{original}-verificar-{first[0]['id']}"))):
+                             or first[0].get("conclusion") != ("success" if pilot else "failure")
+                             or recheck != f"{original}-{purpose}-{first[0]['id']}"))):
         raise ValueError("duplicado_o_historial_incompleto")
 
 
@@ -248,12 +250,15 @@ def main():
         report = load(Path(sys.argv[2]))
         if report.get("as_of") != os.environ["ALARMA_AS_OF"]:
             raise ValueError("fecha_no_valida")
+        verified = report.get("verified_dates", [])
+        if not all(d in verified for d in window(report["as_of"])[:3]):
+            return
         body = message(report)
         if len(body) > 24000:
             body = body[:23900] + "\nInforme recortado. Consulte el resumen de Actions."
-        envelope = json.dumps({"text": body, "week": email_week(report)})
+        envelope = json.dumps({"text": body, "week": email_week(report), "verified": verified})
         if len(envelope.encode()) > 90000:
-            envelope = json.dumps(body)
+            envelope = json.dumps({"text": body, "verified": verified})
         append("GITHUB_OUTPUT", "aviso=" + envelope)
     else:
         raise ValueError("modo_no_valido")
