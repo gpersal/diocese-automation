@@ -35,6 +35,8 @@ GET_RETRIES = int(os.getenv("DIOCESIS_GET_RETRIES", "2"))
 GET_RETRY_WAIT = float(os.getenv("DIOCESIS_GET_RETRY_WAIT", "3"))
 LOGIN_TIMEOUT = int(os.getenv("DIOCESIS_LOGIN_TIMEOUT", "45"))
 LOGIN_COMMAND_TIMEOUT = 20
+LOGIN_PAGE_LOAD_TIMEOUT = 30
+LOGIN_TRANSPORT_MARGIN = 5
 LOGIN_MAX_ATTEMPTS = 3
 CHROME_STOP_TIMEOUT = 3
 PANEL_TZ = ZoneInfo("America/Bogota")
@@ -371,8 +373,19 @@ def do_login(driver, logger):
             )
         )
 
-    logger.info("login_paso=navegar")
-    driver.get(LOGIN_URL)
+    page_load_timeout = min(PAGE_LOAD_TIMEOUT, LOGIN_PAGE_LOAD_TIMEOUT)
+    driver.set_page_load_timeout(page_load_timeout)
+    config = driver.command_executor.client_config
+    command_timeout = config.timeout
+    logger.info("login_paso=navegar timeout_segundos=%s", page_load_timeout)
+    # Let ChromeDriver report a page timeout before the local HTTP request expires.
+    config.timeout = max(command_timeout, page_load_timeout + LOGIN_TRANSPORT_MARGIN)
+    try:
+        driver.get(LOGIN_URL)
+    finally:
+        config.timeout = command_timeout
+    driver.set_page_load_timeout(min(PAGE_LOAD_TIMEOUT, command_timeout - LOGIN_TRANSPORT_MARGIN))
+
     logger.info("login_paso=esperar_formulario")
     login_wait = WebDriverWait(driver, LOGIN_TIMEOUT)
     email, password, submit = login_wait.until(login_form)
@@ -437,7 +450,6 @@ def open_authenticated_browser(options, logger):
             # The non-persistent executor reads these settings for every command.
             # Retry the browser session, not a potentially non-idempotent HTTP command.
             config.init_args_for_pool_manager = {"init_args_for_pool_manager": {"retries": False}}
-            driver.set_page_load_timeout(min(PAGE_LOAD_TIMEOUT, LOGIN_COMMAND_TIMEOUT - 5))
             do_login(driver, logger)
             driver.set_page_load_timeout(PAGE_LOAD_TIMEOUT)
             config.timeout = old_timeout

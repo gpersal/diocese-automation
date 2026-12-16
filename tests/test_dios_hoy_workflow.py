@@ -71,20 +71,43 @@ class LoginTests(unittest.TestCase):
         sessions[1].quit.assert_not_called()
         self.assertEqual(sessions[1].command_executor.client_config.timeout, 120)
 
-    def test_timeout_waiting_for_form_does_not_submit(self):
+    def test_login_navigation_budget_is_restored_before_waiting_for_form(self):
         driver = Mock()
         driver.current_url = app.LOGIN_URL
         driver.execute_script.return_value = "interactive"
+        config = driver.command_executor.client_config
+        config.timeout = 20
         wait = Mock()
 
+        def navigate(url):
+            self.assertEqual(url, app.LOGIN_URL)
+            driver.set_page_load_timeout.assert_called_once_with(30)
+            self.assertEqual(config.timeout, 35)
+
         def check_form(predicate):
+            self.assertEqual(config.timeout, 20)
+            self.assertEqual([call.args for call in driver.set_page_load_timeout.call_args_list], [(30,), (15,)])
             self.assertFalse(predicate(driver))
             raise TimeoutException()
 
+        driver.get.side_effect = navigate
         wait.until.side_effect = check_form
         with patch.object(app, "WebDriverWait", return_value=wait):
             with self.assertRaises(TimeoutException):
                 app.do_login(driver, logging.getLogger("test_dios_hoy"))
+        driver.find_element.assert_not_called()
+
+    def test_navigation_timeout_restores_http_budget_without_touching_form(self):
+        driver = Mock()
+        config = driver.command_executor.client_config
+        config.timeout = 20
+        driver.get.side_effect = TimeoutException()
+        with patch.object(app, "PAGE_LOAD_TIMEOUT", 25), patch.object(app, "WebDriverWait") as wait:
+            with self.assertRaises(TimeoutException):
+                app.do_login(driver, logging.getLogger("test_dios_hoy"))
+        driver.set_page_load_timeout.assert_called_once_with(25)
+        self.assertEqual(config.timeout, 20)
+        wait.assert_not_called()
         driver.find_element.assert_not_called()
 
     def test_unsafe_login_is_not_retried(self):
