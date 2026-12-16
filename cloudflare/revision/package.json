@@ -2,7 +2,7 @@
   "name": "diocesis-revision-editorial",
   "version": "1.0.0",
   "scripts": {
-    "test": "node --test revision.test.mjs",
+    "test": "node --test revision.test.mjs turnos.test.mjs",
     "check": "wrangler deploy --dry-run"
   },
   "type": "module",

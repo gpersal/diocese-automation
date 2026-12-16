@@ -29,6 +29,8 @@ jobs:
       actions: read
     outputs:
       fecha: ${{ steps.validar.outputs.base }}
+      turno: ${{ steps.validar.outputs.turno }}
+      lectura: ${{ steps.revisar.outcome }}
       aviso: ${{ steps.revisar.outputs.aviso }}
       trasladar: ${{ steps.conexion.outputs.trasladar }}
       probe: ${{ steps.conexion.outputs.probe }}
@@ -50,6 +52,7 @@ jobs:
         id: validar
         env:
           ORDO_ACTOR_ID: ${{ vars.ORDO_ACTOR_ID }}
+          ORDO_CORREO: ${{ vars.ORDO_CORREO }}
           ORDO_REVALIDAR: ${{ vars.ORDO_REVALIDAR }}
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/alarma_entrega.py recibir
@@ -104,6 +107,7 @@ jobs:
       actions: read
     outputs:
       aviso: ${{ steps.revisar.outputs.aviso }}
+      lectura: ${{ steps.revisar.outcome }}
     steps: *lectura
 
   correo:
@@ -112,7 +116,12 @@ jobs:
       ${{ !cancelled() && github.run_attempt == '1' && github.ref == 'refs/heads/main' &&
           needs.revision.outputs.fecha != '' &&
           ((vars.ORDO_REVALIDAR == '' && inputs.clave == format('ordo-{0}', needs.revision.outputs.fecha) &&
-            (vars.ORDO_CORREO == needs.revision.outputs.fecha || vars.ORDO_CORREO == 'diario')) ||
+            vars.ORDO_CORREO == needs.revision.outputs.fecha) ||
+           (vars.ORDO_REVALIDAR == '' && vars.ORDO_CORREO == 'diario' && needs.revision.outputs.turno != '' &&
+            inputs.clave == format('ordo-{0}-{1}', needs.revision.outputs.fecha, needs.revision.outputs.turno) &&
+            (needs.revision.outputs.turno == '0830' ||
+             (needs.revision.outputs.lectura == 'success' && needs.revision.outputs.aviso != '') ||
+             (needs.recuperacion.outputs.lectura == 'success' && needs.recuperacion.outputs.aviso != ''))) ||
            (vars.ORDO_REVALIDAR == inputs.clave && vars.ORDO_CORREO == inputs.clave)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -124,12 +133,15 @@ jobs:
           sparse-checkout: |
             scripts/gmail_alarma.py
             scripts/alarma_correo_entrega.py
+            scripts/alarma_correo_html.py
           sparse-checkout-cone-mode: false
       - name: Enviar un único resumen o diagnóstico con Gmail
+        id: enviar
         env:
           FECHA_REVISION: ${{ needs.revision.outputs.fecha }}
           AVISO: ${{ needs.recuperacion.outputs.aviso || needs.revision.outputs.aviso }}
-          RESULTADO: ${{ needs.revision.outputs.trasladar == 'true' && needs.recuperacion.result || needs.revision.result }}
+          RESULTADO: ${{ needs.revision.outputs.trasladar == 'true' && needs.recuperacion.outputs.lectura || needs.revision.outputs.lectura }}
+          ORDO_TURNO: ${{ needs.revision.outputs.turno }}
           ORDO_CORREO: ${{ vars.ORDO_CORREO }}
           ORDO_REVALIDAR: ${{ vars.ORDO_REVALIDAR }}
           ALARMA_GMAIL_CLIENT_ID: ${{ vars.ALARMA_GMAIL_CLIENT_ID }}
@@ -140,3 +152,6 @@ jobs:
         run: |
           set -o pipefail
           python3 scripts/alarma_correo_entrega.py | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Gmail no aceptó el envío
+        if: ${{ failure() && steps.enviar.outputs.rechazado == 'true' }}
+        run: echo 'No hubo aceptación de Gmail. Se permite el siguiente turno si lo hay.' >> "$GITHUB_STEP_SUMMARY"

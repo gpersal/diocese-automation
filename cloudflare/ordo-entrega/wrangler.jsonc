@@ -12,5 +12,9 @@
     "binding": "SEMANA",
     "class_name": "EntregaOrdo"
   }],
+  "durable_objects": {
+    "bindings": [{ "name": "LECTURAS", "class_name": "LecturasDiarias" }]
+  },
+  "migrations": [{ "tag": "lecturas-v1", "new_sqlite_classes": ["LecturasDiarias"] }],
   "triggers": { "crons": [] }
 }

@@ -8,6 +8,7 @@ import sys
 from zoneinfo import ZoneInfo
 
 from gmail_alarma import GmailError, gmail_settings, send_email
+from alarma_correo_html import render
 
 
 def deliver(env, today, transport=send_email):
@@ -28,14 +29,29 @@ def deliver(env, today, transport=send_email):
         body = json.loads(env.get("AVISO", ""))
     except ValueError:
         body = None
+    week = body.get("week") if isinstance(body, dict) else None
+    if isinstance(body, dict):
+        body = body.get("text")
     complete = env.get("RESULTADO") == "success"
     if not isinstance(body, str) or not body or len(body) > 24000:
         complete = False
         body = "No se recuperó el informe de las siete fechas. Revisar la ejecución; no se confirman faltantes."
+    slot = env.get("ORDO_TURNO")
+    if slot and (slot not in ("0630", "0730", "0830") or env.get("ORDO_CORREO") != "diario"
+                 or recheck or (slot != "0830" and not complete)):
+        raise GmailError("Turno sin autorización para enviar este informe.")
     status = "Revisión semanal" if complete else "Revisión incompleta"
     subject = f"Dios Hoy | {status} del {base}" + (" (segunda prueba)" if recheck else "")
     link = "https://github.com/gpersal/diocese-automation/actions/runs/" + env["GITHUB_RUN_ID"]
-    transport(settings, subject, body + "\n\nEjecución en GitHub: " + link)
+    options = {}
+    if week:
+        try:
+            html = render(week, base, link, complete)
+            if len(html.encode()) < 94000:
+                options["html"] = html
+        except (KeyError, ValueError, TypeError, IndexError, AttributeError):
+            pass  # The plain alternative must survive a malformed presentation.
+    transport(settings, subject, body + "\n\nEjecución en GitHub: " + link, **options)
     return complete
 
 
@@ -43,6 +59,9 @@ if __name__ == "__main__":
     try:
         complete = deliver(os.environ, datetime.now(ZoneInfo("America/Bogota")).date())
     except GmailError as error:
+        if not error.unconfirmed and os.environ.get("GITHUB_OUTPUT"):
+            with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+                print("rechazado=true", file=output)
         sys.exit(f"Gmail: {error} Verificar el buzón antes de repetir.")
     except Exception:
         sys.exit("Gmail: envío no confirmado. No repetir automáticamente.")
