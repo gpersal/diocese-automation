@@ -45,14 +45,19 @@ explícita para esa fecha y esa propuesta permite pasar al guardado, si la escri
 está habilitada. Si algo cambia se requiere revisar de nuevo. Ver el
 [procedimiento de aprobación](../specs/revision_anticipada_dios_hoy.spec.md#armado-con-fichas-existentes).
 
+El diseño aprobado muestra las imágenes existentes junto a las fichas, las alternativas
+cuando las haya y las acciones «Confirmar creación» y «Dejar pendiente». Un logo anterior
+no bloquea la propuesta. Si falta identificar la variante de ilustración, resolver la
+selección antes de habilitar la confirmación.
+
 | Campo de «Dios Hoy» | Valor y procedencia |
 | --- | --- |
 | Fecha | Fecha civil confirmada en el Ordo y en el calendario del panel, en `America/Bogota`. |
 | Título del día | Extraer del Ordo el encabezado literal, nombre de la celebración, rango si figura, tiempo, semana si aplica y variante. Conservar el encabezado como evidencia y generar el título del portal según las [reglas litúrgicas](../liturgia/TIEMPOS_LITURGICOS_Y_TITULOS.md#2-reglas-de-título-del-día-formato), sin copiar abreviaturas o metadatos del encabezado. |
 | Color del día | Extraer todos los colores que indica el Ordo y su relación con la celebración o variante. Si hay un color inequívoco, mapearlo a la etiqueta exacta del panel; si hay alternativas, aplicar solo una regla editorial aprobada. Si corresponde usar el valor por defecto del portal, registrarlo como tal y verificar qué color quedó aplicado; si no se puede verificar, no tratar el armado como confirmado. |
-| Evangelio del día | Asociar la ficha existente verificada por cita completa y variante del Ordo; no copiar su texto. |
+| Evangelio del día | Buscar por pasaje y variante de lectura del Ordo. Verificar la [cita literal y la ilustración](../specs/revision_anticipada_dios_hoy.spec.md#citas-y-variantes-editoriales) de la ficha elegida; no copiar su texto. |
 | Santo del día | Asociar la ficha existente del santo seleccionado bajo la prioridad Ordo y respaldo ACI Prensa. |
-| Autor | Usar el nombre del obispo en la configuración de la Diócesis: `Monseñor [NOMBRE_COMPLETO]`. No se extrae del Ordo. |
+| Autor | Leer la variable de GitHub Actions `DIOCESIS_AUTHOR_NAME` con el nombre del obispo de Neiva en formato `Monseñor [NOMBRE_COMPLETO]`. No se extrae del Ordo. |
 | Reflexión del día | Insertar en el editor el literal `Reflexión del día:`. Es un marcador fijo de la Diócesis, no texto que se extraiga del Ordo. El workflow existente agrega el video posteriormente. |
 
 - Solo considerar fechas D+1 a D+7 con cita, evangelio, santo aplicable y campos obligatorios (título, fecha, autor y reflexión base) verificados. Usar el color conforme a la regla del Ordo. No crear fichas ni completar por inferencia. Ante datos ambiguos, ausentes o no verificables, informar y no escribir.

@@ -29,11 +29,11 @@ URL del módulo:
 
 Flujo:
 1. Verificar si ya existe el evangelio usando el cuadro de búsqueda.
-   - Usar expresiones para consultar y luego validar resultados con capítulo y versículo.
+   - Buscar con y sin espacio tras la coma. Validar el pasaje completo y conservar la cita literal de cada ficha. Aplicar las [reglas de variantes editoriales](../specs/revision_anticipada_dios_hoy.spec.md#citas-y-variantes-editoriales) antes de proponer un alta.
 2. Si no existe: click en `Agregar evangelio`.
 3. Campos:
    - `Título` (requerido): frase corta que resuma (p.ej. “Parábola del sembrador”).
-   - `Cita bíblica` (requerido): p.ej. “Mateo 4, 5-8”.
+   - `Cita bíblica` (requerido): identificador literal único. Usar el nombre completo del libro y un espacio tras la coma, p. ej. `Mateo 4, 5-8`. No crear una ficha cambiando solo el espaciado.
    - `Evangelio según` (requerido): seleccionar una opción entre:
      - `San Mateo`, `San Marcos`, `San Lucas`, `San Juan`.
    - `Imagen del evangelio` (requerido):

@@ -19,8 +19,38 @@ La [adquisición directa por Cloudflare Browser Run](../ARQUITECTURA_EJECUCION_R
 - **Ordo:** obtener automáticamente las citas del Ordo Colombiano vigente para D+1 a D+7 mediante el flujo descrito abajo. No pedir confirmación o carga de citas antes de cada corrida, tampoco en el primer piloto. Se necesita la cita, no el texto completo. Guadalupe usa `Lc 1,39-47`; el rango distinto del resumen es una discrepancia documentada, no un pendiente. Para el 16 de diciembre de 2026, usar `Lc 7,19-23` solo con evidencia de «Lecturas del día» del Ordo y conservar `Lc 7,18b-23` como cita del resumen.
 - **Santo del día, primero el Ordo:** si el Ordo vigente indica explícitamente una celebración, memoria o conmemoración de un santo aplicable a Neiva para la fecha, esa identidad tiene prioridad. No contar menciones en notas históricas, aniversarios o calendarios de otras jurisdicciones. Si hay varias opciones aplicables y no se puede resolver su prioridad, conservarlas como caso editorial sin seleccionar una por orden de aparición.
 - **ACI Prensa / EWTN News Español:** consultar todas las fechas, reutilizando la descarga de cada mes. Un santo propio inequívoco del Ordo tiene prioridad para el cotejo. Mostrarlo primero como «Santo (Ordo)» y conservar los demás nombres de ACI como «Santo», sin duplicados conocidos ni etiquetas de provisionalidad. Cuando no hay santo propio, cotejar todos los candidatos de ACI. Si falla el Ordo, conservar los nombres sin dar por cerrada la selección ni afirmar faltantes. Solo usar equivalencias verificadas, incluidos títulos litúrgicos conocidos. La [ruta mensual legada](../fuentes/ACIPRENSA.md#migración-a-ewtn-news-español) se admite mientras la respuesta y su paginación sean verificables. Una redirección a la portada, formato no reconocido, mes incompleto o vacío no acreditado es `sin_verificar`. Reservar `sin_santo_en_aci` para una consulta que sí permite confirmar que la fecha no tiene candidatos.
-- **Catálogo:** `encontrado` requiere una coincidencia única con evidencia suficiente. `presente_sin_unicidad` indica una ficha identificada sin cobertura suficiente para descartar otra. `ambiguo` indica al menos dos fichas distintas con la misma clave, no necesariamente textos idénticos. Ninguno de estos dos últimos estados permite elegir una ficha automáticamente. `faltante` exige cobertura acreditada y búsqueda dirigida completada. Si la búsqueda falla o el inventario y la búsqueda se contradicen, conservar la evidencia y no declarar ausencia.
+- **Catálogo:** `encontrado` requiere una coincidencia inequívoca con evidencia suficiente. `presente_sin_unicidad` indica una ficha observada sin cobertura suficiente para descartar otra coincidencia. `ambiguo` indica varias fichas compatibles. Para evangelios se comparan pasajes normalizados, por lo que ninguno de estos estados demuestra que haya citas literales duplicadas. No elegir automáticamente en ninguno de estos dos estados. `faltante` exige cobertura acreditada y búsqueda dirigida completada. Si la búsqueda falla o el inventario y la búsqueda se contradicen, conservar la evidencia y no declarar ausencia.
 - **Asignaciones:** informar aparte si existe el día y qué referencias tiene asignadas. Un día sin asignación no prueba una ausencia del catálogo. `ya_asignado` requiere asociaciones comprobadas. Para el primer corte de armado, `listo_para_armar` requiere ambas fichas y ausencia confirmada del día. Un registro existente incompleto se reporta sin sobrescribir; no guardar ni actualizar en `solo_resumen`.
+
+## Citas y variantes editoriales
+
+Regla comunicada por el responsable el 16 de diciembre de 2026 para las fases 2 y 3.
+No se ensayó la restricción de unicidad creando fichas en el panel.
+
+| Dato | Uso |
+| --- | --- |
+| Cita del Ordo | Determina el pasaje y la variante de lectura para la celebración. Conservar la referencia original de la fuente. |
+| Cita literal del panel | Identificador editorial único, incluidos los espacios. Conservar la cadena exacta junto con el ID de ficha en el contexto privado. `Lucas 1,5-25` y `Lucas 1, 5-25` son valores distintos. |
+| Pasaje normalizado | Permite buscar por libro, capítulo, versículos y segmentos aunque cambien las abreviaturas o el espaciado. **No** identifica una ficha concreta ni prueba que haya duplicados. |
+| Variante editorial | Distingue fichas del mismo pasaje por tiempo litúrgico e ilustración. No confundirla con una forma larga o breve de la lectura. |
+
+1. Para nuevas citas, usar el nombre completo del evangelista y un espacio después de la coma:
+   `Lucas 1, 5-25`. Buscar también grafías anteriores antes de proponer un alta. No corregir
+   en masa, fusionar, eliminar ni crear otra ficha cambiando solo espacios.
+2. Comparar el pasaje completo, conservar las grafías encontradas y distinguir los IDs.
+   Que el texto literal sea único no garantiza que exista una sola ilustración del pasaje.
+   Una referencia truncada, ilegible o reconstruida no acredita su espaciado original.
+3. **Anunciación (Lucas 1, 26-38).** Hay dos fichas deliberadas: ilustración de Adviento e
+   ilustración de Cuaresma. Para el 20 de diciembre de 2026, IV domingo de Adviento, proponer
+   la de Adviento. En Cuaresma proponer la de Cuaresma. No inferir cuál es cuál por el espacio,
+   el orden de los resultados, el color ni la antigüedad del logo.
+4. Para proponer una variante, exigir que la correspondencia entre tiempo del Ordo, cita
+   literal, ficha e ilustración esté verificada. Si no consta o varias encajan, mostrar las
+   alternativas en privado para que el responsable identifique la correcta antes de confirmar.
+   No marcar faltante ni escoger la primera. Revalidar la ficha seleccionada, no solo el pasaje.
+
+La alarma vigente agrupa por pasaje. La resolución por ilustración y la vista previa son
+requisitos pendientes, no resultados de la prueba del 16.
 
 ## Abastecimiento automático de citas
 
@@ -38,7 +68,7 @@ La [adquisición directa por Cloudflare Browser Run](../ARQUITECTURA_EJECUCION_R
 
 ## Auditoría del catálogo
 
-Reutilizar `DIOCESIS_USERNAME` y `DIOCESIS_PASSWORD` en un workflow remoto manual y autorizado de solo lectura. El inventario inicial cuenta IDs únicos y agrupa candidatos a duplicado por nombre normalizado o cita exacta. Para tener un conteo completo, recorrer todas las páginas y reconciliar los IDs con el total del panel. La primera ejecución debe revisar los controles reales y confirmar si existe un total o una exportación oficial.
+Reutilizar `DIOCESIS_USERNAME` y `DIOCESIS_PASSWORD` en un workflow remoto manual y autorizado de solo lectura. Contar cada ID una vez. Para santos, revisar posibles duplicados por nombre normalizado. Para evangelios, agrupar por pasaje para estudiar variantes, no para declarar duplicados. Si dos IDs parecen tener la misma cita literal, verificar la lectura del campo original antes de concluir que hay una inconsistencia. Recorrer todas las páginas y conciliar los IDs con el total visible o una exportación oficial si existe.
 
 La auditoría editorial completa requiere leer cada ficha y las asociaciones del calendario de «Dios Hoy». Para evangelios, comprobar campos vacíos, cita, libro, variantes y diferencias del texto frente al Ordo o a la fuente aprobada. Una misma cita puede usarse en varias fechas. Para santos, contrastar biografía, identidad y fecha de celebración con ACI. Usar uno o más años de referencia para el cruce, incluidos los casos de 29 de febrero y memorias móviles si aplican. Los nombres alternativos y los homónimos requieren revisión. Reportar fechas del calendario con asociaciones ausentes o incoherentes. Validar una muestra y fijar el rango histórico antes de leer todo el catálogo. Mantener el detalle en un destino privado acordado.
 
@@ -55,14 +85,17 @@ no una función activa del piloto. En `solo_resumen` nunca se escribe.
 
 1. **Mostrar lo que existe.** Para cada fecha, distinguir el registro de Dios Hoy, sus
    asignaciones y las fichas del catálogo. Mostrar coincidencias, alternativas, fuentes y
-   dudas. Si existe el día, no sobrescribirlo. Si hay ambigüedad o datos obligatorios sin
+   dudas. Mostrar las imágenes de las alternativas para que se puedan comparar antes de
+   elegir. Si existe el día, no sobrescribirlo. Si hay ambigüedad o datos obligatorios sin
    verificar, indicar qué resolver y no habilitar la creación.
 2. **Mostrar lo que se guardaría.** Con el día ausente y las fichas verificadas, presentar
-   en una vista privada el título, fecha, Evangelio (nombre, cita completa y variante),
-   santo seleccionado, color, autor y reflexión inicial. No crear un borrador en el panel.
+   en una vista privada el título, fecha, Evangelio (nombre, cita literal y variante),
+   santo seleccionado, color, autor y reflexión inicial. Mostrar las imágenes existentes
+   para distinguir variantes. La antigüedad del logo no bloquea la propuesta ni obliga
+   a regenerar imágenes. No crear un borrador en el panel.
    `listo_para_armar` significa «listo para revisión», no permiso para guardar.
-3. **Pedir confirmación por fecha.** El responsable autenticado puede confirmar esa
-   propuesta o dejarla pendiente. Registrar quién confirmó, cuándo, la fecha y la versión
+3. **Pedir confirmación por fecha.** La interfaz aprobada ofrece al responsable autenticado
+   «Confirmar creación» y «Dejar pendiente». Registrar quién confirmó, cuándo, la fecha y la versión
    de la propuesta, incluidas las fichas elegidas. La aprobación es de un solo uso.
    Recibir o abrir el correo, el silencio, un rechazo o la confirmación de otra fecha
    no autorizan una escritura.

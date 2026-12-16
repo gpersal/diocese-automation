@@ -46,6 +46,30 @@ Feature: Revision editorial anticipada
     When se genera el reporte
     Then el evangelio figura presente_sin_unicidad y no se elige automáticamente
 
+  Scenario: La búsqueda por pasaje conserva las citas literales
+    Given dos fichas con las citas "Lucas 1,5-25" y "Lucas 1, 5-25"
+    When el Ordo indica "Lc 1,5-25"
+    Then se muestran ambas fichas con su espaciado original en la revisión privada
+    And no se declara un duplicado ni se propone una ficha nueva
+
+  Scenario: La ilustración de la Anunciación depende del tiempo litúrgico
+    Given dos fichas de la Anunciación con ilustraciones verificadas de Adviento y Cuaresma
+    When el Ordo indica "Lc 1,26-38" para el IV domingo de Adviento
+    Then se propone la ficha de Adviento independientemente de los espacios en su cita
+    And se conserva la de Cuaresma sin modificarla
+
+  Scenario: No se conoce la relación entre la ficha y su ilustración
+    Given varias fichas del mismo pasaje sin identificar la variante de la fecha
+    When se prepara la vista previa
+    Then se muestran las opciones y sus imágenes sin seleccionar la primera por defecto
+    And no se permite confirmar hasta identificar la ficha correcta
+
+  Scenario: El logo anterior no impide revisar el día
+    Given dos fichas verificadas cuyas imágenes llevan un logo anterior
+    When se presenta la propuesta de creación
+    Then se muestran las imágenes disponibles sin exigir su sustitución
+    And sigue siendo necesaria la confirmación de la persona responsable
+
   Scenario: La revisión no autoriza la creación del día
     Given ambas fichas verificadas, los campos completos y el día ausente
     When se prepara la revisión

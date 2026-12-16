@@ -44,22 +44,27 @@ Adviento; el 20 es el IV domingo de Adviento y del 21 al 23 son ferias de la IV 
 | 17 | Mt 1,1-17: encontrado. | Una ficha disponible; falta la alternativa Beata Matilde del Sagrado Corazón Téllez Robles. La propuesta de armado quedó bloqueada por falta de autor. |
 | 18 | Mt 1,18-24: encontrado. | Una ficha disponible; falta la Beata Julia Nemesia Valle. Hay una ficha relacionada con San Modesto: confirmar identidad, no declararlo faltante. |
 | 19 | Lc 1,5-25: presente, sin poder confirmar que sea único. | Una ficha de santo encontrada. |
-| 20 | Lc 1,26-38: varias coincidencias. Revisar cuál corresponde. | Una ficha de santo encontrada. |
+| 20 | Lc 1,26-38: dos variantes intencionales. Identificar la ficha con la ilustración de Adviento. | Una ficha de santo encontrada. |
 | 21 | Lc 1,39-45: presente, sin poder confirmar que sea único. | Una ficha de santo encontrada. |
 | 22 | Lc 1,46-56: presente, sin poder confirmar que sea único. | Una ficha de santo encontrada. |
 | 23 | Lc 1,57-66: presente, sin poder confirmar que sea único. | Una ficha de santo encontrada. |
 
 - [x] Autor definido: el obispo de Neiva, **Monseñor Marco Antonio Merchán Ladino**,
   según la [Diócesis](https://diocesisdeneiva.org/diocesis/nuestro-obispo). No falta una decisión editorial.
-- [ ] Configurar la variable de Actions `DIOCESIS_AUTHOR_NAME` con ese texto. No estaba
-  definida en el repositorio. El 17 fue el único día que llegó a validar el autor;
-  el bloqueo es de configuración, no de la ficha ni de las lecturas.
+- [x] Configurar y releer en GitHub Actions la variable de repositorio `DIOCESIS_AUTHOR_NAME`
+  el 16 de diciembre a las 10:00 de Bogotá. Coincide exactamente con el nombre anterior,
+  incluido el tratamiento. El bloqueo del 17 corresponde al ensayo previo a la configuración.
+  No se repitió la corrida ni se creó el día. Verificar la propuesta en la próxima revisión autorizada.
 - [ ] Revisar las dos fichas sin cita legible (Lucas y Juan). El 19, 21, 22 y 23 se vio
   una ficha por cita, pero la de Lucas sin referencia podría ser otra coincidencia.
   `presente_sin_unicidad` no significa que se haya demostrado un duplicado.
-- [ ] Comparar las fichas distintas que coinciden con Lc 1,26-38 para el 20
-  (`ambiguo`): revisar cita, variante y texto antes de elegir. No crear ni borrar fichas
-  por el solo hecho de que sus citas coincidan.
+- [x] Aclaración editorial del 20: **la Anunciación tiene dos variantes intencionales**
+  del mismo pasaje, con ilustraciones para Adviento y Cuaresma. El informe agrupó el pasaje,
+  no detectó dos citas literales idénticas. Para el IV domingo de Adviento corresponde
+  la ilustración de Adviento. Conservar ambas fichas.
+- [ ] Verificar en la vista privada la relación entre ficha, cita literal, ilustración y
+  tiempo. Incorporarla al cotejo según las [reglas de variantes](specs/revision_anticipada_dios_hoy.spec.md#citas-y-variantes-editoriales).
+  No deducir el tiempo por la presencia de un espacio.
 - [ ] Resolver la identidad de San Modesto y evaluar las dos alternativas faltantes del 17
   y 18. No confundir una alternativa faltante con una fecha sin santo disponible.
 
@@ -67,9 +72,22 @@ Adviento; el 20 es el IV domingo de Adviento y del 21 al 23 son ferias de la IV 
 
 - [x] Acordar que el cotejo es automático, pero **cada alta de Dios Hoy exige confirmación
   humana previa**. La autorización para revisar o enviar un informe no habilita el guardado.
+- [x] Aprobado el diseño de vista previa por fecha: mostrar qué existe, los siete campos
+  propuestos y las acciones «Confirmar creación» y «Dejar pendiente». Aprobar el diseño
+  no confirma ninguna fecha.
 - [ ] Implementar y probar la [vista previa y aprobación por fecha](specs/revision_anticipada_dios_hoy.spec.md#armado-con-fichas-existentes).
-  Mostrar qué existe y qué se propone. Sin confirmación o si cambia la propuesta, no guardar.
-  La alarma actual sigue en solo lectura.
+  Sin confirmación o si cambia la propuesta, no guardar. La alarma actual sigue en solo lectura.
+- [x] Añadir al [criterio de aceptación](../features/alarma_dios_hoy.feature) los casos de
+  espaciado, ilustración por tiempo, selección sin resolver y uso de imágenes anteriores.
+  Pasaron 56 pruebas locales existentes de operación, entrega y armado. No validan todavía
+  la nueva interfaz ni la selección por ilustración.
+
+### Imágenes de fichas existentes
+
+- [x] Decisión: reutilizar las imágenes disponibles del santo y del Evangelio. Una imagen antigua
+  no vuelve faltante la ficha ni bloquea el armado de un día aprobado.
+- [ ] Más adelante, [comprobar el logo vigente de la Diócesis](branding/IMAGENES_GENERACION.md#auditoría-futura-del-logo)
+  en ambos catálogos y preparar una lista de imágenes por actualizar. Sin sustitución automática.
 
 ## 2026-12-15: fase 2 híbrida, decisión y primer ensayo
 

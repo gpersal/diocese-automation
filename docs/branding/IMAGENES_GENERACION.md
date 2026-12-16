@@ -1,9 +1,26 @@
 # Generación de imágenes (Santo del día / Evangelio del día)
 
-Este documento estandariza cómo generar las imágenes requeridas por el panel:
+La fase 2 reutiliza las imágenes de las fichas de **Santo del día** y **Evangelio del día**.
+Un logo antiguo no convierte la ficha en faltante ni impide proponerla para revisión.
+Las especificaciones de generación se aplican a las imágenes nuevas de la fase 3.
 
-- **Santo del día** (Fase 1)
-- **Evangelio del día** (Fase 2)
+## Auditoría futura del logo
+
+**Pendiente, independiente de la alarma.** El objetivo es preparar una lista privada
+de imágenes por actualizar en ambos catálogos, no sustituirlas automáticamente.
+
+1. Obtener el escudo vigente aprobado por la Diócesis y ejemplos de versiones anteriores.
+   Probar con imágenes conocidas con y sin escudo, a distintos tamaños, posiciones y niveles
+   de compresión. Incluir recortes y fondos que dificulten el reconocimiento.
+2. Comparar cada imagen con esas referencias. Registrar «vigente», «anterior» o
+   «no detectado». Si no se pudo leer la imagen o la coincidencia es dudosa, usar
+   «sin verificar». No detectar el logo no demuestra que esté ausente.
+3. Reutilizar el resultado por huella de la imagen y versión de las referencias.
+   Volver a evaluar si cambia cualquiera de ellas. Mostrar las fichas afectadas para
+   revisión humana, sin modificar el panel.
+
+El logo no valida la identidad del santo, el pasaje ni la ilustración que corresponde
+al tiempo litúrgico. Ver las [reglas de variantes](../specs/revision_anticipada_dios_hoy.spec.md#citas-y-variantes-editoriales).
 
 ## 1) Especificación (confirmada)
 

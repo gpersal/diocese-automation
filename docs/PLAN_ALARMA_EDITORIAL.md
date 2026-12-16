@@ -26,6 +26,11 @@ exclusivamente simulado. La fase 3 crea fichas faltantes. En ambas fases, mostra
 existente y la propuesta antes de crear el día. Exigir [confirmación humana por fecha](specs/revision_anticipada_dios_hoy.spec.md#armado-con-fichas-existentes).
 El permiso para el ensayo con un aviso piloto ya se utilizó; no habilita envío diario, escritura ni programación.
 
+**Selección de fichas.** El panel identifica cada Evangelio por la cita literal, incluidos
+los espacios. Buscar por pasaje no basta para escoger entre [variantes de ilustración](specs/revision_anticipada_dios_hoy.spec.md#citas-y-variantes-editoriales).
+La vista previa debe conservar las imágenes actuales; la [auditoría del logo](branding/IMAGENES_GENERACION.md#auditoría-futura-del-logo)
+queda pendiente y no bloquea la revisión.
+
 ## Límites de Cloudflare y criterio de parada
 
 **Plan gratuito, confirmado el 15 de diciembre de 2026.** Referencia previa a cualquier prueba,
