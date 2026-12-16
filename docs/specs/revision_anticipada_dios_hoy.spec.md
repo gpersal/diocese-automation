@@ -19,7 +19,7 @@ La [adquisición directa por Cloudflare Browser Run](../ARQUITECTURA_EJECUCION_R
 - **Ordo:** obtener automáticamente las citas del Ordo Colombiano vigente para D+1 a D+7 mediante el flujo descrito abajo. No pedir confirmación o carga de citas antes de cada corrida, tampoco en el primer piloto. Se necesita la cita, no el texto completo. Guadalupe usa `Lc 1,39-47`; el rango distinto del resumen es una discrepancia documentada, no un pendiente. Para el 16 de diciembre de 2026, usar `Lc 7,19-23` solo con evidencia de «Lecturas del día» del Ordo y conservar `Lc 7,18b-23` como cita del resumen.
 - **Santo del día, primero el Ordo:** si el Ordo vigente indica explícitamente una celebración, memoria o conmemoración de un santo aplicable a Neiva para la fecha, esa identidad tiene prioridad. No contar menciones en notas históricas, aniversarios o calendarios de otras jurisdicciones. Si hay varias opciones aplicables y no se puede resolver su prioridad, conservarlas como caso editorial sin seleccionar una por orden de aparición.
 - **ACI Prensa / EWTN News Español:** consultar todas las fechas, reutilizando la descarga de cada mes. Un santo propio inequívoco del Ordo tiene prioridad para el cotejo. Mostrarlo primero como «Santo (Ordo)» y conservar los demás nombres de ACI como «Santo», sin duplicados conocidos ni etiquetas de provisionalidad. Cuando no hay santo propio, cotejar todos los candidatos de ACI. Si falla el Ordo, conservar los nombres sin dar por cerrada la selección ni afirmar faltantes. Solo usar equivalencias verificadas, incluidos títulos litúrgicos conocidos. La [ruta mensual legada](../fuentes/ACIPRENSA.md#migración-a-ewtn-news-español) se admite mientras la respuesta y su paginación sean verificables. Una redirección a la portada, formato no reconocido, mes incompleto o vacío no acreditado es `sin_verificar`. Reservar `sin_santo_en_aci` para una consulta que sí permite confirmar que la fecha no tiene candidatos.
-- **Catálogo:** `encontrado` requiere una coincidencia única con evidencia suficiente; con cobertura parcial puede reportarse presencia observada, no unicidad. `faltante` exige cobertura acreditada para ese tipo de ficha y búsqueda dirigida completada. `ambiguo` identifica múltiples coincidencias. Si la búsqueda falla o el inventario y la búsqueda se contradicen, conservar la evidencia y no declarar ausencia.
+- **Catálogo:** `encontrado` requiere una coincidencia única con evidencia suficiente. `presente_sin_unicidad` indica una ficha identificada sin cobertura suficiente para descartar otra. `ambiguo` indica al menos dos fichas distintas con la misma clave, no necesariamente textos idénticos. Ninguno de estos dos últimos estados permite elegir una ficha automáticamente. `faltante` exige cobertura acreditada y búsqueda dirigida completada. Si la búsqueda falla o el inventario y la búsqueda se contradicen, conservar la evidencia y no declarar ausencia.
 - **Asignaciones:** informar aparte si existe el día y qué referencias tiene asignadas. Un día sin asignación no prueba una ausencia del catálogo. `ya_asignado` requiere asociaciones comprobadas. Para el primer corte de armado, `listo_para_armar` requiere ambas fichas y ausencia confirmada del día. Un registro existente incompleto se reporta sin sobrescribir; no guardar ni actualizar en `solo_resumen`.
 
 ## Abastecimiento automático de citas
@@ -48,7 +48,32 @@ Para activar la alarma, confirmar acceso de lectura y cobertura real del panel, 
 
 ## Armado con fichas existentes
 
-Validar el [hito B](../fases/FASE_2_ALARMA_EDITORIAL.md#hito-b-armado-con-fichas-existentes) en fixtures antes de habilitar escritura. Una fecha con ambas fichas verificadas, ausencia confirmada y datos del formulario completos pasa de `listo_para_armar` a `dia_creado` solo después de releer y verificar todos los campos, incluidas ambas asociaciones. El [correo de alta](../PLAN_ALARMA_EDITORIAL.md#detalle-de-días-creados-en-el-correo) muestra cada valor leído del panel y separa los casos sin confirmar; no reutiliza el formulario propuesto como evidencia. Probar una creación, un color por defecto, una diferencia de relectura, un reintento sin duplicado, un día existente con video, un santo no elegido, una cita ambigua, una ficha ausente y una respuesta incierta después del guardado. Mantener `solo_resumen` como modo predeterminado y habilitar escritura, correo y horario de forma independiente.
+**Regla acordada el 16 de diciembre de 2026.** La consulta no requiere intervención.
+Crear un día sí requiere aprobación humana previa, tanto en la fase 2 como en la 3.
+Este es un requisito del [hito B](../fases/FASE_2_ALARMA_EDITORIAL.md#hito-b-armado-con-fichas-existentes),
+no una función activa del piloto. En `solo_resumen` nunca se escribe.
+
+1. **Mostrar lo que existe.** Para cada fecha, distinguir el registro de Dios Hoy, sus
+   asignaciones y las fichas del catálogo. Mostrar coincidencias, alternativas, fuentes y
+   dudas. Si existe el día, no sobrescribirlo. Si hay ambigüedad o datos obligatorios sin
+   verificar, indicar qué resolver y no habilitar la creación.
+2. **Mostrar lo que se guardaría.** Con el día ausente y las fichas verificadas, presentar
+   en una vista privada el título, fecha, Evangelio (nombre, cita completa y variante),
+   santo seleccionado, color, autor y reflexión inicial. No crear un borrador en el panel.
+   `listo_para_armar` significa «listo para revisión», no permiso para guardar.
+3. **Pedir confirmación por fecha.** El responsable autenticado puede confirmar esa
+   propuesta o dejarla pendiente. Registrar quién confirmó, cuándo, la fecha y la versión
+   de la propuesta, incluidas las fichas elegidas. La aprobación es de un solo uso.
+   Recibir o abrir el correo, el silencio, un rechazo o la confirmación de otra fecha
+   no autorizan una escritura.
+4. **Revalidar y guardar.** Solo en modo de escritura autorizado, comprobar bajo exclusión
+   por fecha que el día sigue ausente, la autorización es válida y las fichas y campos
+   siguen siendo los revisados. Si cambió la propuesta, invalidar la aprobación y pedir
+   una nueva revisión. Si apareció el día, informar sin modificarlo.
+5. **Releer.** Solo informar `dia_creado` si todos los campos y las dos asociaciones
+   coinciden al reabrir. El [correo de alta](../PLAN_ALARMA_EDITORIAL.md#detalle-de-días-creados-en-el-correo)
+   muestra los valores releídos, no los propuestos. Un resultado incierto se concilia
+   antes de cualquier reintento. Habilitar escritura, correo y horario por separado.
 
 ## Flujo posterior con publicación (fase 3 operativa)
 
@@ -58,7 +83,7 @@ Este escenario histórico usa `D` como fecha de publicación, no de ejecución. 
 | --- | --- |
 | D−5 | Consumir el resultado de la fase 2. Reutilizar días ya armados o tratar como candidatos de fase 3 solo los faltantes confirmados. |
 | D−4 a D−3 | Volver a consultar diariamente. Si el responsable ya creó el contenido, reutilizarlo y cerrar el faltante. Mantener un solo aviso inicial por fecha y faltante. |
-| D−2 | Consultar de nuevo el panel. Si aún falta un registro, obtener el texto de la fuente correspondiente y producir la imagen con la plantilla aprobada. Verificar el resultado antes de crear el registro y asociarlo al día. |
+| D−2 | Consultar de nuevo el panel. Si falta una ficha, preparar texto e imagen con las fuentes y la plantilla aprobadas. No crear el día sin revisión y confirmación expresa de la propuesta. |
 | D−1 | Verificar que se guardó el día con las asociaciones correctas. Escalar los pendientes al responsable para que pueda resolverlos antes de la publicación. |
 | D | Verificar la inserción del video de YouTube a cargo de la fase 1 operativa (componente legado «Fase 0»). |
 

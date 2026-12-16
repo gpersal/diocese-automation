@@ -30,7 +30,8 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 - [x] Retirar `ORDO_CORREO` de GitHub y `ORDO_HABILITADO` del Worker. Versión final
   `8fbf3e22-7e54-446c-a5cb-77f4a628f7fe` sin cron ni URL pública. Sin avisos diarios,
   escrituras en el panel ni cambios al video.
-- [ ] Confirmar recepción en la bandeja piloto. No reenviar para comprobarla.
+- [x] El responsable confirmó que recibió en la bandeja piloto el correo de las **09:37**
+  del 16 de diciembre (Bogotá). No se requiere reenvío. Recibirlo no aprueba ningún día.
 
 ### Resultados del 17 al 23 de diciembre de 2026
 
@@ -48,12 +49,27 @@ Adviento; el 20 es el IV domingo de Adviento y del 21 al 23 son ferias de la IV 
 | 22 | Lc 1,46-56: presente, sin poder confirmar que sea único. | Una ficha de santo encontrada. |
 | 23 | Lc 1,57-66: presente, sin poder confirmar que sea único. | Una ficha de santo encontrada. |
 
-- [ ] Verificar y configurar `DIOCESIS_AUTHOR_NAME` con el nombre autorizado antes de
-  simular el armado del 17. No se creó ningún día en esta prueba.
-- [ ] Revisar las dos fichas de evangelio sin cita y las coincidencias del 20. No crear
-  duplicados para el 19, 21, 22 o 23: se encontró la cita pero no se acreditó su unicidad.
+- [x] Autor definido: el obispo de Neiva, **Monseñor Marco Antonio Merchán Ladino**,
+  según la [Diócesis](https://diocesisdeneiva.org/diocesis/nuestro-obispo). No falta una decisión editorial.
+- [ ] Configurar la variable de Actions `DIOCESIS_AUTHOR_NAME` con ese texto. No estaba
+  definida en el repositorio. El 17 fue el único día que llegó a validar el autor;
+  el bloqueo es de configuración, no de la ficha ni de las lecturas.
+- [ ] Revisar las dos fichas sin cita legible (Lucas y Juan). El 19, 21, 22 y 23 se vio
+  una ficha por cita, pero la de Lucas sin referencia podría ser otra coincidencia.
+  `presente_sin_unicidad` no significa que se haya demostrado un duplicado.
+- [ ] Comparar las fichas distintas que coinciden con Lc 1,26-38 para el 20
+  (`ambiguo`): revisar cita, variante y texto antes de elegir. No crear ni borrar fichas
+  por el solo hecho de que sus citas coincidan.
 - [ ] Resolver la identidad de San Modesto y evaluar las dos alternativas faltantes del 17
   y 18. No confundir una alternativa faltante con una fecha sin santo disponible.
+
+### Decisión editorial del 16 de diciembre: confirmar antes de crear
+
+- [x] Acordar que el cotejo es automático, pero **cada alta de Dios Hoy exige confirmación
+  humana previa**. La autorización para revisar o enviar un informe no habilita el guardado.
+- [ ] Implementar y probar la [vista previa y aprobación por fecha](specs/revision_anticipada_dios_hoy.spec.md#armado-con-fichas-existentes).
+  Mostrar qué existe y qué se propone. Sin confirmación o si cambia la propuesta, no guardar.
+  La alarma actual sigue en solo lectura.
 
 ## 2026-12-15: fase 2 híbrida, decisión y primer ensayo
 

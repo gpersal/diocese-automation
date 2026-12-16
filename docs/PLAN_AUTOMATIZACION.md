@@ -218,10 +218,10 @@ Estas respuestas son necesarias para convertir el plan en implementación sin in
    - Política pendiente: manejo de casos “Verde o Blanco” del Ordo (recomendado: si el Ordo trae alternativas, dejar el color sin seleccionar o aplicar criterio editorial definido).
 
 4. **Autor (Obispo):**
-   - Confirmar el texto exacto y si debe ser configurable por secret/env (por cambios futuros).
+   - Se usa el obispo de Neiva en formato `Monseñor [NOMBRE_COMPLETO]`. El nombre se configura en `DIOCESIS_AUTHOR_NAME` y se revisa cuando cambia el obispo. Ver [estado de la configuración](TODO.md).
 
 5. **Control editorial:**
-- ¿Quién aprueba antes de publicar? ¿Se requiere “modo borrador” o todo queda publicado al guardar?
+   - La consulta es automática. Antes de crear cada día, un responsable debe revisar y confirmar [la propuesta exacta](specs/revision_anticipada_dios_hoy.spec.md#armado-con-fichas-existentes). Queda por definir quién aprueba y desde qué interfaz. No guardar un borrador en el panel antes de la aprobación.
 
 ## 14) Decisiones ya tomadas (log de decisiones)
 

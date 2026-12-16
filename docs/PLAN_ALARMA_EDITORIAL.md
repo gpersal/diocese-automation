@@ -6,10 +6,11 @@ El [primer ensayo real](https://github.com/gpersal/diocese-automation/actions/ru
 confirmó el disparo desde Cloudflare y la aceptación del aviso por Gmail, pero solo seis citas
 y ninguna lectura del panel. Se retiraron las habilitaciones temporales. Sin horario activo.
 La [prueba aislada posterior](https://github.com/gpersal/diocese-automation/actions/runs/49705605559)
-leyó las siete fechas del panel con relevo antes del inicio de sesión. La corrección del Ordo
-se probó localmente y se publicó sin activar el Worker. El receptor corregido sigue en
-[revisión](https://github.com/gpersal/diocese-automation/pull/3). Estas evidencias separadas
-no sustituyen la prueba integral.
+leyó las siete fechas del panel con relevo antes del inicio de sesión. Tras la
+[fusión de la corrección](https://github.com/gpersal/diocese-automation/pull/3), el
+[ensayo del 16 de diciembre](https://github.com/gpersal/diocese-automation/actions/runs/49821172272)
+leyó las siete citas y las siete fechas del panel. El responsable confirmó la recepción del
+aviso de las 09:37. Quedan [pendientes editoriales](TODO.md); los avisos diarios siguen desactivados.
 
 ## Ejecución vigente: semana del Ordo en línea
 
@@ -21,8 +22,9 @@ Mantener los tiempos y reintentos actuales; el posible tope de 15 minutos se ree
 El [piloto A](runbook/PILOTO_ALARMA_EDITORIAL.md) se conserva en reserva; solo A pide un token
 de Browser Run en GitHub. No se depende de un ordenador personal ni de una tabla preparada.
 La [fase 2](fases/FASE_2_ALARMA_EDITORIAL.md) incluye el armado con fichas existentes, por ahora
-exclusivamente simulado. La fase 3 crea fichas faltantes. La autorización del segundo ensayo
-incluye un solo aviso piloto; no habilita envío diario, escritura ni programación.
+exclusivamente simulado. La fase 3 crea fichas faltantes. En ambas fases, mostrar el estado
+existente y la propuesta antes de crear el día. Exigir [confirmación humana por fecha](specs/revision_anticipada_dios_hoy.spec.md#armado-con-fichas-existentes).
+El permiso para el ensayo con un aviso piloto ya se utilizó; no habilita envío diario, escritura ni programación.
 
 ## Límites de Cloudflare y criterio de parada
 

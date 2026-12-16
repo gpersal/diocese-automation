@@ -5,7 +5,7 @@
 | Fase operativa | Entrega | Límite |
 | --- | --- | --- |
 | 1. Video | Workflow existente: toma el video de YouTube y lo inserta después de «Reflexión del día:». | Mantener el workflow y sus disparadores sin cambios. |
-| 2. Alarma y armado | Coteja las siete fechas. Cuando ambas fichas estén verificadas y falte el día, arma «Dios Hoy» en el modo de escritura y notifica el resultado verificado. | Hito A: solo lectura y aviso simulado. Hito B: escritura y correo mediante controles separados; no activarlos en el piloto. |
+| 2. Alarma y armado | Coteja las siete fechas y propone las altas. Crea únicamente días revisados y confirmados por una persona. | Hito A: solo lectura y aviso autorizado. Hito B: aprobación por fecha y controles separados de escritura y correo. |
 | 3. Creación de fichas | Prepara evangelios y santos que falten y reutiliza el armado del día. | No crear fichas sin aprobación de textos, imágenes, permisos y pruebas de relectura. No sustituir el workflow de video. |
 
 Esta numeración es operativa. Los nombres de archivos y scripts legados `fase1_santos`, `fase2_evangelio` y `fase3_publicacion` no se renumeran; documentan componentes que pueden alimentar la fase 3 operativa.
@@ -38,6 +38,12 @@ El [ensayo Ordo–CEC del 17 al 19 de diciembre](../fuentes/LECTURAS_OFICIALES_A
 5. **Criterio de aceptación.** Según el [spec vigente](../specs/revision_anticipada_dios_hoy.spec.md), entregar pruebas automatizadas y una corrida real de GitHub Actions de siete días en `solo_resumen`, con citas recibidas automáticamente, procedencia por fecha y lectura real de catálogo y asignaciones. Se puede iniciar la prueba manualmente, pero no proporcionar citas a mano. No se exige que el contenido ya exista. Probar el aviso con transporte simulado. Si un fallo externo impide acreditar la entrega automática, documentarlo sin declarar la fase operativa. Actualizar el [ToDo](../TODO.md) y dejar el PR listo para revisión cuando cumpla los criterios. No fusionar, escribir en el panel, enviar correo real ni activar horario o avisos sin autorización separada.
 
 ### Hito B: armado con fichas existentes
+
+**Confirmación obligatoria, todavía no implementada.** La persona responsable debe ver
+qué existe en el panel y los valores propuestos a continuación. Solo su confirmación
+explícita para esa fecha y esa propuesta permite pasar al guardado, si la escritura
+está habilitada. Si algo cambia se requiere revisar de nuevo. Ver el
+[procedimiento de aprobación](../specs/revision_anticipada_dios_hoy.spec.md#armado-con-fichas-existentes).
 
 | Campo de «Dios Hoy» | Valor y procedencia |
 | --- | --- |

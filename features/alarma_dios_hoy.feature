@@ -41,11 +41,35 @@ Feature: Revision editorial anticipada
     Then se registra la fecha y encabezado del domingo sin heredar sus colores
     And sin evidencia suficiente se conserva la cita pero se bloquea el armado
 
+  Scenario: Una coincidencia con cobertura incompleta no demuestra un duplicado
+    Given una ficha coincide con la cita y otra del mismo evangelista no tiene cita legible
+    When se genera el reporte
+    Then el evangelio figura presente_sin_unicidad y no se elige automáticamente
+
+  Scenario: La revisión no autoriza la creación del día
+    Given ambas fichas verificadas, los campos completos y el día ausente
+    When se prepara la revisión
+    Then se muestra qué existe y qué se guardaría en cada campo
+    And ni el silencio ni abrir el correo ni rechazar la propuesta permiten guardar
+
+  Scenario: La autorización es para una fecha y una propuesta concretas
+    Given una persona autorizada confirma la propuesta de una fecha
+    When cambia una ficha o un campo antes del guardado
+    Then se requiere una nueva revisión y confirmación sin guardar los cambios
+    And la aprobación anterior no permite crear otro día
+
+  Scenario: El día aparece entre la confirmación y el guardado
+    Given una propuesta confirmada para un día ausente
+    When la relectura detecta que ya existe el día
+    Then se informa el estado actual sin duplicarlo ni sobrescribir la reflexión o el video
+
   Scenario: Solo se notifica el armado que se pudo releer
     Given dos fichas exactas, campos completos y un día ausente confirmado
+    And la persona responsable aprobó esa fecha y la propuesta sigue vigente
     When el panel simulado guarda el día y se compara cada campo y asociación
     Then el aviso simulado incluye solo los valores releídos de cada alta confirmada
     And un guardado incierto se informa por separado sin duplicarlo ni sobrescribir
+    And no se puede reutilizar la misma aprobación para volver a guardar
 
   Scenario: La fuente principal no está disponible
     Given un desafío de acceso al Ordo y un santoral de ACI disponible
