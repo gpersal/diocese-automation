@@ -12,7 +12,7 @@ import sys
 from zoneinfo import ZoneInfo
 
 from alarma_ordo import ORIGIN, reading, saint_observance
-from alarma_liturgia import liturgy
+from alarma_liturgia import ROMAN, liturgy
 from alarma_armado import notice_sections
 import alarma_revision
 from panel_catalog_match import (attested_gospel_books, classify, coverage_reason, indexed,
@@ -60,6 +60,23 @@ def list_rows(data, key):
 
 def one(rows):
     return rows[0] if len(rows) == 1 else {}
+
+
+def sunday_inventory(rows):
+    """Report only counts for known liturgical categories, never panel labels or IDs."""
+    counts = defaultdict(int)
+    for row in rows:
+        words = saint_key(row.get("name")).split()
+        if "domingo" not in words or words[:2] in (["santo", "domingo"], ["san", "domingo"]):
+            continue
+        season = next((s for s in ("adviento", "ordinario", "cuaresma", "pascua", "navidad")
+                       if s in words), "otro")
+        if season == "adviento":
+            number = next((str(n) for n in range(1, 5) if ROMAN[n].lower() in words or str(n) in words
+                           or ("", "primer", "segundo", "tercer", "cuarto")[n] in words), "?")
+            season += " " + number
+        counts[season] += 1
+    return dict(sorted(counts.items()))
 
 
 def match_assignment(values, expected, normalize, *, known, read, optional=False):
@@ -495,6 +512,7 @@ def main():
     report = build(args.as_of, *inputs, author=os.environ.get("DIOCESIS_AUTHOR_NAME", "").strip(),
                    reviews=reviews)
     if args.check_panel:
+        print("Domingos por categoría:", sunday_inventory(list_rows(inputs[2], "santos")))
         for kind, stage in report["catalogue_stage"].items():
             print(f"Catálogo {kind}: {stage['observed']} fichas; {stage['coverage']}.")
         total = sum(day["assignment"]["status"] != "sin_verificar" for day in report["days"])
