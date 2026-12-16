@@ -39,7 +39,9 @@ El [ensayo Ordo–CEC del 17 al 19 de diciembre](../fuentes/LECTURAS_OFICIALES_A
 
 ### Hito B: armado con fichas existentes
 
-**Confirmación obligatoria, todavía no implementada.** La persona responsable debe ver
+**Confirmación obligatoria.** La [interfaz privada](../runbook/REVISION_PRIVADA.md) está
+implementada y probada en el emulador. No está desplegada ni conectada a un escritor.
+La persona responsable debe ver
 qué existe en el panel y los valores propuestos a continuación. Solo su confirmación
 explícita para esa fecha y esa propuesta permite pasar al guardado, si la escritura
 está habilitada. Si algo cambia se requiere revisar de nuevo. Ver el

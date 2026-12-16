@@ -142,6 +142,11 @@ def message(report):
             else:
                 label = "Ficha del evangelio"
             suffix = "" if panel_offline else " | Panel: " + item["status"].replace("_", " ")
+            if not panel_offline and item["kind"] == "evangelios":
+                if item.get("reason") == "variante_del_tiempo":
+                    suffix += " (" + day["ordo"]["liturgy"]["season"] + ")"
+                elif item.get("reason") == "variante_de_tiempo_no_acreditada":
+                    suffix += " (comprobar variante del tiempo litúrgico)"
             lines.append("  " + label + suffix)
         # Additional public names are informative, not panel results or alternative assignments.
         aci = day["aci"]

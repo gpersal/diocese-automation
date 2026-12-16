@@ -1,0 +1,158 @@
+import io
+import json
+import sys
+import unittest
+from datetime import date, timedelta
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import Mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+from alarma_armado import FixturePanel, simulate
+from alarma_entrega import message
+from alarma_operativa import build, github_summary
+from alarma_ordo import ORIGIN
+from alarma_revision import save, send
+from test_alarma_liturgia import fixture
+
+ADVENT = ("2026-12-20", "Tiempo de Adviento", "20 diciembre, domingo. 4ª Sem. de Adviento, Morado")
+LENT = ("2026-03-01", "Tiempo de Cuaresma", "1 marzo, domingo. II Dom. de Cuaresma, Morado")
+ORDINARY = ("2026-01-14", "I Tiempo Ordinario", "14 enero, miércoles. I Sem. del TO, Feria, Verde")
+ORDINARY2 = ("2026-06-14", "II Tiempo Ordinario", "14 junio, domingo. XI Sem. del Tiempo Ordinario, Verde")
+LUKE = ["Lucas 1, 26-38 - Cuaresma", "Lucas 1, 26-38 - Adviento"]
+MATTHEW = ["Mateo 5, 17-19 - Tiempo Ordinario", "Mateo 5, 17-19 - Cuaresma"]
+
+
+def inputs(season=ADVENT, references=LUKE, citation="Lc 1,26-38", assigned=None):
+    target, name, heading = season
+    base = (date.fromisoformat(target) - timedelta(days=1)).isoformat()
+    row = dict(fixture(target, name, heading), date=target, citation=citation, variant="misa_unica",
+               scope="Colombia", source=ORIGIN + "/liturgico", detail=ORIGIN + "/detalle-dia-liturgico",
+               extracted_at=base + "T12:00:00-05:00")
+    index = {"source": "panel-readonly-playwright",
+             "evangelios": [dict(admin_id=f"privado-{i}", title="Una ilustración", reference=ref,
+                                 variant="misa_unica", reference_literal=True, preview="data:image/jpeg;base64,QUJD")
+                            for i, ref in enumerate(references)],
+             "santos": [dict(name="San Ejemplo", admin_id="privado-santo")],
+             "coverage": {"evangelios": dict(complete=True, expected_total=len(references)),
+                          "santos": dict(complete=True, expected_total=1)}}
+    assignment = dict(date=target, status="presente" if assigned else "faltante",
+                      gospel=[assigned] if assigned else [], saint=["San Ejemplo"] if assigned else [])
+    return (base, {"items": [row]}, {"items": [dict(date=target, status="verificado",
+            candidates=[dict(name="San Ejemplo")])]}, index, {"items": [assignment]})
+
+
+def review(*args, author="Monseñor Juan Ejemplo"):
+    days = []
+    report = build(*args, author=author, reviews=days)
+    return report, days
+
+
+class PrivateReview(unittest.TestCase):
+    def test_explicit_seasons_preserve_literals_and_select_by_time_not_order(self):
+        for season, refs, citation, expected in [
+            (ADVENT, LUKE, "Lc 1,26-38", LUKE[1]), (LENT, LUKE, "Lc 1,26-38", LUKE[0]),
+            (ORDINARY, MATTHEW, "Mt 5,17-19", MATTHEW[0]), (ORDINARY2, MATTHEW, "Mt 5,17-19", MATTHEW[0]),
+            (LENT, MATTHEW, "Mt 5,17-19", MATTHEW[1]),
+        ]:
+            for order in [refs, refs[::-1]]:
+                with self.subTest(season=season, order=order):
+                    args = inputs(season, order, citation)
+                    report, days = review(*args)
+                    self.assertEqual(len(days), 7)
+                    self.assertEqual(days[0]["reasons"], [])
+                    self.assertTrue(days[0]["seasonal"])
+                    self.assertEqual([o["reference"] for o in days[0]["options"]], [expected])
+                    self.assertEqual(report["days"][0]["proposal"]["gospel"], expected)
+                    self.assertIn(season[1], message(report))
+                    panel = FixturePanel(args[0], args[3], {season[0]})
+                    self.assertEqual(simulate(report, panel)["days"][0]["status"], "dia_creado", season[1])
+                    self.assertEqual(panel.days[season[0]]["gospel_id"], "privado-" + str(order.index(expected)))
+
+    def test_other_season_and_incomplete_assignments_do_not_pass(self):
+        for ref, comparison in [(LUKE[0], "no_coincide"), ("Lc 1,26-38", "sin_verificar"),
+                                (LUKE[1], "coincide")]:
+            report, days = review(*inputs(assigned=ref))
+            self.assertEqual(report["days"][0]["assignment"]["comparison"]["evangelio"], comparison)
+            self.assertTrue(days[0]["reasons"])
+        for refs in ([LUKE[0]], ["Lucas 1,26-38", LUKE[0]], [LUKE[1], LUKE[1]]):
+            report, days = review(*inputs(references=refs))
+            self.assertTrue(days[0]["reasons"])
+            self.assertNotIn("proposal", report["days"][0])
+
+    def test_partial_book_requires_exact_editorially_confirmed_pair(self):
+        args = inputs()
+        args[3]["evangelios"].append(dict(reference="", admin_id="ilegible", declared_book="lucas"))
+        args[3]["coverage"]["evangelios"]["expected_total"] += 1
+        report, days = review(*args)
+        self.assertEqual(days[0]["reasons"], [])
+        self.assertEqual(report["days"][0]["proposal"]["gospel"], LUKE[1])
+        self.assertEqual(simulate(report, FixturePanel(args[0], args[3], {ADVENT[0]}))["days"][0]["status"],
+                         "dia_creado")
+        args[3]["evangelios"][1]["reference"] = "Lucas 1,26-38 - Adviento"
+        self.assertTrue(review(*args)[1][0]["reasons"])
+        args[3]["evangelios"][1]["reference"] = LUKE[1]
+        args[3]["coverage"]["evangelios"]["complete"] = False
+        self.assertTrue(review(*args)[1][0]["reasons"])
+
+    def test_two_spellings_need_a_choice_and_readable_images(self):
+        refs = ["Lucas 1, 5-25", "Lucas 1,5-25"]
+        args = inputs(references=refs, citation="Lc 1,5-25")
+        report, days = review(*args)
+        self.assertEqual(days[0]["reasons"], [])
+        self.assertCountEqual([o["reference"] for o in days[0]["options"]], refs)
+        self.assertNotIn("proposal", report["days"][0])
+        args[3]["evangelios"][0]["preview"] = "https://example.org/image"
+        self.assertTrue(review(*args)[1][0]["reasons"])
+        args[3]["evangelios"][0]["reference_literal"] = False
+        self.assertTrue(review(*args)[1][0]["reasons"])
+
+    def test_no_approval_when_incomplete_or_unknown(self):
+        for change in ("author", "saint", "reconstructed", "variant", "season", "assignment"):
+            args = inputs()
+            if change == "saint":
+                args[3]["santos"] = []
+            if change == "reconstructed":
+                args[3]["evangelios"][1]["reference_literal"] = False
+            if change == "variant":
+                args[3]["evangelios"][1]["variant"] = "pasion_del_senor"
+            if change == "season":
+                args[1]["items"][0].pop("season")
+            if change == "assignment":
+                args[4]["items"] = []
+            report, days = review(*args, author="" if change == "author" else "Monseñor Juan Ejemplo")
+            self.assertNotIn("proposal", report["days"][0], change)
+            self.assertTrue(days[0]["reasons"], change)
+
+    def test_private_projection_excludes_ids_and_cannot_leak_into_public_report(self):
+        args = inputs()
+        report, days = review(*args)
+        for output in (message(report), github_summary(report)):
+            for forbidden in ["privado-", "Una ilustración", "data:image", days[0]["options"][0]["key"]]:
+                self.assertNotIn(forbidden, output)
+        self.assertNotIn("privado-", json.dumps(days))
+        self.assertEqual(report, build(*args, author="Monseñor Juan Ejemplo"))
+
+    def test_private_transfer_binds_run_uses_https_and_no_public_artifact(self):
+        args = inputs()
+        env = dict(GITHUB_REF="refs/heads/main", GITHUB_RUN_ATTEMPT="1", GITHUB_RUN_ID="23",
+                   GITHUB_REPOSITORY="gpersal/diocese-automation", REVISION_ORIGIN="https://revision.example.org",
+                   REVISION_CLIENT_ID="ci", REVISION_CLIENT_SECRET="test")
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "private"
+            save(path, args[0], review(*args)[1], "23")
+            self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+            data = path.read_bytes()
+            with self.assertRaises(FileExistsError):
+                save(path, args[0], review(*args)[1], "23")
+        client = Mock()
+        response = io.BytesIO(b"recibida")
+        response.status = 201
+        client.open.return_value = response
+        send(data, env, client)
+        self.assertEqual(client.open.call_args.args[0].full_url, env["REVISION_ORIGIN"] + "/api/semana")
+        for bad in ({"GITHUB_RUN_ID": "24"}, {"GITHUB_REF": "other"}, {"REVISION_CLIENT_SECRET": ""},
+                    {"REVISION_ORIGIN": "http://revision.example.org"}):
+            with self.assertRaises(ValueError):
+                send(data, env | bad, client)
+        client.open.assert_called_once()

@@ -78,6 +78,7 @@ jobs:
         env:
           ALARMA_ACCESO_PREVIO: ${{ steps.conexion.outputs.probe || needs.revision.outputs.probe }}
           ALARMA_PREPARAR_AVISO: '1'
+          ALARMA_REVISION_PRIVADA: ${{ vars.REVISION_PRIVADA == '1' && '1' || '0' }}
           ALARMA_BROWSER_READY: ${{ steps.browser.outcome == 'success' && '1' || '0' }}
           DIOCESIS_AUTHOR_NAME: ${{ vars.DIOCESIS_AUTHOR_NAME }}
           DIOCESIS_USERNAME: ${{ steps.browser.outcome == 'success' && secrets.DIOCESIS_USERNAME || '' }}
@@ -85,6 +86,13 @@ jobs:
         run: |
           set -o pipefail
           bash scripts/alarma_solo_resumen.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Entregar la semana a la vista privada sin credenciales del panel
+        if: ${{ !cancelled() && vars.REVISION_PRIVADA == '1' && steps.validar.outcome == 'success' && steps.revisar.outcome != 'skipped' }}
+        env:
+          REVISION_ORIGIN: ${{ vars.REVISION_ORIGIN }}
+          REVISION_CLIENT_ID: ${{ secrets.REVISION_CLIENT_ID }}
+          REVISION_CLIENT_SECRET: ${{ secrets.REVISION_CLIENT_SECRET }}
+        run: python3 scripts/alarma_revision.py
 
   recuperacion:
     needs: revision

@@ -28,7 +28,9 @@ El permiso para el ensayo con un aviso piloto ya se utilizó; no habilita envío
 
 **Selección de fichas.** El panel identifica cada Evangelio por la cita literal, incluidos
 los espacios. Buscar por pasaje no basta para escoger entre [variantes de ilustración](specs/revision_anticipada_dios_hoy.spec.md#citas-y-variantes-editoriales).
-La vista previa debe conservar las imágenes actuales; la [auditoría del logo](branding/IMAGENES_GENERACION.md#auditoría-futura-del-logo)
+La [vista privada](runbook/REVISION_PRIVADA.md) reutiliza las imágenes actuales y registra
+la decisión por fecha sin publicar. El sufijo de la cita identifica la edición del tiempo
+litúrgico cuando existe. La [auditoría del logo](branding/IMAGENES_GENERACION.md#auditoría-futura-del-logo)
 queda pendiente y no bloquea la revisión.
 
 ## Límites de Cloudflare y criterio de parada

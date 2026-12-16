@@ -123,6 +123,15 @@ npx wrangler workflows trigger diocesis-ordo-semanal --id ordo-AAAA-MM-DD --conf
 
 ## Revalidación única el mismo día
 
+Esta protección es del proyecto, no una cuota de GitHub o Cloudflare. Se incorporó en
+[`268be88`](https://github.com/gpersal/diocese-automation/commit/268be88) y se acotó la
+excepción en [`20f3bae`](https://github.com/gpersal/diocese-automation/commit/20f3bae).
+Evita duplicar navegador, lectura y correo ante la repetición accidental de un encargo.
+El Worker consulta el historial antes de abrir Browser Run y el receptor lo vuelve a
+validar antes de leer el panel. No limita las pruebas locales ni volver a abrir una
+[revisión privada](REVISION_PRIVADA.md). Un resultado editorial incompleto con trabajo
+técnico exitoso no es un fallo habilitante.
+
 Solo para una segunda prueba **expresamente autorizada** y tras conciliar el primer correo.
 No es un reintento automático. Si cambió el día de Bogotá, no reutilizar la fecha anterior:
 aplica el procedimiento ordinario para la nueva semana. Nunca modificar la protección del correo.

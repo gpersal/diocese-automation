@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/diocesis-alarma*.yml'
       - 'cloudflare/ordo-entrega/**'
+      - 'cloudflare/revision/**'
       - 'scripts/alarma_*'
       - 'scripts/gmail_alarma.py'
       - 'scripts/diocesis_publicada.py'
@@ -42,6 +43,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install chromium
+      - name: Verificar la vista privada con el emulador local y datos ficticios
+        working-directory: cloudflare/revision
+        env:
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          npm ci --no-audit --no-fund
+          npm test
       - name: Verify editorial rules, retries and Playwright fixtures
         run: |
           python3 -m unittest discover -s tests -v

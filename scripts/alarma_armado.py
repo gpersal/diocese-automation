@@ -5,7 +5,8 @@ from copy import deepcopy
 from dataclasses import dataclass, field
 from threading import Lock
 
-from panel_catalog_match import coverage_reason, indexed, panel_reference_key, reference_key, saint_key
+from panel_catalog_match import (attested_gospel_books, coverage_reason, indexed, panel_reference_key,
+                                 reference_key, saint_key, seasonal_rows, verified_editions)
 
 
 FORM = ("date", "title", "author", "reflection", "color", "color_mode")
@@ -96,7 +97,7 @@ def _eligible(day):
         and assignment.get("gospel") == [] and assignment.get("saint") == []
         and assignment.get("comparison") == {"evangelio": "sin_asignar", "santo": "sin_asignar"}
         and ordo.get("status") == "verificado"
-        and reference_key(ordo.get("citation")) == reference_key(form["gospel"]) != ""
+        and reference_key(ordo.get("citation")) == panel_reference_key(form["gospel"]) != ""
         and isinstance(ordo.get("provenance"), dict) and ordo["provenance"].get("variant") == form["variant"]
         and selection.get("status") == "verificado" and selection.get("source") in ("ordo", "aci")
     )
@@ -114,14 +115,21 @@ def _references(day, catalogue):
 
     expected = {}
     for kind, field_name, normalize, link, identity in (
-        ("evangelios", "reference", panel_reference_key, "gospel_id", reference_key(form["gospel"])),
+        ("evangelios", "reference", panel_reference_key, "gospel_id", panel_reference_key(form["gospel"])),
         ("santos", "name", saint_identity, "saint_id", saint_identity(form["saint"])),
     ):
         rows = catalogue.get(kind)
         if not isinstance(rows, list):
             return "sin_verificar", {}
         index = indexed(rows, field_name, normalize)
-        if coverage_reason(catalogue, kind, index) != "cobertura_verificada":
+        coverage = coverage_reason(catalogue, kind, index)
+        if kind == "evangelios":
+            rows = index.get(identity, {})
+            books = attested_gospel_books(catalogue, coverage)
+            if books and (identity[:2] in books or verified_editions(rows, identity)):
+                coverage = "cobertura_verificada"
+            index = {identity: seasonal_rows(rows, day["ordo"]["liturgy"].get("season"))}
+        if coverage != "cobertura_verificada":
             return "sin_verificar", {}
         # A previously missing alternative may now make the choice ambiguous.
         candidates = [item for item in day["catalogue"] if item.get("kind") == kind]
@@ -147,6 +155,8 @@ def _references(day, catalogue):
             return "sin_verificar", {}
         expected[link] = form[link]
         if kind == "evangelios":
+            if match["reference"] != form["gospel"] or match.get("reference_literal") is False:
+                return "sin_verificar", {}
             expected.update(gospel_name=match.get("title"), gospel=match["reference"], variant=match.get("variant"))
         else:
             expected["saint"] = match["name"]

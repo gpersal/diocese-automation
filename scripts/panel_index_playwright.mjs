@@ -251,7 +251,7 @@ export async function extractListFromPage(page, url, kind, maxItems) {
         readError = "unexpected_view";
         break;
       }
-      const { rows, total } = await readListPage(page, kind);
+      const { rows, total } = await readListPage(page, kind, process.env.ALARMA_REVISION_PRIVADA === "1");
       if (total !== null && expectedTotal !== null && total !== expectedTotal) {
         paginationError = "total_changed_during_read";
         break;
@@ -354,8 +354,8 @@ export async function extractListFromPage(page, url, kind, maxItems) {
 
 }
 
-export async function readListPage(page, kind) {
-  return page.evaluate(({ kind, pathPattern }) => {
+export async function readListPage(page, kind, previews = false) {
+  return page.evaluate(({ kind, pathPattern, previews }) => {
     const normalize = (value) => String(value || "").replace(/\s+/g, " ").trim();
     const recordPattern = new RegExp(pathPattern, "i");
     const idFromHref = (href) => {
@@ -396,6 +396,25 @@ export async function readListPage(page, kind) {
       return lines[0] || "";
     };
 
+    // Only reuse an image already displayed by the card. Never fetch another URL.
+    const thumbnail = row => {
+      if (!previews) return {};
+      const photos = [...row.querySelectorAll("img")].filter(img =>
+        img.complete && img.naturalWidth >= 100 && img.naturalHeight >= 60 && img.getClientRects().length);
+      if (photos.length !== 1) return {};
+      try {
+        const photo = photos[0];
+        const canvas = document.createElement("canvas");
+        const scale = Math.min(320 / photo.naturalWidth, 200 / photo.naturalHeight, 1);
+        canvas.width = Math.round(photo.naturalWidth * scale);
+        canvas.height = Math.round(photo.naturalHeight * scale);
+        canvas.getContext("2d").drawImage(photo, 0, 0, canvas.width, canvas.height);
+        const preview = canvas.toDataURL("image/jpeg", 0.75);
+        return preview.length <= 48000 ? { preview } : {};
+      } catch {
+        return {};
+      }
+    };
     const anchors = Array.from(document.querySelectorAll(`a[href*="/espiritualidad/${kind}/"]`));
     const rows = [];
     const seenElements = new Set();
@@ -421,7 +440,21 @@ export async function readListPage(page, kind) {
         const bare = lines.map(line => line.replace(/^cita(?: b[ií]blica)?\s*:\s*/i, "")).find(line =>
           /^\d+\s*,\s*\d+[a-z]?(?:\s*[-–.]\s*\d+[a-z]?)*$/i.test(line));
         const book = lines.find(line => /^(?:evangelio\s+seg[uú]n\s*:?[ ]*)?(?:san\s+)?(?:Mateo|Marcos|Lucas|Juan)$/i.test(line));
-        const reference = full || (bare && book ? `${book.replace(/^evangelio\s+seg[uú]n\s*:?[ ]*/i, "")} ${bare}` : "");
+        // innerText can collapse spaces. Keep a literal only when a single visible
+        // text node contains the entire reference, not a reconstructed citation.
+        const literals = new Set();
+        if (full) {
+          const nodes = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+          while (nodes.nextNode()) {
+            const node = nodes.currentNode;
+            const raw = node.data.trim().replace(/^cita(?: b[ií]blica)?\s*:\s*/i, "");
+            if (normalize(raw) === full && node.parentElement.checkVisibility({ visibilityProperty: true })) {
+              literals.add(raw);
+            }
+          }
+        }
+        const literal = literals.size === 1 ? [...literals][0] : "";
+        const reference = literal || full || (bare && book ? `${book.replace(/^evangelio\s+seg[uú]n\s*:?[ ]*/i, "")} ${bare}` : "");
         const heading = row.querySelector("h1, h2, h3, h4, h5, h6");
         const detailPath = `/espiritualidad/evangelios/${adminId}`;
         const hasDetail = [...row.querySelectorAll("a[href]")].some(link =>
@@ -431,6 +464,8 @@ export async function readListPage(page, kind) {
           admin_id: adminId,
           title: normalize(heading?.innerText || "") || firstLine(text, reference),
           reference,
+          reference_literal: Boolean(literal),
+          ...thumbnail(row),
           according_to: accordingTo(text),
           ...(hasDetail ? { detail_path: detailPath } : {}),
         });
@@ -439,6 +474,7 @@ export async function readListPage(page, kind) {
         rows.push({
           admin_id: adminId,
           name: normalize(heading?.innerText || "") || firstLine(text),
+          ...thumbnail(row),
           source_url: "",
           aci_id: null,
         });
@@ -452,7 +488,7 @@ export async function readListPage(page, kind) {
       .some(node => node.getClientRects().length > 0);
     return { rows: [...new Map(rows.map((row) => [row.admin_id, row])).values()], busy,
       total: totals.length === 1 ? totals[0] : null };
-  }, { kind, pathPattern: recordPath(kind) });
+  }, { kind, pathPattern: recordPath(kind), previews });
 }
 
 async function dumpDebug(page, debugDir, label) {
