@@ -29,7 +29,10 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   Ningún día ni ficha se declara faltante: no hubo acceso al panel.
 - [x] Gmail aceptó un aviso de diagnóstico a las 19:59 de Bogotá. Se retiraron
   `ORDO_CORREO` y `ORDO_HABILITADO`. No hay programación diaria, escritura ni segundo envío.
-- [ ] Confirmar recepción en el buzón. Separar el estado del transporte del resultado editorial:
+- [x] Recepción confirmada por el responsable con la captura de la bandeja de entrada:
+  aviso de las 19:59 del 15 de diciembre, con las siete fechas y los fallos técnicos.
+  No se requiere reenvío. La recepción no acredita el cotejo del panel.
+- [ ] Separar el estado del transporte del resultado editorial:
   el job de correo devolvió error después de la aceptación porque la revisión fue incompleta.
 - [ ] Diagnosticar por separado la conectividad desde Actions al formulario (GET inicial sin
   respuesta HTTP, 15.010 ms; tres intentos en total, antes de credenciales). No repetir Ordo
