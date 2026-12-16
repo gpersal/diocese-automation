@@ -32,12 +32,31 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 - [x] Recepción confirmada por el responsable con la captura de la bandeja de entrada:
   aviso de las 19:59 del 15 de diciembre, con las siete fechas y los fallos técnicos.
   No se requiere reenvío. La recepción no acredita el cotejo del panel.
-- [ ] Separar el estado del transporte del resultado editorial:
-  el job de correo devolvió error después de la aceptación porque la revisión fue incompleta.
-- [ ] Diagnosticar por separado la conectividad desde Actions al formulario (GET inicial sin
-  respuesta HTTP, 15.010 ms; tres intentos en total, antes de credenciales). No repetir Ordo
-  ni correo para comprobar conectividad. Revisar el paso adicional de Lecturas del 16:
-  `ordo_formato_no_reconocido` no identifica el selector. No sustituir por la vista previa.
+- [x] Separar aceptación por Gmail del resultado editorial. Una revisión incompleta conserva
+  su fallo técnico sin declarar fallido ni repetir un correo ya aceptado. Conservar los
+  nombres de ACI de las siete fechas, incluso si el Ordo falla. Destacar primero el santo
+  propio con «(Ordo)», sin duplicarlo ni convertir nombres adicionales en asignaciones.
+- [x] Reproducir el desfase al abrir Lecturas del 16: de noche en Bogotá, el navegador en UTC
+  ya mostraba el 16 como día actual. Verificar la tarjeta activa y los encabezados, sin elegir
+  copias ocultas. Localmente funcionó en ambas zonas. En UTC, 7/7 al primer intento en 13,203 s.
+  **Lc 7,19-23** corresponde a la sección Evangelio; **Lc 7,18b-23** solo al resumen.
+  No se ha confirmado que fuera la única causa del fallo original en Cloudflare.
+- [x] [Diagnóstico de acceso](https://github.com/gpersal/diocese-automation/actions/runs/49703026734):
+  la sesión llegó al calendario, pero la antigua prueba buscó campos de edición en la vista
+  equivocada. Conservar esa comprobación solo en la muestra local del formulario.
+- [x] [Lectura aislada del panel del 16 al 22](https://github.com/gpersal/diocese-automation/actions/runs/49705605559)
+  desde GitHub. La primera máquina agotó 15,014 s sin respuesta HTTP ni credenciales. La segunda
+  leyó el catálogo (400 santos con cobertura verificada, 453 evangelios con algunas referencias
+  no identificables) y el calendario 7/7. El 16 estaba presente; del 17 al 22 el calendario
+  confirmó días sin registro. **No implica que falten las fichas**. Sin Ordo, ACI, correo ni
+  escritura. Las fechas 18 a 22 requirieron dos intentos. La recuperación ante una superposición
+  se probó después solo en una página local; los registros reales no prueban su causa.
+- [x] [206 pruebas sin credenciales en GitHub](https://github.com/gpersal/diocese-automation/actions/runs/49705602498)
+  en la primera corrección: 174 Python y 32 JavaScript.
+- [ ] Segunda prueba integral autorizada una sola vez, con aviso piloto y sin horario.
+  Requiere la incorporación de la corrección al receptor protegido de `main` y despliegue
+  del lector. Si es la misma fecha, usar la [revalidación vinculada al fallo](runbook/ENTREGA_ORDO_CLOUDFLARE.md#revalidación-única-el-mismo-día).
+  No reiniciar el envío anterior. Verificar cobertura, cierre, consumo y recepción por separado.
 - [ ] Antes de activar: confirmar cobertura completa con permiso, canal independiente de
   fallos y hora de Bogotá. El armado sigue simulado.
 - [x] Documentar [límites, criterio de parada y mediciones](PLAN_ALARMA_EDITORIAL.md#límites-de-cloudflare-y-criterio-de-parada).

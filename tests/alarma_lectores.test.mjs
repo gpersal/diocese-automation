@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { chromium } from "playwright";
 import { calendarReader, citationFromMisa, collect, edition } from "../scripts/alarma_ordo_calendario.mjs";
-import { readDay, readWithRetry } from "../scripts/alarma_asignaciones.mjs";
+import { readAssignments, readDay, readWithRetry } from "../scripts/alarma_asignaciones.mjs";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { loadLoginForm } from "../scripts/panel_manifest_probe.mjs";
 import { runPanel, probeLogin, transferAllowed } from "../scripts/alarma_panel.mjs";
 import { EventEmitter } from "node:events";
@@ -212,6 +215,32 @@ test("la carga del login reintenta GET transitorio pero no un rechazo", async ()
   statuses.push(403, 200);
   assert.equal((await loadLoginForm(page, () => {}, async () => {})).status(), 403);
   assert.deepEqual(statuses, [200]);
+});
+
+test("si el día anterior tapa el calendario, recupera la vista sin forzar clics ni reutilizarla otra vez", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const dir = await mkdtemp(join(tmpdir(), "alarma-calendario-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const page = await browser.newPage();
+  const days = [17, 18, 19];
+  const dates = days.map(day => "2026-12-" + day);
+  let loads = 0;
+  await page.route("**/*", async route => {
+    assert.equal(route.request().method(), "GET");
+    loads++;
+    const controls = days.map((day, i) => `<button onclick="document.getElementById('d${day}').hidden=false">${day}</button>
+      <div hidden id="d${day}" style="background:white;inset:0;position:fixed">
+        <p>${day} de diciembre de 2026</p>
+        <a href="/espiritualidad/dios-hoy/agregar?date=${dates[i]}">Agregar día</a></div>`).join("");
+    await route.fulfill({ contentType: "text/html; charset=utf-8",
+      body: `<main><section><button>Diciembre 2026</button>${controls}</section></main>` });
+  });
+  const output = join(dir, "assignments.json");
+  await readAssignments(page, output, dates);
+  const { items } = JSON.parse(await readFile(output, "utf8"));
+  assert.deepEqual(items.map(row => [row.date, row.status, row.attempts]), dates.map(day => [day, "faltante", 1]));
+  assert.equal(loads, 3);
 });
 
 test("el lector del panel confirma alta disponible, asociación y vacío sin evidencia sin tocar formularios", async () => {

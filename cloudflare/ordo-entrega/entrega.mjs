@@ -95,10 +95,14 @@ async function dispatch(api, token, clave, packet) {
 export async function runWeek(step, event, env, api = fetch, clock = Date.now) {
   // Derive all durable step names and dates from the original event, not a replay's wall clock.
   const { base, dates } = week(event.timestamp);
-  const clave = "ordo-" + base;
-  if (event.instanceId !== clave) throw Error("identificador_no_valido");
+  const original = "ordo-" + base;
+  const clave = event.instanceId;
+  const recheck = clave !== original;
+  if (recheck && !new RegExp("^" + original + "-verificar-[1-9][0-9]{0,15}$").test(clave))
+    throw Error("identificador_no_valido");
   const reason = await step.do("Comprobar permiso y cuota", once, async () => {
-    if (![base, "diario"].includes(env.ORDO_HABILITADO) || !env.GITHUB_DISPATCH_TOKEN ||
+    const allowed = recheck ? env.ORDO_HABILITADO === clave : [base, "diario"].includes(env.ORDO_HABILITADO);
+    if (!allowed || !env.GITHUB_DISPATCH_TOKEN ||
         week(clock()).base !== base) throw Error("entrega_no_habilitada");
     const get = async path => {
       const response = await api(WORKFLOW + path, github(env.GITHUB_DISPATCH_TOKEN));
@@ -108,7 +112,11 @@ export async function runWeek(step, event, env, api = fetch, clock = Date.now) {
     if ((await get("")).state !== "active") throw Error("receptor_inactivo");
     const runs = await get("/runs?branch=main&event=workflow_dispatch&per_page=100&created=%3E%3D" + base);
     if (!Array.isArray(runs.workflow_runs) || runs.total_count !== runs.workflow_runs.length ||
-        runs.workflow_runs.some(run => run.display_title === clave || run.status !== "completed"))
+        runs.workflow_runs.some(run => run.display_title.startsWith(original + "-verificar-") || run.status !== "completed"))
+      throw Error("revision_previa_o_en_curso");
+    const previous = runs.workflow_runs.filter(run => run.display_title === original);
+    if (recheck ? previous.length !== 1 || previous[0].conclusion !== "failure" ||
+        clave !== original + "-verificar-" + previous[0].id : previous.length > 0)
       throw Error("revision_previa_o_en_curso");
     return quota(env.BROWSER);
   });

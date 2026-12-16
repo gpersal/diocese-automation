@@ -25,7 +25,8 @@ el panel. Un aviso aceptado y un resultado técnico fallido pueden coexistir. Co
 Para cada fecha de mañana a D+7, ambas incluidas, responder tres preguntas distintas:
 
 1. ¿Qué celebración, cita, semana, color y santo corresponden según el Ordo colombiano?
-   Si no indica un santo aplicable, consultar el santoral de ACI Prensa. Un fallo del Ordo
+   Consultar ACI Prensa para todas las fechas. Si el Ordo confirma un santo propio, marcarlo
+   primero y mantener los demás nombres en el aviso sin sustituirlo. Un fallo del Ordo
    no demuestra que no haya santo propio. No calcular la cita a partir de otro año.
 2. ¿Existen las fichas correctas en el catálogo? Buscar variantes del nombre y validar la
    identidad. En el evangelio comparar libro, capítulo, versículos, segmentos y variante.
@@ -97,6 +98,8 @@ El registro temporal es interno a esa corrida. No publicar el lote bruto ni dato
 
 | Observación | Interpretación y regla para el futuro |
 | --- | --- |
+| El lector no ve mañana entre las próximas celebraciones. | En UTC puede ser ya el día actual. Revisar solo la tarjeta activa y contrastar los encabezados del detalle y la lectura antes de aceptar una cita. |
+| Una máquina no conecta y otra sí. | [La prueba aislada](https://github.com/gpersal/diocese-automation/actions/runs/49705605559) recuperó 7/7 con un relevo antes de autenticar. No prueba la causa de red ni justifica repetir credenciales o ignorar rechazos. |
 | La portada abre o el formulario responde. | No demuestra acceso autenticado. Confirmar una página privada y luego la cobertura del calendario. Una navegación intermedia fallida no prueba que la contraseña sea incorrecta. |
 | La vista previa del Ordo difiere de la lectura. | Comparar fecha, celebración y variante con la cita que acompaña al texto. Para Guadalupe se adoptó Lc 1,39-47, no 48; para el 16 de diciembre de 2026, Lc 7,19-23, no 18b-23. No generalizar una excepción a todas las fechas. |
 | Una búsqueda no devuelve filas. | Confirmar que el filtro funcionó con un control positivo y que hay cobertura. Una traducción, un tratamiento o un nombre abreviado puede ocultar una coincidencia. Un nombre parecido no prueba identidad. |

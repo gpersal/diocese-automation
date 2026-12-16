@@ -23,11 +23,16 @@ async function link(scope, name, matches) {
   return url.origin === origin && !url.hash && !url.username && !url.password && matches(url) ? url : null;
 }
 
-async function calendarButton(control) {
+async function calendarButton(control, reused = false) {
   if (await control.count() !== 1 || !await control.isEnabled() || !await control.evaluate(el => !el.form)) {
     throw new Error("calendario_control_no_confirmado");
   }
-  await control.click(bound);
+  try {
+    await control.click(reused ? { timeout: 1000 } : bound);
+  } catch (error) {
+    if (reused && error.name === "TimeoutError") throw new Error("calendario_control_ocupado");
+    throw error;
+  }
 }
 
 async function assigned(page, type, labels, empty, catalogue = []) {
@@ -173,7 +178,7 @@ export async function readDay(page, date, catalogue = [], { reuseCalendar = fals
     if (await next.count() === 1) await calendarButton(next);
   }
   if (await calendar.count() !== 1) throw new Error("calendario_mes_no_acreditado");
-  await calendarButton(visible(calendar.getByRole("button", { name: day, exact: true })));
+  await calendarButton(visible(calendar.getByRole("button", { name: day, exact: true })), reuseCalendar);
   const dateLabel = visible(calendar.getByText(dateName, { exact: true }));
   try {
     await dateLabel.waitFor(bound);
@@ -232,11 +237,12 @@ async function saveAssignments(output, items) {
 
 export async function readAssignments(page, output, dates, inventory) {
   const items = [];
+  let canReuse = true;
   const names = Array.isArray(inventory?.santos) ? inventory.santos.map(row => row?.name)
     .filter(value => typeof value === "string" && value.length > 2 && value.length < 160) : [];
   for (const date of dates) {
     const previous = items.at(-1);
-    let reuseCalendar = previous?.status === "faltante" && previous.date.slice(0, 7) === date.slice(0, 7);
+    let reuseCalendar = canReuse && previous?.status === "faltante" && previous.date.slice(0, 7) === date.slice(0, 7);
     items.push(await readWithRetry(date, async () => {
       const reuse = reuseCalendar;
       reuseCalendar = false;
@@ -244,6 +250,8 @@ export async function readAssignments(page, output, dates, inventory) {
         return await readDay(page, date, names, { reuseCalendar: reuse });
       } catch (error) {
         if (!reuse || !/^calendario_/.test(error.message)) throw error;
+        // A previous day's overlay can obstruct the calendar. Never force a click through it.
+        canReuse = false;
         return readDay(page, date, names);
       }
     }));

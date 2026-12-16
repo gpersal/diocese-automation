@@ -5,6 +5,9 @@ La [guía de entrega B](runbook/ENTREGA_ORDO_CLOUDFLARE.md) prevalece para el pr
 El [primer ensayo real](https://github.com/gpersal/diocese-automation/actions/runs/49688210427)
 confirmó el disparo desde Cloudflare y la aceptación del aviso por Gmail, pero solo seis citas
 y ninguna lectura del panel. Se retiraron las habilitaciones temporales. Sin horario activo.
+La [prueba aislada posterior](https://github.com/gpersal/diocese-automation/actions/runs/49705605559)
+leyó las siete fechas del panel con relevo antes del inicio de sesión. La corrección del Ordo
+se probó localmente. Estas evidencias separadas no sustituyen la prueba integral.
 
 ## Ejecución vigente: semana del Ordo en línea
 
@@ -16,7 +19,8 @@ Mantener los tiempos y reintentos actuales; el posible tope de 15 minutos se ree
 El [piloto A](runbook/PILOTO_ALARMA_EDITORIAL.md) se conserva en reserva; solo A pide un token
 de Browser Run en GitHub. No se depende de un ordenador personal ni de una tabla preparada.
 La [fase 2](fases/FASE_2_ALARMA_EDITORIAL.md) incluye el armado con fichas existentes, por ahora
-exclusivamente simulado. La fase 3 crea fichas faltantes. No se autoriza activación ni correo.
+exclusivamente simulado. La fase 3 crea fichas faltantes. La autorización del segundo ensayo
+incluye un solo aviso piloto; no habilita envío diario, escritura ni programación.
 
 ## Límites de Cloudflare y criterio de parada
 

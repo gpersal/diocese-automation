@@ -50,6 +50,7 @@ jobs:
         id: validar
         env:
           ORDO_ACTOR_ID: ${{ vars.ORDO_ACTOR_ID }}
+          ORDO_REVALIDAR: ${{ vars.ORDO_REVALIDAR }}
           GH_TOKEN: ${{ github.token }}
         run: python3 scripts/alarma_entrega.py recibir
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
@@ -102,7 +103,9 @@ jobs:
     if: >-
       ${{ !cancelled() && github.run_attempt == '1' && github.ref == 'refs/heads/main' &&
           needs.revision.outputs.fecha != '' &&
-          (vars.ORDO_CORREO == needs.revision.outputs.fecha || vars.ORDO_CORREO == 'diario') }}
+          ((vars.ORDO_REVALIDAR == '' && inputs.clave == format('ordo-{0}', needs.revision.outputs.fecha) &&
+            (vars.ORDO_CORREO == needs.revision.outputs.fecha || vars.ORDO_CORREO == 'diario')) ||
+           (vars.ORDO_REVALIDAR == inputs.clave && vars.ORDO_CORREO == inputs.clave)) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     environment: alarma-correo
@@ -120,6 +123,7 @@ jobs:
           AVISO: ${{ needs.recuperacion.outputs.aviso || needs.revision.outputs.aviso }}
           RESULTADO: ${{ needs.revision.outputs.trasladar == 'true' && needs.recuperacion.result || needs.revision.result }}
           ORDO_CORREO: ${{ vars.ORDO_CORREO }}
+          ORDO_REVALIDAR: ${{ vars.ORDO_REVALIDAR }}
           ALARMA_GMAIL_CLIENT_ID: ${{ vars.ALARMA_GMAIL_CLIENT_ID }}
           ALARMA_GMAIL_CLIENT_SECRET: ${{ secrets.ALARMA_GMAIL_CLIENT_SECRET }}
           ALARMA_GMAIL_REFRESH_TOKEN: ${{ secrets.ALARMA_GMAIL_REFRESH_TOKEN }}
