@@ -2,6 +2,167 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-15: fase 2 híbrida, decisión vigente
+
+- [x] Reunir [escenarios, evidencias y lecciones aprendidas](casos/ALARMA_EDITORIAL_CLOUDFLARE_GITHUB.md).
+  Se conservan el híbrido A y el prototipo nativo. Se eligió el [híbrido B](runbook/ENTREGA_ORDO_CLOUDFLARE.md).
+- [x] Implementar entrega de D+1 a D+7 desde Cloudflare, validación de entrada en Actions,
+  deduplicación, seguimiento por ID y un informe opcional por Gmail separado del lector.
+  Prueba sin conexión con la muestra previa del 16 al 22: 7/7 citas, 11 candidatos,
+  5.668 bytes, un aviso simulado sin afirmar faltantes al no tener panel.
+- [x] [Pruebas sin credenciales del híbrido B en GitHub](https://github.com/gpersal/diocese-automation/actions/runs/49624810784):
+  172 de Python y 30 de JavaScript aprobadas, 0 omitidas. Esta evidencia corresponde al
+  commit `268be88`; no acredita entrega real ni consumo del navegador remoto.
+- [x] Desplegar solo `diocesis-ordo-entrega`, versión `f4378b3e-f8b4-495b-b771-66ed6361a8ab`.
+  `diocesis-ordo-semanal` sin instancias al comprobarlo, sin secretos, URL pública ni cron.
+  No se consultó Browser Run, no se escribió en el panel ni se envió correo por este cambio.
+- [ ] Autorizar la integración del receptor en `main` y el permiso de despacho de Cloudflare
+  a Actions. Configurar actor autorizado. No usar token de Browser Run en GitHub para B.
+- [ ] Con autorización nueva: probar una instancia en solo lectura, comprobar siete fechas,
+  acceso, tiempos, consumo y, si se autoriza, un solo correo real. Acordar después el horario,
+  el canal independiente si no arranca Actions y la activación. El armado sigue simulado.
+- [x] Documentar [límites, criterio de parada y mediciones](PLAN_ALARMA_EDITORIAL.md#límites-de-cloudflare-y-criterio-de-parada).
+  Las mediciones de CPU del Mac sirven para detectar riesgos; no validan el panel real en Cloudflare.
+- [x] Automatizar el control previo de saldo, actividad y disponibilidad en B; una sola sesión
+  como máximo, sin reintentos de apertura. Validación real pendiente de autorización.
+
+- [x] Alternativa A: [Actions + Browser Run](runbook/PILOTO_ALARMA_EDITORIAL.md). Una instancia manual
+  calcula mañana a D+7 en Bogotá. Solo el Ordo utiliza Browser Run. El mismo trabajo de GitHub
+  consulta ACI, inicia sesión una vez en el panel, revisa catálogo, filtros y asignaciones,
+  y prepara un único resumen sin publicar, enviar correo ni usar un Mac en la operación.
+- [x] Registrar por intento los milisegundos de navegador disponibles en la respuesta de Cloudflare,
+  sin confundirlos con CPU ni facturación definitiva. Solicitar el cierre incluso tras rechazo o
+  respuesta inválida cuando el servicio identifique la sesión. Sin reenvío por fallo de cierre.
+  Buscar santos por palabras distintivas, no por tratamientos, cargo o estado de vida.
+- [x] Conservar la [alternativa nativa de Cloudflare](https://github.com/gpersal/diocese-automation/tree/codex/alarma-cloudflare)
+  sin activarla. La corrida de un solo paso se interrumpió por CPU. El avance adicional por pasos
+  está en el commit local `183d35b` de esa rama, sin desplegar y sin validar su sesión real.
+  La compilación automática del commit anterior `7de79d0` falló durante el despliegue. La captura
+  muestra raíz `/`; al simular desde allí Wrangler no detectó el proyecto. En `cloudflare/alarma`
+  el empaquetado de prueba sí funciona. La consulta al registro remoto no fue autorizada, por lo
+  que no se confirma el mensaje final. La versión publicada sigue activa sin cron. No reintentar,
+  desconectar ni modificar el video. El piloto híbrido no depende de Workers Builds.
+- [x] Pruebas aisladas en el entorno de desarrollo: 22 de Node correctas; de 158 de Python,
+  155 correctas y 3 omitidas por falta de GNU timeout. [CI de Linux](https://github.com/gpersal/diocese-automation/actions/runs/49611424862):
+  166 de Python y 22 de Node aprobadas, ninguna omitida. No acredita acceso real.
+- [ ] **Permiso para la prueba real del híbrido A:** los nombres `CLOUDFLARE_ACCOUNT_ID`, `DIOCESIS_USERNAME`
+  y `DIOCESIS_PASSWORD` constan en Actions. Falta `CLOUDFLARE_BROWSER_RUN_TOKEN`. No copiar
+  tokens personales, de despliegue ni del respaldo del video. La variable de autor no bloquea la lectura.
+- [ ] **Aceptación pendiente:** esperar renovación del cupo y autorización; no programar un disparo.
+  El último contador del 15 fue 563,893/600 s. Acreditar las siete referencias, santoral y siete
+  estados de Dios Hoy en la misma corrida junto con cobertura, consumos y cierre. Sin informes
+  cruzados entre pruebas. No declarar ausencias por interrupción.
+- [ ] **Propuesta, no cambio:** evaluar 15 min para la alarma después de medir varias corridas.
+  Mantener por ahora los 30 min del piloto, los 15 min del video y todos los reintentos. Los seis
+  trabajos de alarma del 14 duraron entre 128 y 263 s (media 177 s; incluyen informes parciales).
+  Dos fallos del video duraron 546 y 539 s. El límite de la etapa de panel es 940 s: antes de
+  reducir el límite global habría que reservar tiempo para el informe y revisar los márgenes internos.
+
+## 2026-12-14: fase 2 remota y armado simulado
+
+- [x] Recibido el nuevo encargo de Planeación: consulta del Ordo en Cloudflare Browser Run iniciada por Actions, sin Mac, tablas precargadas ni sesiones personales. El armado con fichas existentes se prueba solo en memoria. Ni la recepción ni el piloto anterior acreditan esta entrega.
+- [x] Integrar en la rama del [PR #1](https://github.com/gpersal/diocese-automation/pull/1) la consulta directa desde Actions a Browser Run y el informe en el mismo job. Se usa una sola fecha base en Bogotá, incluso si durante la lectura cambia el día. El archivo temporal no lo aporta el operador. No hay Worker nuevo, fuente secundaria de citas ni cron.
+- [x] Probar en memoria títulos, rango, colores alternativos, semanas explícitas y ancladas en domingo con continuidad de tiempo y edición, autor y reflexión. Revalidar antes de armar, conservar días existentes y comprobar concurrencia, reintento y lectura independiente de las asociaciones. El aviso simulado separa cada alta confirmada de un guardado incierto, un fallo técnico o un caso editorial. Se probaron también la revisión sin pendientes y los fallos parciales y totales.
+- [ ] **Aceptación técnica remota pendiente.** [Corrida del 14 de diciembre en Actions](https://github.com/gpersal/diocese-automation/actions/runs/49388762373) sobre `0a18b38`, `solo_resumen`: `browser_run_no_configurado`, cero llamadas a la API y 0/7 citas. No fue un rechazo del Ordo. Faltan los dos secretos de Cloudflare del [procedimiento remoto](runbook/PILOTO_ALARMA_EDITORIAL.md). La variable de autor solo es necesaria para declarar un día listo. Repetir con los insumos automáticos en el mismo job; la prueba aislada de Planeación no completa este informe.
+
+**Resultado real por fecha.** GET del panel HTTP 200 (707 ms), ambos secretos del panel presentes. Las siete lecturas del día se confirmaron al primer intento. Catálogo: 453 evangelios, dos sin cita (cobertura acreditada solo para Marcos y Mateo), y 400 santos. Sin referencias oficiales no se ejecutaron filtros dirigidos. No se acreditan ausencias de fichas, discrepancias oficiales ni días listos. No se guardó, publicó ni envió nada.
+
+| Diciembre 2026 | [Ordo](https://web-ordo-colombiano.cec.org.co/liturgico) vía Browser Run | [ACI](https://www.aciprensa.com/santos/mes/12) de respaldo | «Dios Hoy» en el panel |
+| --- | --- | --- | --- |
+| 15 | Sin verificar | Santo coincide provisionalmente | Existe; un evangelio y un santo. Cotejo oficial pendiente. |
+| 16 | Sin verificar | Santo coincide provisionalmente | Existe; un evangelio y un santo. Sin cotejo con «Lecturas del día». |
+| 17 | Sin verificar | Provisional, sin asignación | Ausencia del día confirmada. |
+| 18 | Sin verificar | Provisional, sin asignación | Ausencia del día confirmada. |
+| 19 | Sin verificar | Provisional, sin asignación | Ausencia del día confirmada. |
+| 20 | Sin verificar | Provisional, sin asignación | Ausencia del día confirmada. |
+| 21 | Sin verificar | Provisional, sin asignación | Ausencia del día confirmada. |
+
+**Pruebas.** La [CI del primer cambio](https://github.com/gpersal/diocese-automation/actions/runs/49388768985) pasó 155 pruebas Python y 18 Node. La corrida real terminó en verde con un informe `incomplete`. Se agregó después una prueba de regresión y un control al final del job: publicar primero las siete filas en el resumen de Actions y terminar con error si la adquisición remota no se acredita. Los pendientes editoriales por sí solos no son fallos de acceso.
+
+## 2026-12-14: piloto anterior con productor en el Mac (no acredita autonomía remota)
+
+- [x] **Aceptación técnica del piloto de fase 2 en `solo_resumen`.** [Corrida real del 14 a las 09:41 en Bogotá](https://github.com/gpersal/diocese-automation/actions/runs/49311923591) en `3c008f0`: 7/7 citas oficiales con metadatos de captura, 11 candidatos de ACI en siete fechas, GET del panel HTTP 200 en 420 ms, una sesión de lectura y siete estados del día comprobados al primer intento. Se observaron 453 evangelios y 400 santos. Se confirmaron 10 filtros de evangelios y 9 de santos, con controles positivos y sin errores de búsqueda. [CI del mismo código](https://github.com/gpersal/diocese-automation/actions/runs/49311830216): 120 pruebas de Python y 14 de Node, sin fallos ni omisiones. [PR #1 para revisar](https://github.com/gpersal/diocese-automation/pull/1).
+- [ ] **Verificación editorial incompleta.** Dos fichas sin cita legible impiden acreditar unicidad para Lucas y Juan. Verificar la identidad relacionada con San Modesto y las varias coincidencias de Lc 1,26-38. Las opciones faltantes se listan aunque ya exista un santo válido. Ninguna de las cuatro asignaciones existentes difiere. El estado `incomplete` preserva estos límites; no equivale a siete días validados para publicación.
+- [ ] **Producción no activada.** La prueba no habilita el horario, el correo, la escritura, la publicación ni la fusión a `main`. Acordar por separado equipo de ejecución, disparador tras la integración, responsable y permisos para avisos. No se modificó el video.
+
+| Diciembre de 2026 | [Ordo 2027](https://web-ordo-colombiano.cec.org.co/liturgico) | [Candidatos de ACI](https://www.aciprensa.com/santos/mes/12) y catálogo | Resultado del día |
+| --- | --- | --- | --- |
+| 15 | Mt 21,28-32 | Santa María de la Rosa. Las dos fichas son únicas. | Ya asignado; ambos coinciden. |
+| 16 | [Lc 7,19-23](https://web-ordo-colombiano.cec.org.co/lectura-dia), no el resumen Lc 7,18b-23 | Santa Adelaida presente. Falta la alternativa San Josep Manyanet y Vives. Evangelio presente sin unicidad acreditada. | Ya asignado; ambos coinciden. |
+| 17 | Mt 1,1-17 | Evangelio y San Lázaro disponibles. Falta la alternativa Beata Matilde del Sagrado Corazón Téllez Robles. | Sin registro; listo para armar. |
+| 18 | Mt 1,18-24 | Evangelio y Santa María de la O disponibles. San Modesto por cotejar. Falta Beata Julia Nemesia Valle. | Sin registro; pendiente editorial. |
+| 19 | Lc 1,5-25 | Beato Urbano V disponible. Evangelio presente sin unicidad acreditada. | Sin registro; sin verificar la selección. |
+| 20 | Lc 1,26-38 | Santo Domingo de Silos disponible. Varias fichas del evangelio. | Sin registro; pendiente editorial. |
+| 21 | Lc 1,39-45 | San Pedro Canisio disponible. Evangelio presente sin unicidad acreditada. | Sin registro; sin verificar la selección. |
+
+### Evidencia y diagnóstico del 14
+
+- [x] El encargo de Planeación se recibió el 11; su recepción es independiente de la aceptación. [Procedimiento del piloto](runbook/PILOTO_ALARMA_EDITORIAL.md): el operador inicia `python3 scripts/alarma_lanzar.py --solo-resumen`; la consulta del Ordo, el envío y la revisión son automáticos. La ventana pasó del 14–20 al 15–21 por el cambio de día en Bogotá. No hay insumo manual, tabla privada, API interna, sustitución de evangelios ni resolución de desafíos. El acceso directo desde el runner sigue sin acreditarse.
+- [x] [Primera corrida del 14](https://github.com/gpersal/diocese-automation/actions/runs/49302699518): 7/7 citas, 7/7 días leídos por separado, 453 evangelios, 400 santos y 19 consultas con control. Dos fichas sin cita legible impidieron certificar unicidad por libro para Lucas y Juan. No se infirieron citas a partir del título, cuerpo o texto histórico. El 17 se informó listo con un solo santo disponible, manteniendo la otra opción en el aviso.
+- [x] [Incidencia de preparación](https://github.com/gpersal/diocese-automation/actions/runs/49304116704): se agotaron 4 minutos al instalar dependencias de Ubuntu antes de iniciar sesión. Se conservaron las siete citas y se reportó el panel sin verificar, no vacío. Se retiró la instalación de paquetes del sistema, se comprueba el arranque de Chromium y solo entonces se entregan los secretos al paso de lectura.
+- [x] [Incidencia de acceso](https://github.com/gpersal/diocese-automation/actions/runs/49305252278): el navegador ya arrancó, pero se agotó la espera al abrir el formulario antes de enviar credenciales. Las dos etapas iniciaban sesión por separado. En `98b3abf` se comparte una sesión efímera, se separa la respuesta inicial del GET de la espera de los controles y se registran etapa e intentos reales. Máximo tres GET ante fallos transitorios y ningún reenvío de credenciales por parte de la alarma.
+- [x] [Repetición con sesión única](https://github.com/gpersal/diocese-automation/actions/runs/49307116984): las siete citas y los once candidatos de ACI llegaron, pero se agotaron los tres GET. La alarma marcó el panel sin verificar para las siete fechas; la finalización del job no acredita acceso. El mismo formulario respondió HTTP 200 en el equipo del operador. En `3c008f0` se distingue el último paso alcanzado (DNS, conexión, TLS, espera de respuesta o HTTP) con un GET sin credenciales dentro del límite de tres. No se registran cabeceras, direcciones de red, contenido de la respuesta ni credenciales.
+- [x] Pruebas con transporte simulado, incluso sin pendientes y con fallo total. La CI incluye cambio de mes y edición, datos incompletos, desafío en mitad de la lectura, paginación desconocida, aviso sin datos privados, duplicados, fichas alternativas, caída parcial de la sesión y asignaciones simuladas con HTML local.
+
+## 2026-12-13: productor web y contraste en Actions
+
+- [x] [Primera entrega automática](https://github.com/gpersal/diocese-automation/actions/runs/49165603966) del Ordo público desde el equipo del operador. El lector inicia el flujo y no admite citas ni fechas manuales. No requiere tabla anual ni transmite sesiones. El acceso directo del runner al Ordo no se considera habilitado.
+- [x] El [listado de ACI](https://www.aciprensa.com/santos/mes/12?page=2) sí incluye a San Juan de la Cruz y San Nimattullah Kassab Al-Hardini el 14. El Ordo identifica a San Juan de la Cruz como memoria obligatoria. Se reconocen los títulos «doctor de la Iglesia», «presbítero y doctor de la Iglesia», «Fundadora» y «Viuda» sin eliminar calificativos arbitrarios. ACI es respaldo cuando la celebración verificada no indica santo y provisional si falta evidencia del Ordo.
+- [x] [Segunda corrida](https://github.com/gpersal/diocese-automation/actions/runs/49166684040): 7/7 citas oficiales, 7/7 fechas del panel, 453 evangelios y 400 santos. Se corrigieron los falsos positivos del 14, 15 y 16. El filtro se valida con control positivo y respuesta para la consulta; ni una pantalla vacía ni una búsqueda aislada acreditan ausencia. [CI: 115 pruebas de Python y 9 de Node](https://github.com/gpersal/diocese-automation/actions/runs/49166624848).
+
+| Diciembre | Ordo 2027 | Estado del panel al consultar |
+| --- | --- | --- |
+| 14 | Mt 21,23-27 | Ambas asignaciones coinciden. Santo del Ordo. |
+| 15 | Mt 21,28-32 | Ambas coinciden. Santa María de la Rosa (ACI). |
+| 16 | Lc 7,19-23 | Ambas coinciden. Santa Adelaida (ACI). Lecturas del día prevalece sobre el resumen Lc 7,18b-23. Unicidad de la ficha de Lucas no certificada. |
+| 17 | Mt 1,1-17 | Sin día. Evangelio y un santo encontrados; faltaba otra opción de ACI. |
+| 18 | Mt 1,18-24 | Sin día. Una identidad relacionada por resolver y una opción faltante. |
+| 19 | Lc 1,5-25 | Sin día. Presencia sin unicidad del evangelio. |
+| 20 | Lc 1,26-38 | Sin día. Varias coincidencias para el evangelio. |
+
+## 2026-12-13: Ordo y cotejo de asignaciones en solo lectura
+
+- [x] Extracción automática local del Ordo oficial: siete citas del 14 al 20. Para el 16, `Lc 7,19-23` en «Lecturas del día → Evangelio»; `Lc 7,18b-23` se conserva como referencia del resumen de la Misa. No se enviaron las citas locales al runner.
+- [x] [Corrida real en Actions](https://github.com/gpersal/diocese-automation/actions/runs/49132278497): leyó el panel para las siete fechas. El día 14 tenía un evangelio y un santo; el santo no coincide con los dos candidatos de ACI y el evangelio no se pudo cotejar. Del 15 al 20 no existía el registro del día; eso no implica que falten las fichas.
+- [x] ACI verificó las siete fechas. El catálogo mostró 453 evangelios (identidades no reconciliadas en parte del inventario) y 400 santos (cobertura verificada); varias búsquedas quedaron sin acreditar. [CI sin credenciales](https://github.com/gpersal/diocese-automation/actions/runs/49132268162) pasó. Sin correo, escrituras en el panel, publicación de contenido ni cambios a `main`.
+- En esta prueba inicial Cloudflare detuvo el acceso del runner al Ordo antes de la primera fecha (0/7). No se ejecutó el respaldo secundario ni se sustituyeron citas. La entrega automática se acreditó después con el productor web.
+
+### 2026-12-12: consulta pública sin canal directo
+
+- [x] Automatizar el [respaldo público de Recemos hoy](fuentes/ORDO_TABLA_ANUAL.md#alternativas-públicas-automáticas). En [Actions](https://github.com/gpersal/diocese-automation/actions/runs/48995116378) se recibieron seis citas atribuidas al Ordo sin ingresar datos a mano. El 16 se dejó sin verificar por discrepancia: Lc 7,18b-23 en las indicaciones atribuidas al Ordo y Lc 7,19-23 en la lectura. El Ordo directo sigue bloqueado desde el runner. No sustituir por calendarios de otros países, un RSS sin cobertura anticipada ni citas históricas.
+- [x] Registrar los fallos del panel por etapa y preservar evidencia parcial sin mover estados editoriales. ACI mantuvo siete fechas y doce candidatos. El 14 se leyeron ambas asignaciones; para el 15–19 el calendario indicó que el día no existía.
+- [x] Diagnosticar [timeout del panel](https://github.com/gpersal/diocese-automation/actions/runs/48995357548) antes de abrir el formulario de acceso. Se añadió reintento acotado del GET inicial (no del envío de credenciales) y pruebas de 503 recuperable y 403 sin reintento.
+- [x] En la [corrida posterior](https://github.com/gpersal/diocese-automation/actions/runs/48995915677) se verificó el estado de asignaciones de las siete fechas: un evangelio y un santo leídos para el 13 y el 14; ausencia del registro del día para el 15–19. Leer una asociación no prueba que su identidad coincida con las fuentes. El informe conserva las discrepancias y no escribe en el panel.
+- En esta prueba seguía pendiente la discrepancia del 16, resuelta después con la vista del Evangelio del Ordo. El respaldo secundario no se presenta como acceso oficial ni activa publicaciones.
+
+## 2026-12-12: entrega del Ordo y asignaciones
+
+- [x] El exportador local del Ordo produjo y validó 7/7 citas del 13 al 19. El [piloto en Actions](https://github.com/gpersal/diocese-automation/actions/runs/48989789760) produjo las siete filas, pero Cloudflare bloqueó 7/7 antes de escoger fecha. No se intentó eludirlo ni se subieron las citas.
+- [x] ACI verificó las siete fechas y devolvió 12 candidatos en el listado mensual original. La migración de marca a EWTN no impidió esta consulta, pero no valida su nuevo santoral ni las biografías.
+- [x] Se corrigió el alcance del selector de asignaciones, la conservación de evidencia parcial y la duplicación de fechas tras fallos. El [diagnóstico aislado](https://github.com/gpersal/diocese-automation/actions/runs/48991324362) confirmó el 13: evangelio observado y santo asignado por el control de quitar, identidad no acreditada; el 14: una cita y un santo observados. En el piloto, del 15 al 19 no existía el día. Esto no prueba ausencia de fichas.
+- [Canal de entrega del Ordo](fuentes/ORDO_TABLA_ANUAL.md#canal-de-entrega-para-actions): entonces se consideró configurar `ORDO_REFERENCIAS_URL`. El productor web posterior no requiere esa variable. No se escribió en el panel ni se enviaron correos.
+
+## 2026-12-11: fase 2 operativa, alarma editorial
+
+- [x] Recibir el encargo de Planeación. El PR #1 implementa la alarma, no el video ni la creación de fichas o días.
+- [x] Sustituir el piloto de tres días e input manual por siete fechas móviles en Bogotá, adquisición directa del Ordo y catálogo y asignaciones separados. La corrida no envía correos, no escribe ni tiene horario.
+- [x] Verificar el lector automático en local para el 12 al 18 de diciembre: el Ordo aportó siete citas (incluida la regla de Guadalupe) y ACI aportó 12 candidatos. Esta prueba no acredita el acceso desde GitHub.
+- [x] La [CI inicial en Linux](https://github.com/gpersal/diocese-automation/actions/runs/48903853199) pasó 100 pruebas de Python y 6 de Node. El aviso se probó con transporte simulado, incluso sin pendientes y con fallos parciales.
+- [x] Aceptación técnica acreditada el 14 de diciembre: siete citas automáticas y lectura real de catálogo y asignaciones en GitHub Actions, en modo solo resumen. Ver la entrada del 14.
+- [x] Ejecutar el [piloto real en GitHub Actions](https://github.com/gpersal/diocese-automation/actions/runs/48903876228) en `solo_resumen`, calculando el 12–18 de diciembre en Bogotá. El informe preservó las siete fechas. ACI verificó las siete (12 candidatos); el Ordo quedó 0/7 por desafío de Cloudflare antes de abrir las fechas, en un intento y sin eludirlo. Ambos secrets permitieron la lectura del panel: 453 evangelios observados con identidades no reconciliadas y 400 santos con cobertura de inventario verificada. No se declararon fichas faltantes ni días listos.
+
+| Fecha (diciembre de 2026) | Ordo en Actions | Candidatos ACI | Día y asignaciones en el panel |
+| --- | --- | --- | --- |
+| 12 | Sin verificar | 1 | Sin verificar |
+| 13 | Sin verificar | 1 | Sin verificar |
+| 14 | Sin verificar | 2 | Sin verificar |
+| 15 | Sin verificar | 1 | Registro del día ausente |
+| 16 | Sin verificar | 2 | Registro del día ausente |
+| 17 | Sin verificar | 2 | Registro del día ausente |
+| 18 | Sin verificar | 3 | Registro del día ausente |
+
+La ausencia del día no equivale a una ficha faltante. Para completar la prueba, hace falta un canal autorizado del Ordo para el runner (o un productor autorizado que entregue citas automáticamente) y acreditar las asignaciones y las búsquedas no concluyentes. La entrada temporal del piloto se retira de la rama del PR; no se cambia `main`. No se guardó ni publicó nada en el panel y no se envió correo.
+
 ## Now (en progreso)
 
 - [ ] Implementar PoC Playwright para Ordo UI (para reemplazar/robustecer Selenium cuando sea posible).

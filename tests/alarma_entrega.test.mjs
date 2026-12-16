@@ -1,0 +1,142 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { runWeek, week } from "../cloudflare/ordo-entrega/entrega.mjs";
+
+const now = Date.parse("2026-12-17T18:00:00Z");
+const { base, dates } = week(now);
+const event = { instanceId: "ordo-" + base, timestamp: new Date(now) };
+const rows = dates.map((date, i) => {
+  const heading = (18+i) + " diciembre, " + ["viernes","sábado","domingo","lunes","martes","miércoles","jueves"][i] +
+    ". 3ª Sem. de Adviento, Feria, Morado";
+  return { date, heading, celebration: heading, edition: "Ordo 2027", valid_from: "2026-11-29",
+    valid_to: "2027-11-27", scope: "Colombia", extracted_at: new Date(now).toISOString(),
+    source: "https://web-ordo-colombiano.cec.org.co/liturgico",
+    detail: "https://web-ordo-colombiano.cec.org.co/detalle-dia-liturgico",
+    variant: "misa_unica", citation: "Mt 1,18-24", private: "never-forward-this" };
+});
+
+function fixture(options = {}) {
+  const calls = [], packets = [];
+  const env = {
+    ORDO_HABILITADO: base, GITHUB_DISPATCH_TOKEN: "fake-demo",
+    BROWSER: {
+      limits: async () => options.quota ?? { usedBrowserTimeSeconds: 10, activeSessions: [] },
+      script: async (code, settings) => {
+        calls.push("browser");
+        assert.equal(settings.timeout, 60000);
+        assert.equal(code.includes("fake-demo"), false);
+        for (const day of dates) assert.ok(code.includes(day));
+        const body = { success: true, result: { items: options.rows || rows } };
+        return new Response(options.malformed ? "malformed" : JSON.stringify(body), {
+          status: options.status ?? 200, headers: { "cf-browser-session-id": "fake-session", "x-browser-ms-used": "23456" },
+        });
+      },
+      closeSession: async id => {
+        calls.push("close:" + id);
+        if (options.closeError) throw Error("close");
+        return { status: "closed" };
+      },
+    },
+  };
+  const api = async (url, init) => {
+    assert.equal(init.redirect, "error");
+    if (url.endsWith(".yml")) return Response.json({ state: options.inactive ? "disabled_manually" : "active" });
+    if (url.includes("/runs?")) return Response.json({ total_count: 0, workflow_runs: [], ...options.history });
+    if (url.endsWith("/dispatches")) {
+      calls.push("dispatch");
+      assert.equal(init.method, "POST");
+      const data = JSON.parse(init.body);
+      assert.equal(data.ref, "main");
+      packets.push(data.inputs);
+      if (options.lost) throw Error("unexpected disconnect");
+      return Response.json({ workflow_run_id: 23 }, { status: options.reject ? 403 : 200 });
+    }
+    assert.ok(url.endsWith("/runs/23"));
+    calls.push("poll");
+    return Response.json({ id: 23, status: "completed", conclusion: options.conclusion || "success" });
+  };
+  const step = { do: async (_, settings, run) => {
+    assert.equal(settings.retries.limit, 0);
+    return run();
+  }, sleep: async () => {} };
+  return { calls, packets, env, run: () => runWeek(step, event, env, api, () => now) };
+}
+
+test("semana de Bogotá cruza año y se calcula antes de medianoche local", () => {
+  const result = week(Date.parse("2027-01-01T04:59:59Z"));
+  assert.equal(result.base, "2026-12-31");
+  assert.equal(result.dates[6], "2027-01-07");
+});
+
+test("una sola sesión y entrega apta para el receptor Python, sin secretos ni datos extra", async () => {
+  const f = fixture();
+  const result = await f.run();
+  assert.deepEqual(f.calls, ["browser", "close:fake-session", "dispatch", "poll"]);
+  assert.deepEqual(result.usage, [{ ms: 23456, close: "closed" }]);
+  const raw = JSON.stringify(f.packets[0]);
+  assert.doesNotMatch(raw, /fake-session|fake-demo|never-forward-this/);
+  const py = spawnSync("python3", ["-c", [
+    "import json,sys,datetime as dt",
+    "sys.path.insert(0, 'scripts')",
+    "from alarma_entrega import validate",
+    "env=dict(GITHUB_ACTIONS='true',RUNNER_ENVIRONMENT='github-hosted',GITHUB_REF='refs/heads/main',",
+    " GITHUB_REPOSITORY='gpersal/diocese-automation',GITHUB_EVENT_NAME='workflow_dispatch',",
+    " GITHUB_RUN_ATTEMPT='1',ORDO_ACTOR_ID='123',GITHUB_ACTOR_ID='123')",
+    "base, data=validate(json.load(sys.stdin),env,dt.datetime.fromisoformat('2026-12-17T18:00:10+00:00'))",
+    "assert len(data['items']) == 7 and all(row.get('citation') for row in data['items'])",
+  ].join("\n")], { input: raw, encoding: "utf8" });
+  assert.equal(py.status, 0, py.stderr);
+});
+
+test("sin autorización, receptor inactivo o ejecución previa no se adquiere navegador", async () => {
+  for (const opts of [{}, { inactive: true }, { history: { total_count: 1,
+    workflow_runs: [{ display_title: event.instanceId, status: "completed" }] } }]) {
+    const f = fixture(opts);
+    if (!Object.keys(opts).length) delete f.env.ORDO_HABILITADO;
+    await assert.rejects(f.run);
+    assert.deepEqual(f.calls, []);
+  }
+});
+
+test("cuota insuficiente, desconocida o en uso: cero sesiones, siete diagnósticos", async () => {
+  for (const quota of [{}, { usedBrowserTimeSeconds: 564, activeSessions: [] },
+    { usedBrowserTimeSeconds: 1, activeSessions: [{}] },
+    { usedBrowserTimeSeconds: 1, activeSessions: [], timeUntilNextAllowedBrowserAcquisition: 4 }]) {
+    const f = fixture({ quota });
+    await f.run();
+    assert.deepEqual(f.calls, ["dispatch", "poll"]);
+    const packet = JSON.parse(f.packets[0].lote);
+    assert.equal(packet.attempts, 0);
+    assert.equal(packet.items.length, 7);
+    assert.ok(packet.items.every(row => row.status === "sin_verificar" && row.reason.startsWith("browser_run_")));
+  }
+});
+
+test("se preservan cinco días sanos si uno falta y otro se duplica", async () => {
+  const f = fixture({ rows: [rows[0], ...rows.slice(0, 6)], closeError: true });
+  await f.run();
+  const packet = JSON.parse(f.packets[0].lote);
+  assert.equal(packet.items[0].reason, "ordo_fecha_duplicada");
+  assert.equal(packet.items[6].reason, "ordo_fecha_sin_cobertura");
+  assert.equal(packet.items.filter(row => row.citation).length, 5);
+  assert.equal(packet.usage[0].close, "sin_confirmar");
+});
+
+test("cierra incluso con error o cuerpo inválido y no reintenta el navegador", async () => {
+  for (const opts of [{ status: 403 }, { malformed: true }]) {
+    const f = fixture(opts);
+    await f.run();
+    assert.deepEqual(f.calls, ["browser", "close:fake-session", "dispatch", "poll"]);
+    assert.ok(JSON.parse(f.packets[0].lote).items.every(row => !row.citation));
+  }
+});
+
+test("no vuelve a solicitar el Ordo ni repite el POST tras un desenlace incierto", async () => {
+  for (const opts of [{ lost: true }, { reject: true }, { conclusion: "failure" }]) {
+    const f = fixture(opts);
+    await assert.rejects(f.run);
+    assert.equal(f.packets.length, 1);
+    assert.equal(f.calls.filter(call => call === "browser").length, 1);
+  }
+});

@@ -1,0 +1,242 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { chromium } from "playwright";
+import { citationFromMisa, collect, edition } from "../scripts/alarma_ordo_calendario.mjs";
+import { readDay, readWithRetry } from "../scripts/alarma_asignaciones.mjs";
+import { loadLoginForm } from "../scripts/panel_manifest_probe.mjs";
+import { runPanel, probeLogin } from "../scripts/alarma_panel.mjs";
+import { EventEmitter } from "node:events";
+
+test("diagnóstico GET sin datos privados distingue conexión, TLS y respuesta", async () => {
+  for (const [events, reason] of [[[], "dns"], [["lookup"], "conexion"], [["lookup", "connect"], "tls"],
+    [["lookup", "connect", "secureConnect"], "respuesta"]]) {
+    const result = await probeLogin((url, callback) => {
+      assert.equal(new URL(url).pathname, "/auth/login");
+      const request = new EventEmitter();
+      request.destroy = () => {};
+      queueMicrotask(() => {
+        const socket = new EventEmitter();
+        request.emit("socket", socket);
+        for (const event of events) socket.emit(event);
+        request.emit("error", Object.assign(new Error("privado"), { code: "ETIMEDOUT" }));
+      });
+      return request;
+    });
+    assert.equal(result.stage, reason);
+    assert.equal(result.retry, true);
+    assert.equal(JSON.stringify(result).includes("privado"), false);
+  }
+});
+
+test("sin sesión no se siguen redirecciones ni se reintentan rechazos o desafíos", async () => {
+  for (const [statusCode, challenge, retry] of [[403, false, false], [302, false, false],
+    [503, true, false], [503, false, true], [200, false, false]]) {
+    const result = await probeLogin((url, callback) => {
+      const request = new EventEmitter();
+      queueMicrotask(() => callback({ statusCode, headers: challenge ? { "cf-mitigated": "challenge" } : {},
+        destroy: () => {} }));
+      return request;
+    });
+    assert.equal(result.retry, retry);
+    assert.equal(result.ok, statusCode === 200 && !challenge);
+  }
+});
+
+test("una sola sesión para todas las lecturas, incluso si falla el catálogo", async () => {
+  const calls = [];
+  const diagnostics = {};
+  await runPanel({
+    login: async () => calls.push("login"),
+    catalogo: async () => { calls.push("catalogo"); throw new Error("dato privado"); },
+    asignaciones: async () => calls.push("asignaciones"),
+    busqueda: async () => calls.push("busqueda"),
+    record: async (stage, result) => { diagnostics[stage] = result; },
+  });
+  assert.deepEqual(calls, ["login", "catalogo", "asignaciones"]);
+  assert.equal(diagnostics.catalogo.reason, "lectura_no_completada");
+  assert.equal(diagnostics.asignaciones.reason, "");
+});
+
+test("fallo de inicio no reenvía credenciales y preserva los intentos del GET", async () => {
+  let count = 0;
+  const diagnostics = {};
+  await runPanel({
+    login: async progress => {
+      count++;
+      progress("reintento_formulario_1");
+      progress("reintento_formulario_2");
+      progress("abrir_formulario");
+      throw Object.assign(new Error("privado"), { name: "TimeoutError" });
+    },
+    record: async (stage, result) => { diagnostics[stage] = result; },
+  });
+  assert.equal(count, 1);
+  assert.deepEqual(diagnostics.catalogo, { attempts: 3, reason: "login_abrir_formulario_tiempo_agotado" });
+  assert.deepEqual(diagnostics.asignaciones, diagnostics.catalogo);
+});
+
+test("el calendario conserva puntuacion y rechaza variantes sin resolver", () => {
+  assert.equal(citationFromMisa("Misa\nIs 7,1 / Sal 1,4 / Jn 1,6-8.19-28."), "Jn 1,6-8.19-28");
+  assert.equal(citationFromMisa("Misa\nIs 7,1 / Sal Lc 1,46b-48 / 1Ts 5,16-24 /\nJn 1,6-8.19-28."), "Jn 1,6-8.19-28");
+  assert.equal(citationFromMisa("Misa\nIs 7,1 / Sal 1,4 / Jn 18,1 - 19,42."), "Jn 18,1 - 19,42");
+  assert.equal(citationFromMisa("Vigilia\nIs 7,1 / Sal 1,4 / Mt 1,1-25 o Mt 1,18-25."), "");
+  assert.equal(edition("2026-11-28").edition, "Ordo 2026");
+  assert.equal(edition("2026-11-29").edition, "Ordo 2027");
+});
+
+test("un desafío interrumpe la consulta sin reintentos ni citas de reemplazo", async () => {
+  let requests = 0;
+  const page = { goto: async () => {
+    requests++;
+    return { headers: () => ({ "cf-mitigated": "challenge" }), status: () => 403 };
+  } };
+  let result;
+  await collect(page, ["2026-12-12", "2026-12-13"], async value => { result = value; });
+  assert.equal(requests, 1);
+  assert.deepEqual(result.items.map(row => [row.status, row.reason]),
+    [["sin_verificar", "cloudflare_desafio"], ["sin_verificar", "cloudflare_desafio"]]);
+});
+
+test("un fallo de selector conserva una sola fecha y el evangelio verificado", async () => {
+  let attempts = 0;
+  const evidence = { day_observed: true, gospel: ["Mateo 5,13-16"], saint: [] };
+  const result = await readWithRetry("2026-12-13", async () => {
+    attempts++;
+    throw Object.assign(new Error("santo_asignado_selector_no_confirmado"), { evidence });
+  });
+  assert.equal(attempts, 1);
+  assert.deepEqual(result, { date: "2026-12-13", status: "sin_verificar", reason: "santo_asignado_selector_no_confirmado", attempts: 1, ...evidence });
+});
+
+test("el lector reutiliza solo la lista verificada y detiene la semana si volver genera un desafío", async () => {
+  const base = "https://web-ordo-colombiano.cec.org.co";
+  const labels = ["29 noviembre, domingo. Adviento", "17 diciembre, jueves. Adviento",
+    "18 diciembre, viernes. Adviento", "19 diciembre, sábado. Adviento"];
+  const dates = ["2026-12-17", "2026-12-18"];
+  for (const variant of ["ok", "cambio", "desafio"]) {
+    let url, opens = 0, back = 0, selected;
+    const page = {
+      url: () => url,
+      goto: async target => {
+        opens++;
+        url = target;
+        return { ok: () => true, headers: () => ({}), status: () => 200 };
+      },
+      goBack: async () => {
+        back++;
+        url = base + "/detalle-liturgico";
+        return variant === "desafio" ? { headers: () => ({ "cf-mitigated": "challenge" }), status: () => 403 } : null;
+      },
+      locator: () => ({
+        getByRole: (_, { name }) => ({
+          first: () => ({ waitFor: async () => {} }),
+          allTextContents: async () => variant === "cambio" && back && opens === 1 ? labels.slice(1) : labels,
+          click: async () => {
+            if (name instanceof RegExp) {
+              selected = labels.find(text => name.test(text));
+              url = base + "/detalle-dia-liturgico";
+            } else url = base + "/detalle-liturgico";
+          },
+          innerText: async () => selected,
+          locator: () => ({ evaluate: async () => "", innerText: async () => "Is 7,1 / Sal 1,4 / Mt 1,1-17" }),
+        }),
+      }),
+    };
+    let result;
+    await collect(page, dates, async value => { result = value; });
+    assert.equal(back, 1);
+    assert.equal(opens, variant === "cambio" ? 2 : 1);
+    assert.equal(result.items[0].heading, labels[1]);
+    if (variant === "desafio") assert.equal(result.items[1].reason, "cloudflare_desafio");
+    else assert.equal(result.items[1].heading, labels[2]);
+  }
+});
+
+test("un desafío al cambiar de tiempo litúrgico impide cualquier nueva apertura", async () => {
+  let requests = 0;
+  const headings = ["29 noviembre, domingo. Adviento", "24 diciembre, jueves. Adviento"];
+  const locator = {
+    click: async () => {}, first: () => locator, waitFor: async () => {},
+    getByRole: () => locator, allTextContents: async () => headings,
+  };
+  const page = {
+    url: () => "https://web-ordo-colombiano.cec.org.co/liturgico",
+    goto: async () => ++requests === 1 ? { ok: () => true, headers: () => ({}), status: () => 200 }
+      : { headers: () => ({ "cf-mitigated": "challenge" }), status: () => 403 },
+    locator: () => locator,
+  };
+  let result;
+  await collect(page, ["2026-12-24", "2026-12-25"], async value => { result = value; });
+  assert.equal(requests, 2);
+  assert.deepEqual(result.items.map(row => row.reason), ["cloudflare_desafio", "cloudflare_desafio"]);
+});
+
+test("la carga del login reintenta GET transitorio pero no un rechazo", async () => {
+  const events = [];
+  const statuses = [503, 200];
+  const page = { goto: async () => {
+    const status = statuses.shift();
+    return { status: () => status };
+  } };
+  assert.equal(await (await loadLoginForm(page, value => events.push(value), async () => {})).status(), 200);
+  assert.deepEqual(events, ["reintento_formulario_1", "abrir_formulario"]);
+  statuses.push(403, 200);
+  assert.equal((await loadLoginForm(page, () => {}, async () => {})).status(), 403);
+  assert.deepEqual(statuses, [200]);
+});
+
+test("el lector del panel confirma alta disponible, asociación y vacío sin evidencia sin tocar formularios", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const base = "/espiritualidad/dios-hoy";
+    const rel = base + "/12345678-abcd-abcd-abcd-123456789abc/evangelios-y-santo";
+    const requests = [];
+    let saint = '<article><h3>San Juan de la Cruz</h3></article>';
+    await page.route("https://admin.diocesisdeneiva.org/**", async route => {
+      const request = route.request();
+      requests.push(request.method());
+      const path = new URL(request.url()).pathname;
+      const content = path === base ? '<section><button>Diciembre 2026</button>'
+        + '<button onclick="document.querySelector(\'#existing\').hidden=false">12</button>'
+        + '<button onclick="document.querySelector(\'#absent\').hidden=false">13</button>'
+        + '<button onclick="document.querySelector(\'#absent\').hidden=true;document.querySelector(\'#other\').hidden=false">14</button>'
+        + '<div hidden id="other"><p>14 de diciembre de 2026</p><a href="' + base + '/agregar?date=2026-12-14">Agregar d\u00eda</a></div>'
+        + '<div hidden id="existing"><p>12 de diciembre de 2026</p><a href="' + rel.replace("/evangelios-y-santo", "/editar")
+        + '">Editar d\u00eda</a><a href="' + rel + '/evangelium">Evangelio y santo</a></div>'
+        + '<div hidden id="absent"><p>13 de diciembre de 2026</p><a href="' + base + '/agregar?date=2026-12-13">Agregar d\u00eda</a></div></section>'
+        : path === rel + "/evangelium" ? '<h1>Evangelios y Santo</h1><a href="' + rel + '/sanctus">Santo</a>'
+          + '<aside><h2>Evangelios disponibles</h2><button>Lucas 1,1-10</button></aside>'
+          + '<section><div><h2>Evangelios actuales</h2></div><button>Mateo 5,13-16</button></section>'
+          : path === rel + "/sanctus" ? '<h1>Evangelios y Santo</h1><aside><h2>Santos disponibles</h2><h3>San Pedro</h3></aside>'
+            + '<section><div><h2>Santo asignado</h2></div>' + saint + '</section>' : null;
+      assert.notEqual(content, null, path);
+      return route.fulfill({ contentType: "text/html; charset=utf-8", body: '<main>' + content + '</main>' });
+    });
+    assert.deepEqual(await readDay(page, "2026-12-12"), {
+      status: "presente", gospel: ["Mateo 5,13-16"], saint: ["San Juan de la Cruz"],
+    });
+    assert.equal((await readDay(page, "2026-12-13")).status, "faltante");
+    const reads = requests.length;
+    assert.equal((await readDay(page, "2026-12-14", [], { reuseCalendar:true })).status, "faltante");
+    assert.equal(requests.length,reads);
+    saint = '<form method="post"><p>Santa Lucía</p><button><span>San Pedro</span></button></form>';
+    assert.deepEqual((await readDay(page, "2026-12-12")).saint, ["Santa Lucía"]);
+    saint = '<form method="post"><div><strong>Lucía, virgen y mártir</strong><button>Quitar santo</button></div></form>';
+    assert.deepEqual((await readDay(page, "2026-12-12")).saint, ["Lucía, virgen y mártir"]);
+    saint = '<section><dl><dt>Nombre de la ficha</dt><dd>Lucía de Siracusa</dd></dl>'
+      + '<form method="post"><button>Quitar santo</button></form></section>';
+    assert.deepEqual((await readDay(page, "2026-12-12", ["Lucía de Siracusa", "San Pedro"])).saint,
+      ["Lucía de Siracusa"]);
+    saint = "";
+    await assert.rejects(readDay(page, "2026-12-12"), {
+      message: "santo_asignado_selector_no_confirmado",
+      evidence: { day_observed: true, gospel: ["Mateo 5,13-16"], saint: [] },
+    });
+    saint = '<p>No se ha asignado un santo.</p>';
+    assert.deepEqual((await readDay(page, "2026-12-12")).saint, []);
+    assert.ok(requests.every(method => method === "GET"));
+  } finally {
+    await browser.close();
+  }
+});

@@ -1,0 +1,48 @@
+name: Dios Hoy - Pruebas de alarma sin credenciales
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/diocesis-alarma*.yml'
+      - 'cloudflare/ordo-entrega/**'
+      - 'scripts/alarma_*'
+      - 'scripts/gmail_alarma.py'
+      - 'scripts/diocesis_publicada.py'
+      - 'scripts/fase1_santos.py'
+      - 'scripts/cec_evangelio_scraper.py'
+      - 'scripts/ordo_lecturas_playwright.mjs'
+      - 'scripts/panel_*.mjs'
+      - 'scripts/panel_catalog_match.py'
+      - 'scripts/panel_reference_audit.py'
+      - 'scripts/prepare_*'
+      - 'docs/specs/contratos/alarma_dios_hoy.schema.json'
+      - 'docs/specs/contratos/panel_index.schema.json'
+      - 'tests/**'
+      - 'package-lock.json'
+
+permissions:
+  contents: read
+
+jobs:
+  fixtures:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.11'
+      - run: python3 -m pip install feedparser selenium==4.55.0 certifi
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install chromium
+      - name: Verify editorial rules, retries and Playwright fixtures
+        run: |
+          python3 -m unittest discover -s tests -v
+          node --test tests/*.test.mjs

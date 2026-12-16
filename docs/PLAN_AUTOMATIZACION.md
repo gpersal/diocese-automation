@@ -1,5 +1,8 @@
 # Plan Maestro: Automatización “Dios Hoy” (Diócesis de Neiva)
 
+Para las tres fases operativas (video, alarma y creación), prevalece el [alcance vigente](fases/FASE_2_ALARMA_EDITORIAL.md).
+Antes de probar la alarma, consultar los [límites de Cloudflare y criterio de parada](PLAN_ALARMA_EDITORIAL.md#límites-de-cloudflare-y-criterio-de-parada).
+
 ## 1) Objetivo
 
 Automatizar, con **GitHub Actions** y automatización de navegador (actualmente Selenium), la creación y publicación del contenido diario del módulo **“Dios Hoy”** en el panel de administración de la Diócesis de Neiva, reduciendo intervención manual y asegurando consistencia en:

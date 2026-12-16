@@ -1,0 +1,88 @@
+# Revisión anticipada de «Dios Hoy»
+
+Especificación vigente de la **fase 2 operativa: alarma editorial y armado con fichas existentes**. La fase 1 conserva el video desde YouTube. La fase 3 crea fichas faltantes. Ver el [encargo al Orquestador](../fases/FASE_2_ALARMA_EDITORIAL.md) y el [plan maestro](../PLAN_AUTOMATIZACION.md#fases-operativas-vigentes).
+
+## Ventana operativa
+
+`D` es la fecha de ejecución en `America/Bogota`. La alarma revisa **D+1 a D+7 inclusive desde la primera corrida**, sin incluir el día en curso. Si se conserva el parámetro del prototipo, el valor predeterminado es `dias=7`; una ventana menor solo sirve para diagnóstico explícito, no como paso previo ni criterio de aceptación.
+
+Siempre debe resultar un informe de las siete fechas solicitadas, ordenadas de la más próxima a la más lejana. Los faltantes esperados no bloquean la corrida ni reducen la ventana. Un fallo de fuente, acceso o cobertura tampoco reduce el alcance: conservar los resultados sanos, marcar solo los afectados como `sin_verificar` y señalar si el resultado técnico quedó incompleto.
+
+La primera validación real se ejecuta manualmente en `solo_resumen`, sin correo ni escritura. El aviso se implementa y se prueba con transporte simulado, incluyendo corridas incompletas y sin pendientes. Fusionar, enviar correo real o agregar un horario requiere autorización explícita separada.
+
+La aceptación operativa exige que la ruta completa (adquisición y entrega del Ordo, cotejo y resumen) se ejecute en infraestructura remota, con el Mac apagado y sin sesión, agente, archivos ni carga manual desde un equipo local. Un disparo manual desde el proveedor remoto es admisible para aislar la prueba; no acredita la programación futura. El piloto manual con productor en el Mac es evidencia de integración, no de autonomía.
+
+La [adquisición directa por Cloudflare Browser Run](../ARQUITECTURA_EJECUCION_REMOTA.md#prueba-remota-del-ordo) es la primera opción acreditada para siete citas en una llamada remota. [Cloudflare entrega la semana a GitHub](../runbook/ENTREGA_ORDO_CLOUDFLARE.md) en el disparo del cotejo. No requerir una descarga, una tabla preparada ni una copia manual.
+
+## Entradas y reglas
+
+- **Ordo:** obtener automáticamente las citas del Ordo Colombiano vigente para D+1 a D+7 mediante el flujo descrito abajo. No pedir confirmación o carga de citas antes de cada corrida, tampoco en el primer piloto. Se necesita la cita, no el texto completo. Guadalupe usa `Lc 1,39-47`; el rango distinto del resumen es una discrepancia documentada, no un pendiente. Para el 16 de diciembre de 2026, usar `Lc 7,19-23` solo con evidencia de «Lecturas del día» del Ordo y conservar `Lc 7,18b-23` como cita del resumen.
+- **Santo del día, primero el Ordo:** si el Ordo vigente indica explícitamente una celebración, memoria o conmemoración de un santo aplicable a Neiva para la fecha, esa identidad tiene prioridad. No contar menciones en notas históricas, aniversarios o calendarios de otras jurisdicciones. Si hay varias opciones aplicables y no se puede resolver su prioridad, conservarlas como caso editorial sin seleccionar una por orden de aparición.
+- **ACI Prensa / EWTN News Español:** si la fecha está comprobada en el Ordo y no indica santo aplicable, consultar todos los candidatos de ACI para ese día. Si el Ordo no se pudo leer, ACI sirve para un cotejo provisional por separado, sin afirmar que el Ordo no indica santo ni marcar la selección definitiva. Buscar por identidad y usar solo equivalencias verificadas, incluidos títulos litúrgicos conocidos. La [ruta mensual legada](../fuentes/ACIPRENSA.md#migración-a-ewtn-news-español) se admite mientras la respuesta y su paginación sean verificables. Una redirección a la portada, formato no reconocido, mes incompleto o vacío no acreditado es `sin_verificar`. Reservar `sin_santo_en_aci` para una consulta que sí permite confirmar que la fecha no tiene candidatos.
+- **Catálogo:** `encontrado` requiere una coincidencia única con evidencia suficiente; con cobertura parcial puede reportarse presencia observada, no unicidad. `faltante` exige cobertura acreditada para ese tipo de ficha y búsqueda dirigida completada. `ambiguo` identifica múltiples coincidencias. Si la búsqueda falla o el inventario y la búsqueda se contradicen, conservar la evidencia y no declarar ausencia.
+- **Asignaciones:** informar aparte si existe el día y qué referencias tiene asignadas. Un día sin asignación no prueba una ausencia del catálogo. `ya_asignado` requiere asociaciones comprobadas. Para el primer corte de armado, `listo_para_armar` requiere ambas fichas y ausencia confirmada del día. Un registro existente incompleto se reporta sin sobrescribir; no guardar ni actualizar en `solo_resumen`.
+
+## Abastecimiento automático de citas
+
+1. **Adquisición.** Usar la vista «T. Litúrgico» del Ordo vigente o un canal oficial autorizado. Si GitHub Actions no puede consultar la fuente, usar un proceso autorizado que genere automáticamente un archivo de citas y que Actions pueda leer sin intervención. El archivo puede abarcar el año litúrgico o un bloque más amplio que la ventana móvil: la fuente sigue siendo el Ordo. No eludir desafíos de acceso ni depender de cookies personales, archivos pegados en inputs o exportaciones que alguien deba cargar cada vez.
+2. **Contrato de entrada.** Para el cotejo, entregar las referencias y sus metadatos: edición e intervalo de vigencia, fecha de extracción, fecha civil, encabezado literal, celebración, ámbito, variante, cita original y procedencia. Para el armado, verificar además el nombre litúrgico de la celebración, su rango si figura, tiempo, semana cuando aplique y las opciones de color con su contexto. Conservar los datos originales y generar por separado el título y color de destino. El autor y el marcador de reflexión vienen de la configuración de la Diócesis, no del Ordo. Actions calcula y valida las siete fechas. Conservar capítulos, segmentos y sufijos al normalizar. Una cita inequívoca de la fecha correcta se acepta automáticamente; no se exige aprobación por fila. Si faltan datos de armado pero la cita es inequívoca, conservar el cotejo y bloquear solo la creación del día. Si una variante de la cita sigue en conflicto, reportar `sin_verificar`.
+3. **Fallo seguro.** Si falta el archivo o una fecha, si quedó fuera de vigencia, o si hay una cita ambigua o falta evidencia de procedencia, registrar el motivo. No sustituir por la CEC, ejemplos históricos, otra edición ni inferencias. Conservar el resultado de las demás fechas y de las etapas que sí respondieron.
+
+## Salida y verificación
+
+- El informe operativo usa [`dios_hoy.alarma.operativa.v2`](contratos/alarma_operativa.schema.json) y mantiene separado el contrato del prototipo. Informar las fechas solicitadas aun cuando alguna fuente falle.
+- Conservar resultados parciales. Aplicar reintentos limitados solo a errores transitorios. Registrar etapa, intentos, motivo y fechas afectadas. No exponer credenciales, IDs internos, texto íntegro ni datos privados en logs o artefactos públicos.
+- Preparar un aviso agrupado con secciones separadas: faltantes o ambigüedades confirmados, días listos para armar y fallos técnicos pendientes de verificar. Si todo está verificado y no requiere acción, producir una confirmación sin pendientes. Si toda la revisión falla, producir igualmente un diagnóstico para las siete fechas; nunca presentar un fallo como confirmación de ausencia.
+- Probar con fixtures la ventana de siete días desde el valor predeterminado, la exclusión de hoy, cambio de mes o edición, fuente indisponible o archivo inválido, fecha sin cobertura, variante ambigua, fichas presentes, faltantes y duplicados, búsqueda interrumpida y asignaciones. Comprobar el aviso mediante transporte simulado. Validar después con una corrida real de GitHub Actions: iniciar el workflow puede ser manual, pero las siete citas deben llegar automáticamente, con procedencia por fecha, sin revisión ni carga humana, y sin correo ni escritura.
+- Las pruebas aisladas de Gmail se conservan en el [plan de la alarma](../PLAN_ALARMA_EDITORIAL.md#decisión-sobre-el-correo). No demuestran que la lectura real esté lista ni autorizan repetir el envío.
+
+## Auditoría del catálogo
+
+Reutilizar `DIOCESIS_USERNAME` y `DIOCESIS_PASSWORD` en un workflow remoto manual y autorizado de solo lectura. El inventario inicial cuenta IDs únicos y agrupa candidatos a duplicado por nombre normalizado o cita exacta. Para tener un conteo completo, recorrer todas las páginas y reconciliar los IDs con el total del panel. La primera ejecución debe revisar los controles reales y confirmar si existe un total o una exportación oficial.
+
+La auditoría editorial completa requiere leer cada ficha y las asociaciones del calendario de «Dios Hoy». Para evangelios, comprobar campos vacíos, cita, libro, variantes y diferencias del texto frente al Ordo o a la fuente aprobada. Una misma cita puede usarse en varias fechas. Para santos, contrastar biografía, identidad y fecha de celebración con ACI. Usar uno o más años de referencia para el cruce, incluidos los casos de 29 de febrero y memorias móviles si aplican. Los nombres alternativos y los homónimos requieren revisión. Reportar fechas del calendario con asociaciones ausentes o incoherentes. Validar una muestra y fijar el rango histórico antes de leer todo el catálogo. Mantener el detalle en un destino privado acordado.
+
+## Decisiones para fases posteriores
+
+Para activar la alarma, confirmar acceso de lectura y cobertura real del panel, responsable de los avisos y una entrega de prueba. La disponibilidad de Canva puede comprobarse en paralelo. Para las fases posteriores, acordar el periodo histórico de auditoría, las variantes y alias admitidos, la política de texto e imágenes generadas y el comportamiento del panel al guardar fechas futuras.
+
+## Armado con fichas existentes
+
+Validar el [hito B](../fases/FASE_2_ALARMA_EDITORIAL.md#hito-b-armado-con-fichas-existentes) en fixtures antes de habilitar escritura. Una fecha con ambas fichas verificadas, ausencia confirmada y datos del formulario completos pasa de `listo_para_armar` a `dia_creado` solo después de releer y verificar todos los campos, incluidas ambas asociaciones. El [correo de alta](../PLAN_ALARMA_EDITORIAL.md#detalle-de-días-creados-en-el-correo) muestra cada valor leído del panel y separa los casos sin confirmar; no reutiliza el formulario propuesto como evidencia. Probar una creación, un color por defecto, una diferencia de relectura, un reintento sin duplicado, un día existente con video, un santo no elegido, una cita ambigua, una ficha ausente y una respuesta incierta después del guardado. Mantener `solo_resumen` como modo predeterminado y habilitar escritura, correo y horario de forma independiente.
+
+## Flujo posterior con publicación (fase 3 operativa)
+
+Este escenario histórico usa `D` como fecha de publicación, no de ejecución. Sus plazos son orientativos; no sustituyen la ventana de siete días de la fase 2 ni autorizan correo o escrituras.
+
+| Momento | Acción propuesta |
+| --- | --- |
+| D−5 | Consumir el resultado de la fase 2. Reutilizar días ya armados o tratar como candidatos de fase 3 solo los faltantes confirmados. |
+| D−4 a D−3 | Volver a consultar diariamente. Si el responsable ya creó el contenido, reutilizarlo y cerrar el faltante. Mantener un solo aviso inicial por fecha y faltante. |
+| D−2 | Consultar de nuevo el panel. Si aún falta un registro, obtener el texto de la fuente correspondiente y producir la imagen con la plantilla aprobada. Verificar el resultado antes de crear el registro y asociarlo al día. |
+| D−1 | Verificar que se guardó el día con las asociaciones correctas. Escalar los pendientes al responsable para que pueda resolverlos antes de la publicación. |
+| D | Verificar la inserción del video de YouTube a cargo de la fase 1 operativa (componente legado «Fase 0»). |
+
+Con D−5 y D−2 a la misma hora local, el responsable tiene tres días para intervenir y quedan otros dos para recuperar fallos. Si se decide dar dos días de intervención, el respaldo puede comenzar en D−3.
+
+## Cómo identificar faltantes
+
+- Evangelio. Usar fecha y cita del Ordo. Verificar libro, capítulo, versículos, segmentos y variante cuando aplique. Un título similar sirve para encontrar candidatos. Si la cita o la variante son ambiguas, pasar a revisión editorial. Para crear la ficha, usar el texto del Ordo o una [fuente litúrgica aprobada](../fuentes/LECTURAS_OFICIALES_ALTERNAS.md); el archivo de la CEC es un candidato solo para texto exacto, sujeto a cotejo y condiciones de reutilización.
+- Santos. Usar el santo que indique el Ordo para la fecha y jurisdicción; solo si no indica uno aplicable, buscar las identidades de ACI Prensa para esa fecha. Si hay varios candidatos, informar cuáles faltan y conservar la decisión de asociar un solo santo con selección estable por fecha. Si hay un candidato válido, se propone reutilizarlo y conservar esa asociación en ejecuciones posteriores. El campo sigue siendo opcional cuando ninguna de las dos fuentes propone un santo y ambas consultas se verificaron.
+- Panel. Distinguir ausencia confirmada de una consulta incompleta, un error de acceso o varios candidatos plausibles. Estos casos requieren reintento o revisión y suspenden la creación de ese registro. Volver a buscar antes de cada alta para recoger cambios manuales. Si el día ya existe, conservar las asociaciones y la reflexión existentes. Señalar cualquier discrepancia para revisión.
+- Si el evangelio sigue pendiente, el día espera por ese campo obligatorio. Si la única carencia es el santo y sigue sin resolverse después del respaldo, el día puede prepararse con el evangelio y el santo en blanco conforme a la regla vigente. El aviso del santo permanece abierto para completarlo posteriormente.
+
+## Aviso y seguimiento (activación posterior)
+
+El aviso identifica la fecha, el tipo de faltante, el nombre de cada santo o la cita exacta del evangelio, el enlace al módulo del panel y el vencimiento en hora de Bogotá. El reporte conserva la fuente consultada, los IDs confirmados y el último resultado. Guardar el estado entre ejecuciones por fecha, tipo e identidad para evitar avisos repetidos y cerrar automáticamente el pendiente cuando aparezca el registro. Si el canal falla, conservar el aviso como pendiente de entrega. Quedan por acordar el canal, el destinatario y la hora local de ejecución.
+
+## Generación de respaldo
+
+- Para el evangelio, tomar el texto verificado del Ordo o de la CEC. Para cada santo, redactar la biografía a partir de referencias de ACI Prensa y mantener su procedencia.
+- Para la imagen, probar la plantilla existente en Canva con sus campos variables y una escena aprobada. Si Canva no se puede integrar, evaluar el renderizador del repositorio con un fondo institucional exportado y capas de texto. Validar imagen de 1200 × 700, legibilidad, escudo, campos requeridos y peso objetivo menor de 600 KB. Ver [especificación de imágenes](../branding/IMAGENES_GENERACION.md).
+- Si falla la fuente, la imagen o la validación, informar el fallo con el faltante que lo originó y dejar el caso pendiente. Confirmar la política editorial para contenido generado y cómo se hace visible un día guardado por anticipado antes de activar la escritura.
+
+## Implementación propuesta
+
+Reutilizar `panel.index.v1` y el orquestador de simulación para el primer corte. El reporte debe mostrar por fecha lo reutilizable, los faltantes confirmados, los casos ambiguos y cuándo vencería cada aviso. Luego incorporar persistencia y entrega de avisos, probar Canva con una pieza de santo y una de evangelio e integrar la generación de respaldo con la escritura validada del panel.
+
+La simulación debe cubrir ambos registros existentes, cada tipo de faltante por separado, ambos faltantes, coincidencia por título con otra cita, ausencia legítima de santo y varios santos, altas manuales durante el plazo, fallos de panel o fuente, envío repetido y día ya existente con video. Antes de habilitarla para producción, comprobar en el panel real el comportamiento de las fechas futuras y de los campos que se completan en una segunda ejecución.

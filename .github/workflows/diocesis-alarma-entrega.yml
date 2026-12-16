@@ -1,0 +1,110 @@
+name: Dios Hoy - Semana recibida de Cloudflare
+run-name: ${{ inputs.clave }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      clave:
+        description: Identificador de la revisión de Bogotá
+        required: true
+        type: string
+      lote:
+        description: Ordo público de D+1 a D+7, generado por el Worker
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: diocesis-alarma-editorial
+  cancel-in-progress: false
+
+jobs:
+  revision:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      fecha: ${{ steps.validar.outputs.base }}
+      aviso: ${{ steps.revisar.outputs.aviso }}
+    steps:
+      - name: Verificar repositorio, rama, emisor e intento
+        env:
+          ACTOR: ${{ vars.ORDO_ACTOR_ID }}
+        run: |
+          [[ "$GITHUB_REPOSITORY" == gpersal/diocese-automation &&
+             "$GITHUB_REF" == refs/heads/main && "$GITHUB_RUN_ATTEMPT" == 1 &&
+             -n "$ACTOR" && "$ACTOR" == "$GITHUB_ACTOR_ID" ]]
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.11'
+      - name: Validar vigencia, semana y entrega única
+        id: validar
+        env:
+          ORDO_ACTOR_ID: ${{ vars.ORDO_ACTOR_ID }}
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/alarma_entrega.py recibir
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        id: node
+        continue-on-error: true
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Preparar navegador del panel en GitHub
+        id: browser
+        if: steps.node.outcome == 'success'
+        timeout-minutes: 4
+        continue-on-error: true
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install chromium
+      - name: Contrastar santoral, fichas y asignaciones sin modificar el panel
+        id: revisar
+        if: ${{ !cancelled() && steps.validar.outcome == 'success' }}
+        env:
+          ALARMA_PREPARAR_AVISO: '1'
+          ALARMA_BROWSER_READY: ${{ steps.browser.outcome == 'success' && '1' || '0' }}
+          DIOCESIS_AUTHOR_NAME: ${{ vars.DIOCESIS_AUTHOR_NAME }}
+          DIOCESIS_USERNAME: ${{ steps.browser.outcome == 'success' && secrets.DIOCESIS_USERNAME || '' }}
+          DIOCESIS_PASSWORD: ${{ steps.browser.outcome == 'success' && secrets.DIOCESIS_PASSWORD || '' }}
+        run: |
+          set -o pipefail
+          bash scripts/alarma_solo_resumen.sh | tee -a "$GITHUB_STEP_SUMMARY"
+
+  correo:
+    needs: revision
+    if: >-
+      ${{ !cancelled() && github.run_attempt == '1' && github.ref == 'refs/heads/main' &&
+          needs.revision.outputs.fecha != '' &&
+          (vars.ORDO_CORREO == needs.revision.outputs.fecha || vars.ORDO_CORREO == 'diario') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    environment: alarma-correo
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/gmail_alarma.py
+            scripts/alarma_correo_entrega.py
+          sparse-checkout-cone-mode: false
+      - name: Enviar un único resumen o diagnóstico con Gmail
+        env:
+          FECHA_REVISION: ${{ needs.revision.outputs.fecha }}
+          AVISO: ${{ needs.revision.outputs.aviso }}
+          RESULTADO: ${{ needs.revision.result }}
+          ORDO_CORREO: ${{ vars.ORDO_CORREO }}
+          ALARMA_GMAIL_CLIENT_ID: ${{ vars.ALARMA_GMAIL_CLIENT_ID }}
+          ALARMA_GMAIL_CLIENT_SECRET: ${{ secrets.ALARMA_GMAIL_CLIENT_SECRET }}
+          ALARMA_GMAIL_REFRESH_TOKEN: ${{ secrets.ALARMA_GMAIL_REFRESH_TOKEN }}
+          ALARMA_EMAIL_FROM: ${{ secrets.ALARMA_EMAIL_FROM }}
+          ALARMA_EMAIL_TO: ${{ secrets.ALARMA_EMAIL_TO }}
+        run: |
+          set -o pipefail
+          python3 scripts/alarma_correo_entrega.py | tee -a "$GITHUB_STEP_SUMMARY"

@@ -3,12 +3,15 @@
 
 import argparse
 import base64
+from datetime import datetime, timezone
 from email.message import EmailMessage
+from email.utils import parsedate_to_datetime
 import json
 import logging
 import os
 from pathlib import Path
 import ssl
+import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
@@ -22,7 +25,11 @@ MAIL_KEYS = ("ALARMA_EMAIL_FROM", "ALARMA_EMAIL_TO")
 
 
 class GmailError(Exception):
-    pass
+    def __init__(self, message, *, retryable=False, retry_after=None, unconfirmed=False):
+        super().__init__(message)
+        self.retryable = retryable
+        self.retry_after = retry_after
+        self.unconfirmed = unconfirmed
 
 
 def gmail_settings(values=None):
@@ -33,6 +40,20 @@ def gmail_settings(values=None):
     if not all(settings):
         raise GmailError("Configuracion OAuth de Gmail incompleta.")
     return settings
+
+
+def retry_delay(headers):
+    value = headers.get("Retry-After", "").strip() if headers else ""
+    if value.isascii() and value.isdecimal():
+        return min(int(value), 31) if len(value) <= 2 else 31
+    if value:
+        try:
+            target = parsedate_to_datetime(value)
+            if target.tzinfo is not None:
+                return max(0, (target - datetime.now(timezone.utc)).total_seconds())
+        except (ValueError, TypeError, OverflowError):
+            pass
+    return None
 
 
 def post_json(request, operation):
@@ -47,14 +68,43 @@ def post_json(request, operation):
                 reason = None
             if reason == "invalid_grant":
                 raise GmailError("Google rechazo el token. Reautoriza la cuenta remitente.") from None
-        raise GmailError(f"Gmail: fallo de {operation} (HTTP {error.code}).") from None
+        ambiguous = operation == "entrega" and (error.code == 408 or error.code >= 500)
+        detail = " Entrega no confirmada; no reenviar sin comprobar el buzon." if ambiguous else ""
+        raise GmailError(
+            f"Gmail: fallo de {operation} (HTTP {error.code}).{detail}",
+            retryable=error.code == 429 or (
+                operation == "renovacion" and error.code in {408, 500, 502, 503, 504}
+            ),
+            retry_after=retry_delay(error.headers),
+            unconfirmed=ambiguous,
+        ) from None
     except (URLError, OSError, ValueError):
-        raise GmailError(f"Gmail: no se pudo confirmar la {operation}.") from None
+        ambiguous = operation == "entrega"
+        detail = " No reenviar sin comprobar el buzon." if ambiguous else ""
+        raise GmailError(
+            f"Gmail: no se pudo confirmar la {operation}.{detail}",
+            retryable=not ambiguous, unconfirmed=ambiguous,
+        ) from None
+
+
+def post_with_retries(request, operation):
+    for attempt in range(1, 4):
+        try:
+            return post_json(request, operation)
+        except GmailError as error:
+            if not error.retryable:
+                raise
+            if attempt == 3:
+                raise GmailError(f"{error} Se agotaron los 3 intentos.") from None
+            delay = max(2 ** attempt, error.retry_after or 0)
+            if delay > 30:
+                raise GmailError(f"{error} Gmail pide esperar mas de 30 segundos; reprograma la prueba.") from None
+            time.sleep(delay)
 
 
 def send_email(settings, subject, body):
     client_id, client_secret, refresh_token, sender, recipient = settings
-    token = post_json(Request(TOKEN_URL, data=urlencode({
+    token = post_with_retries(Request(TOKEN_URL, data=urlencode({
         "client_id": client_id,
         "client_secret": client_secret,
         "refresh_token": refresh_token,
@@ -72,12 +122,13 @@ def send_email(settings, subject, body):
     message["Subject"] = subject
     message.set_content(body)
     raw = base64.urlsafe_b64encode(message.as_bytes()).decode("ascii")
-    result = post_json(Request(SEND_URL, data=json.dumps({"raw": raw}).encode(), headers={
+    result = post_with_retries(Request(SEND_URL, data=json.dumps({"raw": raw}).encode(), headers={
         "Authorization": f"Bearer {token['access_token']}",
         "Content-Type": "application/json",
     }), "entrega")
     if not isinstance(result, dict) or not result.get("id"):
-        raise GmailError("Gmail no confirmo la aceptacion del mensaje.")
+        raise GmailError("Gmail no confirmo la aceptacion del mensaje; no reenviar sin comprobar el buzon.",
+                         unconfirmed=True)
 
 
 def authorize(client_path, output):
