@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { chromium } from "playwright";
-import { readListPage } from "../scripts/panel_index_playwright.mjs";
+import { readListPage, readPreviewDetails } from "../scripts/panel_index_playwright.mjs";
 
 const photo = (color, extra = "") => {
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="200"><rect width="320" height="200" fill="${color}"/></svg>`;
@@ -40,6 +40,43 @@ test("la portada puede estar fuera del bloque de texto, nunca fuera de la ficha"
     const saints = await readListPage(page, "santos", true);
     assert.equal(saints.rows[0].preview, rows[3].preview);
     assert.deepEqual(requests, ["document"]);
+  } finally {
+    await browser.close();
+  }
+});
+
+test("una lectura por detalle seleccionado, sin logos, edición ni URL ajenas", async () => {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage();
+    const origin = "https://admin.diocesisdeneiva.org";
+    const paths = ["/espiritualidad/evangelios/1", "/espiritualidad/santos/2", "/espiritualidad/santos/3"];
+    const visited = [];
+    await page.route("**/*", route => {
+      const url = route.request().url();
+      if (url === origin + "/lista") {
+        return route.fulfill({contentType:"text/html",body:paths.map((path,i)=>
+          `<article><h3>Ficha ${i}</h3><p>Juan 1, 1-18</p><a href="${path}">Ver</a></article>`).join("")});
+      }
+      visited.push(url);
+      const index = paths.indexOf(new URL(url).pathname);
+      const title = "Ficha " + index;
+      const image = photo(index ? "green" : "blue", 'alt="' + title + '"');
+      return route.fulfill({contentType:"text/html",body:`<main>
+        <header><figure>${photo("red",'alt="' + title + '"')}</figure></header>
+        <div><h3>${title}</h3><figure>${image}</figure></div></main>`});
+    });
+    await page.goto(origin + "/lista");
+    const inventory = {};
+    for (const kind of ["evangelios","santos"]) inventory[kind] = (await readListPage(page,kind,true)).rows;
+    const [gospel] = inventory.evangelios, [saint, other] = inventory.santos;
+    await readPreviewDetails(page, inventory, paths, 0);
+    assert.equal(visited.length, 0);
+    await readPreviewDetails(page, inventory, [paths[0], paths[0], paths[1], paths[2]+"/editar", "https://otro.test"]);
+    assert.deepEqual(visited, paths.slice(0,2).map(path => origin + path));
+    assert.ok([gospel,saint].every(r=>r.preview?.startsWith("data:image/jpeg;base64,")));
+    assert.notEqual(gospel.preview, saint.preview);
+    assert.ok(!other.preview);
   } finally {
     await browser.close();
   }
