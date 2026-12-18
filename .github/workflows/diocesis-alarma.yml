@@ -20,7 +20,7 @@ jobs:
       - run: npm ci --no-audit --no-fund && npx playwright install chromium
       - name: Comprobar casos locales
         run: node --test tests/panel_miniaturas.test.mjs
-      - name: Observar solo la primera pagina de cada catalogo
+      - name: Identificar soportes de ilustracion en dos detalles de solo lectura
         env:
           DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
           DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}

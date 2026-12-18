@@ -16,7 +16,35 @@ try {
     await page.goto(url, {waitUntil:"domcontentloaded",timeout:40000});
     await page.waitForLoadState("networkidle",{timeout:15000}).catch(()=>{});
     if (page.url() !== url) throw Error();
-    const {rows} = await readListPage(page,kind,true);
+    const listing = await readListPage(page,kind,true);
+    const entry=listing.rows.find(r=>r.admin_id);
+    if (!entry) throw Error();
+    const target = url+"/"+entry.admin_id;
+    const ok=await page.evaluate(t=>Array.from(document.links).some(l=>l.href===t),target);
+    if(!ok) throw Error();
+    const res=await page.goto(target,{waitUntil:"domcontentloaded",timeout:30000});
+    if(!res.ok() || page.url()!==target) throw Error();
+    await page.waitForLoadState("networkidle",{timeout:8000}).catch(()=>{});
+    const details=await page.evaluate(([title,cite])=>{
+      const main=document.querySelector("main") || document.body;
+      const label=t=>String(t||"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").trim().toLowerCase();
+      const match=t=>/^imagen|^ilustracion|^portada|^foto/.test(label(t));
+      return {
+        main:!!document.querySelector("main"), title:label(main.innerText).includes(label(title)),cite:!!cite&&label(main.innerText).includes(label(cite)),
+        mediaLabels:[...main.querySelectorAll("p,label,span,h2,h3,h4,dt,strong")].filter(n=>match(n.innerText)).length,
+        media:[...main.querySelectorAll("img")].slice(0,8).map(x=>{
+          const u=new URL(x.currentSrc||x.src||location.href);
+          const host=u.origin===location.origin?"panel":u.hostname.endsWith(".diocesisdeneiva.org")?"sub":u.hostname==="diocesisdeneiva.org"?"web":u.protocol==="data:"?"inline":"other";
+          const p = u.pathname.startsWith("/_next/image")?u.searchParams.get("url"):"";
+          return {w:x.naturalWidth,h:x.naturalHeight,display:x.getClientRects().length>0,host,proxy:!!p,
+            alt_name:!!title&&label(x.alt).includes(label(title)),alt_illustration:/imagen|sant|evangelio|ilustracion|portada/.test(label(x.alt)),
+            alt_logo:/avatar|logo|usuario|perfil/.test(label(x.alt)), levels: [x.parentElement,x.parentElement?.parentElement,x.parentElement?.parentElement?.parentElement].map(n=>n&&[n.tagName,n.querySelectorAll("img").length,match(n.innerText),label(n.innerText).includes(label(title)),n.querySelectorAll("h1,h2,h3,h4").length])};
+        }),
+        backgrounds:[...main.querySelectorAll("div,figure,span")].filter(x=>getComputedStyle(x).backgroundImage.includes("url(")).map(x=>[x.clientWidth,x.clientHeight, x.closest("header,nav,aside")!==null]),
+      };
+    },[entry.title||entry.name,entry.reference||""]);
+    console.log("MUESTRA",kind,JSON.stringify(details));
+    const rows = [];
     const outcomes = {};
     for (const row of rows) {
       const result = row.preview ? "ok" : row.preview_status;
