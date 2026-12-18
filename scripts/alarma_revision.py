@@ -6,8 +6,8 @@ import os
 from pathlib import Path
 import re
 import sys
-from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from alarma_revision_enlace import transfer
 from panel_catalog_match import panel_reference_key
 
 
@@ -79,9 +79,11 @@ def project_day(day, author, matches, saint, *, trusted_listing):
     }
 
 
-def save(path, base, days, run):
+def save(path, base, days, run, *, verified):
     if not run.isdigit() or len(days) != 7:
         raise ValueError("invalid_review")
+    days = [day if day["date"] in verified or day["reasons"] else
+            dict(day, reasons=["No se completó la verificación técnica de esta fecha."]) for day in days]
     data = json.dumps({"base": base, "run": run, "days": days}, ensure_ascii=False).encode()
     if len(data) > 900_000:
         raise ValueError("oversize_review")
@@ -89,27 +91,8 @@ def save(path, base, days, run):
         out.write(data)
 
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
 def send(data, env, opener=None):
-    origin = env["REVISION_ORIGIN"]
-    if (not re.fullmatch(r"https://[a-z0-9][a-z0-9.-]*\.[a-z]{2,}", origin)
-            or not env["REVISION_CLIENT_ID"] or not env["REVISION_CLIENT_SECRET"]
-            or env.get("GITHUB_REF") != "refs/heads/main" or env.get("GITHUB_RUN_ATTEMPT") != "1"
-            or env.get("GITHUB_REPOSITORY") != "gpersal/diocese-automation"
-            or json.loads(data)["run"] != env["GITHUB_RUN_ID"]):
-        raise ValueError("invalid_destination")
-    request = Request(origin + "/api/semana", data=data, headers={
-        "Content-Type": "application/json",
-        "CF-Access-Client-Id": env["REVISION_CLIENT_ID"],
-        "CF-Access-Client-Secret": env["REVISION_CLIENT_SECRET"],
-    })
-    with (opener or build_opener(NoRedirect())).open(request, timeout=15) as response:
-        if response.status != 201 or response.read(64) != b"recibida":
-            raise ValueError("not_received")
+    transfer(data, env, "/api/semana", b"recibida", opener)
 
 
 if __name__ == "__main__":

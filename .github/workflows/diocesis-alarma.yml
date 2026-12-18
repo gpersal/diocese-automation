@@ -1,65 +1,52 @@
-name: Dios Hoy - Alarma editorial (solo resumen)
-
+name: Dios Hoy - Ensayo de revision en solo lectura
+run-name: revision-privada-2026-12-18
 on:
   workflow_dispatch:
-  workflow_call:
-    secrets:
-      CLOUDFLARE_ACCOUNT_ID:
+    inputs:
+      lote:
+        description: Siete referencias publicas del Ordo
+        type: string
         required: true
-      CLOUDFLARE_BROWSER_RUN_TOKEN:
-        required: true
-      DIOCESIS_USERNAME:
-        required: true
-      DIOCESIS_PASSWORD:
-        required: true
-
 permissions:
   contents: read
-
-concurrency:
-  group: diocesis-alarma-editorial
-  cancel-in-progress: false
-
 jobs:
-  solo-resumen:
+  lectura:
+    if: >-
+      github.repository == 'gpersal/diocese-automation' &&
+      github.ref == 'refs/heads/codex/prueba-revision-qikl0cufca' &&
+      github.actor_id == vars.ORDO_ACTOR_ID && github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 23
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
         with:
           python-version: '3.11'
-      - uses: actions/setup-node@v4
+      - name: Validar las siete fechas antes de abrir el panel
+        run: python3 scripts/piloto_lectura.py recibir
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '22'
-          cache: npm
-      - name: Leer el Ordo en Cloudflare Browser Run
-        timeout-minutes: 4
-        continue-on-error: true
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_BROWSER_RUN_TOKEN: ${{ secrets.CLOUDFLARE_BROWSER_RUN_TOKEN }}
-        run: python3 scripts/alarma_lanzar.py --output "$RUNNER_TEMP/ordo-web.json"
-      - name: Preparar Chromium del panel en el runner de GitHub
-        id: browser
-        timeout-minutes: 4
-        continue-on-error: true
+      - name: Preparar navegador de GitHub
         run: |
           npm ci --no-audit --no-fund
           npx playwright install chromium
-          node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch(); await browser.close()'
-      - name: Revisar santoral, catálogo y asignaciones en GitHub (solo lectura)
-        if: ${{ !cancelled() }}
+      - name: Cotejar ACI, calendario y catalogos en solo lectura
         env:
-          ALARMA_BROWSER_READY: ${{ steps.browser.outcome == 'success' && '1' || '0' }}
+          ALARMA_REVISION_PRIVADA: '1'
+          ALARMA_AS_OF: '2026-12-18'
           DIOCESIS_AUTHOR_NAME: ${{ vars.DIOCESIS_AUTHOR_NAME }}
-          DIOCESIS_USERNAME: ${{ steps.browser.outcome == 'success' && secrets.DIOCESIS_USERNAME || '' }}
-          DIOCESIS_PASSWORD: ${{ steps.browser.outcome == 'success' && secrets.DIOCESIS_PASSWORD || '' }}
+          DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
+          DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
         run: |
           set -o pipefail
-          if [[ -n "$DIOCESIS_USERNAME" && -n "$DIOCESIS_PASSWORD" ]]; then
-            echo 'Ambos secrets del panel están disponibles.' >> "$GITHUB_STEP_SUMMARY"
-          fi
           bash scripts/alarma_solo_resumen.sh | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Entregar solo la seleccion y contabilizar coincidencias
+        env:
+          REVISION_DELIVERY_KEY: ${{ secrets.REVISION_PRUEBA_QIKL0CUFCA }}
+        run: python3 scripts/piloto_lectura.py entregar
+      - name: Descartar datos del ensayo
+        if: always()
+        run: rm -f "$RUNNER_TEMP/revision-privada.json" "$RUNNER_TEMP/ordo-web.json"
