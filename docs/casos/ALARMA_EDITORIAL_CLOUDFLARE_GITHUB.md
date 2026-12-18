@@ -96,6 +96,21 @@ El registro temporal es interno a esa corrida. No publicar el lote bruto ni dato
 
 ## Lecciones que evitaron diagnósticos equivocados
 
+**Actualización del 18 de diciembre de 2026.** La fecha civil identifica el informe
+del día, no necesariamente una celebración. El 24 aparecen dos jueves: la feria
+privilegiada y la entrada de Navidad. El 25 una sola tarjeta remite a varias misas
+y la del día ofrece dos formas. En cambio, el identificador de la ficha del panel
+es la cita literal o el nombre literal. No confundir ninguna de estas situaciones
+con un duplicado del catálogo. Una consulta sin resolver no prueba ausencia.
+
+En el [calendario del Ordo](https://web-ordo-colombiano.cec.org.co/liturgico) se
+comprobaron también dos patrones para Semana Santa de 2027: el 25 de marzo está en
+Cuaresma y en el Triduo; el 27 figura dos veces dentro del Triduo. Agrupar solamente
+por fecha y tiempo perdería la segunda entrada. Antes de elegir, distinguir
+celebración, rito, misa y forma. No decidir por posición, color o la primera cita.
+Ver [prueba de regresión](../../tests/alarma_lectores.test.mjs) y
+[acciones pendientes](../PLAN_ALARMA_EDITORIAL.md#registro-de-incidencias-y-prevención).
+
 | Observación | Interpretación y regla para el futuro |
 | --- | --- |
 | El lector no ve mañana entre las próximas celebraciones. | En UTC puede ser ya el día actual. Revisar solo la tarjeta activa y contrastar los encabezados del detalle y la lectura antes de aceptar una cita. |

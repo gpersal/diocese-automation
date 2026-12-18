@@ -85,6 +85,15 @@ y añadir una prueba de regresión cuando sea posible.
 | El 26 devuelve `liturgia_titulo_sin_regla` en la prueba local del 18 | «San Esteban, protomártir» identifica la celebración, pero no es un título de la Octava que el generador admita. | Se leen `Mt 10,17-22` y el santo. No confundir título pendiente con falta de Evangelio. No se probó la asignación. |
 | Gmail rechazó la renovación el 17 | Cliente activo no equivale a autorización vigente. Renovar el permiso de envío y comprobar el token antes de cambiar el secreto. No consta el motivo exacto de `invalid_grant`. | [Envío automático del 18](https://github.com/gpersal/diocese-automation/actions/runs/50286264169/job/155106068779) aceptado. Ambos respaldos se detuvieron sin otra lectura. |
 
+**Prevención para Semana Santa y Pascua.** [Caso y evidencia del 18 de diciembre](casos/ALARMA_EDITORIAL_CLOUDFLARE_GITHUB.md#lecciones-que-evitaron-diagnósticos-equivocados).
+Al revisar una edición del Ordo, comprobar los límites de cada tiempo y las entradas
+repetidas en una misma lista. Distinguir fecha, celebración, rito, misa y forma
+antes de comparar la cita con el catálogo. No extrapolar la excepción del 24 ni
+deduplicar por fecha o por tiempo. Una vigilia puede anunciar el día siguiente.
+Si no hay decisión para la celebración, conservar las otras fechas verificadas,
+dejar esta sin verificar y registrar las alternativas antes de que llegue a D+3.
+La prueba del Triduo protege la detección de multiplicidad, no elige liturgia.
+
 Regresión local: `python3 -m unittest discover -s tests` y `node --test tests/*.test.mjs`.
 Las pruebas del catálogo usan datos de ensayo; no requieren escribir en el panel.
 

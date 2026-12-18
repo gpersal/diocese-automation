@@ -204,6 +204,24 @@ test("el 24 se distingue la feria de la vigilia sin escoger por posición", () =
   assert.equal(candidateSeasons("2026-12-25", new Map(pair)).length, 0);
 });
 
+test("el Triduo conserva varias celebraciones aun dentro del mismo tiempo, sin aplicar la regla del 24", () => {
+  const { candidateSeasons } = calendarReader();
+  const lent = "Tiempo de Cuaresma", triduum = "Triduo pascual";
+  const entries = [
+    [lent, ["25 Marzo, Jueves. Santo, Blanco"]],
+    [triduum, ["25 Marzo, Jueves. Solemnidad, Blanco<br/>EN LA VIGILIA:",
+      "26 Marzo, Viernes. Santo, Rojo", "27 Marzo, Sábado. Santo,",
+      "27 Marzo, Sábado. DOMINGO DE PASCUA DE LA RESURRECCIÓN DEL SEÑOR, Solemnidad, Blanco<br/>EN LA VIGILIA:",
+      "28 Marzo, Domingo. EN EL DOMINGO DE PASCUA, Blanco"]],
+  ];
+  for (const periods of [new Map(entries), new Map([...entries].reverse())]) {
+    assert.deepEqual(candidateSeasons("2027-03-25", periods).sort(), [lent, triduum]);
+    assert.deepEqual(candidateSeasons("2027-03-26", periods), [triduum]);
+    assert.deepEqual(candidateSeasons("2027-03-27", periods), [triduum, triduum]);
+    assert.deepEqual(candidateSeasons("2027-03-28", periods), [triduum]);
+  }
+});
+
 test("el lector serializado del 24 no entrega otra cita ni sustituye la que falta", async t => {
   const browser = await chromium.launch();
   t.after(() => browser.close());

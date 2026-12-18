@@ -29,6 +29,18 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   protomártir». Revisar `liturgia_titulo_sin_regla` para el título de la Octava.
   No formó parte de la alarma del 18. No se consultó el panel para esta prueba.
 
+### Semana Santa y Pascua de 2027
+
+- [x] [Lección y evidencia](casos/ALARMA_EDITORIAL_CLOUDFLARE_GITHUB.md#lecciones-que-evitaron-diagnósticos-equivocados):
+  comprobados los listados de Cuaresma, Triduo y Pascua en el Ordo público, con
+  Chromium local. Doble entrada el 25 de marzo entre tiempos y el 27 dentro del
+  Triduo. Se añadió una regresión que distingue estos casos del 26 y el 28.
+- [ ] Antes de la ventana de Ramos, revisar en la edición vigente la celebración
+  aplicable, el rito y las formas del Evangelio para Ramos, Jueves Santo, Pasión,
+  Sábado Santo, Vigilia Pascual y Domingo de Resurrección. Acordar los casos sin
+  criterio editorial y probar la selección y el rechazo de alternativas incorrectas.
+  No tratar la Pasión como misa ni trasladar automáticamente la Vigilia al domingo.
+
 ## 2026-12-17: identificadores del panel y alcance del Ordo para el 25
 
 - [x] [Registro de incidencias, correcciones y pruebas](PLAN_ALARMA_EDITORIAL.md#registro-de-incidencias-y-prevención)
