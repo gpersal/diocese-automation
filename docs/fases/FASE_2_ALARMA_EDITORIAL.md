@@ -43,6 +43,11 @@ El [ensayo Ordo–CEC del 17 al 19 de diciembre](../fuentes/LECTURAS_OFICIALES_A
 
 ### Hito B: armado con fichas existentes
 
+**Fase 2.0, probada en local sin publicar.** El destinatario autenticado entra desde
+el aviso y puede [confirmar varias fechas](../specs/revision_anticipada_dios_hoy.spec.md#armado-con-fichas-existentes)
+en una sola acción. La vista valida el grupo y registra una decisión por fecha.
+El guardado y su comprobante en el siguiente correo diario quedan pendientes.
+
 **Confirmación obligatoria.** La [interfaz privada](../runbook/REVISION_PRIVADA.md) está
 implementada y probada en el emulador. No está desplegada ni conectada a un escritor.
 La persona responsable debe ver
@@ -52,14 +57,14 @@ está habilitada. Si algo cambia se requiere revisar de nuevo. Ver el
 [procedimiento de aprobación](../specs/revision_anticipada_dios_hoy.spec.md#armado-con-fichas-existentes).
 
 El diseño aprobado muestra las imágenes existentes junto a las fichas, las alternativas
-cuando las haya y las acciones «Confirmar creación» y «Dejar pendiente». Un logo anterior
+cuando las haya y las acciones «Confirmar N fechas» y «Dejar pendiente». Un logo anterior
 no bloquea la propuesta. Si falta identificar la variante de ilustración, resolver la
 selección antes de habilitar la confirmación.
 
 | Campo de «Dios Hoy» | Valor y procedencia |
 | --- | --- |
 | Fecha | Fecha civil confirmada en el Ordo y en el calendario del panel, en `America/Bogota`. |
-| Título del día | Extraer del Ordo el encabezado literal, nombre de la celebración, rango si figura, tiempo, semana si aplica y variante. Conservar el encabezado como evidencia y generar el título del portal según las [reglas litúrgicas](../liturgia/TIEMPOS_LITURGICOS_Y_TITULOS.md#2-reglas-de-título-del-día-formato), sin copiar abreviaturas o metadatos del encabezado. |
+| Título del día | Contrastar el encabezado visible del Ordo vigente, la celebración, rango, tiempo, semana y variante con el historial del panel para celebraciones equivalentes. Conservar la evidencia. Aplicar las [reglas litúrgicas](../liturgia/TIEMPOS_LITURGICOS_Y_TITULOS.md#2-reglas-de-título-del-día-formato) sin copiar abreviaturas o metadatos del encabezado. Si la discrepancia no se resuelve, dejar la fecha pendiente. |
 | Color del día | Extraer todos los colores que indica el Ordo y su relación con la celebración o variante. Si hay un color inequívoco, mapearlo a la etiqueta exacta del panel; si hay alternativas, aplicar solo una regla editorial aprobada. Si corresponde usar el valor por defecto del portal, registrarlo como tal y verificar qué color quedó aplicado; si no se puede verificar, no tratar el armado como confirmado. |
 | Evangelio del día | Buscar por pasaje y variante de lectura del Ordo. Verificar la [cita literal y la ilustración](../specs/revision_anticipada_dios_hoy.spec.md#citas-y-variantes-editoriales) de la ficha elegida; no copiar su texto. |
 | Santo del día | Asociar la ficha existente del santo seleccionado bajo la prioridad Ordo y respaldo ACI Prensa. |

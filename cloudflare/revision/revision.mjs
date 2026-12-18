@@ -50,3 +50,13 @@ export function decision(batch, action, previous, actor, now) {
   return { run: batch.run, date: day.date, state: action.state, choice: action.choice || "",
     saint: day.saint.key, actor, at: now.toISOString() };
 }
+
+export function decisionsFor(batch, request, saved, actor, now) {
+  const { items, state, run } = request;
+  if (!Array.isArray(items) || !items.length || items.length > 7 ||
+      (state === "pendiente" && items.length !== 1) ||
+      new Set(items.map(item => item?.date)).size !== items.length) return null;
+  const records = items.map(item => decision(batch, { ...item, run, state },
+    saved[item?.date], actor, now));
+  return records.every(Boolean) ? records : null;
+}

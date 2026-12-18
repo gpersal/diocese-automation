@@ -30,6 +30,7 @@ jobs:
     outputs:
       fecha: ${{ steps.validar.outputs.base }}
       turno: ${{ steps.validar.outputs.turno }}
+      privada: ${{ steps.privada.outcome }}
       lectura: ${{ steps.revisar.outcome }}
       aviso: ${{ steps.revisar.outputs.aviso }}
       trasladar: ${{ steps.conexion.outputs.trasladar }}
@@ -90,7 +91,9 @@ jobs:
           set -o pipefail
           bash scripts/alarma_solo_resumen.sh | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Entregar la semana a la vista privada sin credenciales del panel
-        if: ${{ !cancelled() && vars.REVISION_PRIVADA == '1' && steps.validar.outcome == 'success' && steps.revisar.outcome != 'skipped' }}
+        id: privada
+        if: ${{ !cancelled() && vars.REVISION_PRIVADA == '1' && steps.validar.outcome == 'success' && steps.revisar.outcome == 'success' }}
+        continue-on-error: true
         env:
           REVISION_ORIGIN: ${{ vars.REVISION_ORIGIN }}
           REVISION_CLIENT_ID: ${{ secrets.REVISION_CLIENT_ID }}
@@ -106,6 +109,7 @@ jobs:
       contents: read
       actions: read
     outputs:
+      privada: ${{ steps.privada.outcome }}
       aviso: ${{ steps.revisar.outputs.aviso }}
       lectura: ${{ steps.revisar.outcome }}
     steps: *lectura
@@ -133,11 +137,26 @@ jobs:
             scripts/gmail_alarma.py
             scripts/alarma_correo_entrega.py
             scripts/alarma_correo_html.py
+            scripts/alarma_revision_enlace.py
           sparse-checkout-cone-mode: false
+      - name: Vincular la revisión al destinatario sin credenciales de Gmail
+        id: vincular
+        if: >-
+          ${{ vars.REVISION_PRIVADA == '1' &&
+              ((needs.revision.outputs.trasladar == 'true' && needs.recuperacion.outputs.privada == 'success') ||
+               (needs.revision.outputs.trasladar != 'true' && needs.revision.outputs.privada == 'success')) }}
+        continue-on-error: true
+        env:
+          REVISION_ORIGIN: ${{ vars.REVISION_ORIGIN }}
+          REVISION_CLIENT_ID: ${{ secrets.REVISION_CLIENT_ID }}
+          REVISION_CLIENT_SECRET: ${{ secrets.REVISION_CLIENT_SECRET }}
+          ALARMA_EMAIL_TO: ${{ secrets.ALARMA_EMAIL_TO }}
+        run: python3 scripts/alarma_revision_enlace.py
       - name: Enviar un único resumen o diagnóstico con Gmail
         id: enviar
         env:
           FECHA_REVISION: ${{ needs.revision.outputs.fecha }}
+          REVISION_ORIGIN: ${{ steps.vincular.outcome == 'success' && vars.REVISION_ORIGIN || '' }}
           AVISO: ${{ needs.recuperacion.outputs.aviso || needs.revision.outputs.aviso }}
           RESULTADO: ${{ needs.revision.outputs.trasladar == 'true' && needs.recuperacion.outputs.lectura || needs.revision.outputs.lectura }}
           ORDO_TURNO: ${{ needs.revision.outputs.turno }}

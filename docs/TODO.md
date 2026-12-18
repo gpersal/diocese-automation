@@ -2,6 +2,39 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-18: fase 2.0, decisiones y propuesta de ejecución
+
+- [x] [Opción A](PLAN_ALARMA_EDITORIAL.md#detalle-de-días-creados-en-el-correo):
+  resultado en la vista privada y detalle en el siguiente aviso diario, sin otro envío.
+  Autoriza el destinatario autenticado. El título considera Ordo e historial del panel.
+- [ ] Contrastar títulos históricos de celebraciones equivalentes, empezando por
+  San Esteban y la Octava. No dar por resuelto el 26 sin comprobar el antecedente.
+- [x] Conectar el correo con la vista privada en modo de prueba. Ensayar el
+  [selector de uno o varios días](specs/revision_anticipada_dios_hoy.spec.md#armado-con-fichas-existentes),
+  las miniaturas, las variantes y el rechazo de una cuenta distinta del destinatario.
+- [x] [Prueba local del correo a la vista](../cloudflare/revision/revision.test.mjs):
+  enlace HTML y texto, autenticación simulada, 375 y 1280 px, selección de tres fechas,
+  exclusiones, cancelación, elección de variante y confirmación única. Probados además
+  siete días juntos, cambio de versión, caducidad y decisiones simultáneas. Sin escribir
+  en el panel, sin correo real, sin Browser Run y sin desplegar ni modificar turnos.
+- [x] Sin revisión privada habilitada, entrega fallida o destinatario no vinculado,
+  mantener el informe habitual sin enlace. Pruebas de [correo](../tests/test_alarma_entrega.py)
+  y [preparación de datos](../tests/test_alarma_revision.py) con servicios simulados.
+- [x] Validación aislada de la rama `codex/alarma-revision-multiple`: **252 aprobadas**
+  (199 Python, 47 Node y 6 del emulador), cero fallos y tres pruebas de reintentos
+  omitidas por falta de GNU `timeout` en el Mac. Revisada la configuración YAML
+  de entrega inicial, recuperación y correo. No se probó el servicio en producción.
+- [ ] [Activación aparte](runbook/REVISION_PRIVADA.md#preparar-el-acceso):
+  proteger el dominio, autorizar la cuenta receptora, desplegar la vista y configurar
+  la entrega. Validar con datos de prueba antes de habilitar el botón en el correo diario.
+  Las decisiones del ensayo nunca sirven como autorización de escritura.
+- [ ] Probar con datos simulados una ejecución al confirmar, sin volver al Ordo.
+  Cubrir doble clic, caducidad, cambios manuales, resultados parciales y la inclusión
+  de cada resultado una sola vez en el aviso siguiente, incluso si se omite un envío.
+- [ ] Antes de habilitar el guardado, verificar la visibilidad de fechas futuras y la
+  conservación del video y la reflexión. Solo con autorización aparte, probar un alta
+  y su relectura antes de habilitar varias. Detección del logo posterior, no bloqueante.
+
 ## 2026-12-18: correcciones publicadas para la alarma del 19
 
 - [x] [PR #6](https://github.com/gpersal/diocese-automation/pull/6) fusionado en

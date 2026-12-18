@@ -568,9 +568,6 @@ def main():
             report["verified_dates"] = verified_dates(report, inputs[2])
         (args.directory / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         print(github_summary(report), end="", flush=True)
-        if private:
-            alarma_revision.save(Path(os.environ["RUNNER_TEMP"]) / "revision-privada.json",
-                                 args.as_of, reviews, os.environ["GITHUB_RUN_ID"])
         if args.check_remote:
             verified = report["verified_dates"]
             missing = [d for d in window(args.as_of)[:3] if d not in verified]
@@ -580,6 +577,12 @@ def main():
                 print("::error::No se pudieron verificar las tres fechas inmediatas.", file=sys.stderr)
                 raise SystemExit(1)
             print("D+1 a D+3 verificados. Se permite el aviso si está autorizado.")
+            if private:
+                try:
+                    alarma_revision.save(Path(os.environ["RUNNER_TEMP"]) / "revision-privada.json",
+                                         args.as_of, reviews, os.environ["GITHUB_RUN_ID"], verified=verified)
+                except (OSError, ValueError):
+                    print("::warning::Vista privada no disponible. Se conserva el informe de lectura.")
 
 
 if __name__ == "__main__":

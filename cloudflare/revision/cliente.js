@@ -7,10 +7,17 @@ const el = (tag, value, cls) => {
 };
 const date = (iso, opts) => new Date(iso + "T12:00:00Z").toLocaleDateString("es-CO", { ...opts, timeZone: "America/Bogota" });
 const full = iso => date(iso, { dateStyle: "long" });
+const run = new URLSearchParams(location.search).get("revision");
+const choices = new Map();
+const selected = new Set();
+const choiceFor = day => day.saved?.choice || choices.get(day.date) || (day.options.length === 1 ? day.options[0].key : "");
+const eligible = day => day.ready && day.saved?.state !== "confirmada" && !!choiceFor(day);
+const saintLabel = day => day.date.endsWith("-12-25") ? "Plantilla de Navidad" :
+  new Date(day.date).getUTCDay() === 0 ? "Plantilla dominical" : "Santo del día";
 const label = day => day.saved?.state === "confirmada" ? "Confirmada" :
   day.saved ? "Pendiente" : day.calendar.day_observed ? "Ya existe" :
-  !day.ready ? "Por revisar" : day.options.length > 1 ? "Elegir ficha" : "Lista para revisar";
-let week, current, choice, busy = false;
+  !day.ready ? "Por revisar" : !choiceFor(day) ? "Elegir ficha" : "Lista para revisar";
+let week, current, pending = [], busy = false;
 const dialog = $("dialog");
 const confirm = $("#confirm");
 const defer = $("#defer");
@@ -28,8 +35,12 @@ function picture(item, selectable = false) {
     const input = el("input");
     input.type = "radio";
     input.name = "evangelio";
-    input.checked = choice === item.key;
-    input.addEventListener("change", () => { choice = item.key; buttons(); });
+    input.checked = choiceFor(current) === item.key;
+    input.addEventListener("change", () => {
+      choices.set(current.date, item.key);
+      selected.delete(current.date);
+      buttons();
+    });
     name.prepend(input);
   }
   card.append(name);
@@ -39,25 +50,55 @@ function picture(item, selectable = false) {
 
 function buttons() {
   const done = current.saved?.state === "confirmada";
-  confirm.disabled = busy || !current.ready || !choice || done;
+  const count = selected.size;
+  const all = $("#all");
+  const available = week.days.filter(d => eligible(d) && !d.saved);
+  all.disabled = busy || !available.length;
+  all.checked = !!available.length && available.every(d => selected.has(d.date));
+  all.indeterminate = !all.checked && available.some(d => selected.has(d.date));
+  $("#total").textContent = count === 1 ? "1 fecha seleccionada" : count + " fechas seleccionadas";
+  $("#clear").hidden = !count;
+  $("#clear").disabled = busy;
+  $("#review").disabled = busy || !count;
+  $("#review").textContent = count ? "Revisar selección (" + count + ")" : "Revisar selección";
+  for (const [index, d] of week.days.entries()) {
+    const row = $("nav").children[index];
+    const box = row.querySelector("input");
+    box.checked = selected.has(d.date);
+    box.disabled = busy || !eligible(d);
+    row.querySelector("small").textContent = label(d);
+    row.querySelector("button").setAttribute("aria-label", full(d.date) + ": " + label(d));
+  }
+  for (const radio of document.querySelectorAll(".options input")) radio.disabled = busy;
+  confirm.disabled = busy || !eligible(current);
+  confirm.hidden = count > 0;
   defer.disabled = busy || !current.ready || !!current.saved;
-  $(".actions").hidden = !current.ready || done;
+  $(".decision .actions").hidden = !current.ready || done;
   $("#result").textContent = done ? "Aprobación registrada. El día no se ha creado." :
     current.saved ? "Pendiente. Puedes volver a revisar esta propuesta." :
     !current.ready ? "Esta fecha no admite confirmación." :
-    !choice ? "Elige una ilustración antes de confirmar." : "Solo se registrará tu decisión para esta fecha.";
+    !choiceFor(current) ? "Elige una ilustración para habilitar esta fecha." :
+    selected.has(current.date) ? "Incluida en tu selección. Revisa el grupo antes de confirmar." :
+    "Solo se registrará tu decisión para esta fecha.";
 }
 
 function render(day) {
   current = day;
-  choice = day.saved?.choice || (day.options.length === 1 ? day.options[0].key : "");
   $("#counter").textContent = week.days.filter(d => d.saved?.state === "confirmada").length + " de 7 fechas confirmadas";
   const nav = $("nav");
   nav.replaceChildren();
   for (const d of week.days) {
+    const row = el("div", null, "day");
+    const box = el("input");
+    box.type = "checkbox";
+    box.setAttribute("aria-label", "Seleccionar " + full(d.date));
+    box.addEventListener("change", () => {
+      if (box.checked && eligible(d)) selected.add(d.date);
+      else selected.delete(d.date);
+      buttons();
+    });
     const button = el("button");
     const weekday = date(d.date, { weekday: "long" });
-    button.setAttribute("aria-label", weekday + " " + full(d.date) + ": " + label(d));
     const title = el("span");
     const name = weekday.charAt(0).toUpperCase() + weekday.slice(1);
     title.append(el("span", name, "long"), el("span", name.slice(0, 3), "short"));
@@ -72,11 +113,11 @@ function render(day) {
       active.focus({ preventScroll: true });
       active.scrollIntoView({ block: "nearest", inline: "nearest" });
     });
-    nav.append(button);
+    row.append(box, button);
+    nav.append(row);
   }
   const detail = $("#detail");
   const calendar = day.calendar;
-  const sunday = new Date(day.date).getUTCDay() === 0;
   const observed = calendar.day_observed ? "Día registrado" :
     calendar.status === "faltante" ? "Día sin registro" : "Día sin verificar";
   const pair = el("div", null, "pair");
@@ -84,7 +125,7 @@ function render(day) {
   detail.replaceChildren(pair);
   if (calendar.day_observed) {
     detail.append(el("p", "Evangelio asignado: " + (calendar.gospel.join(" · ") || "No identificado")),
-      el("p", (sunday ? "Plantilla asignada: " : "Santo asignado: ") + (calendar.saint.join(" · ") || "No identificado")));
+      el("p", saintLabel(day) + ": " + (calendar.saint.join(" · ") || "No identificado")));
   }
   for (const reason of day.reasons) detail.append(el("p", reason, "warning"));
   const list = el("dl");
@@ -105,11 +146,11 @@ function render(day) {
   const multi = day.options.length > 1;
   const options = el("div", null, multi ? "options" : "");
   for (const item of day.options) {
-    if (day.saved?.state === "confirmada" && item.key !== choice) continue;
+    if (day.saved?.state === "confirmada" && item.key !== choiceFor(day)) continue;
     options.append(picture(item, multi && day.ready && day.saved?.state !== "confirmada"));
   }
   gospel.append(options);
-  const saint = field(sunday ? "Plantilla dominical" : "Santo del día", null, multi);
+  const saint = field(saintLabel(day), null, multi);
   saint.append(el("p", day.saint ? "Ficha encontrada" : "Selección pendiente", "small"));
   if (day.saint) saint.append(picture(day.saint));
   for (const s of day.saints) {
@@ -124,19 +165,25 @@ function render(day) {
 }
 
 function fail(message) {
+  $("#toolbar").hidden = true;
   $(".layout").hidden = true;
   $("#feedback").textContent = message;
   $("#feedback").hidden = false;
 }
 
 async function load(selectedDate) {
+  if (!run || !/^[1-9]\d{0,19}$/.test(run)) return fail("Abre el enlace del último correo de Dios Hoy.");
   try {
-    const response = await fetch("/api/revision", { cache: "no-store" });
-    if (response.status === 410) return fail("No hay una revisión vigente para hoy. No se ha iniciado otra lectura.");
-    if (!response.ok || response.redirected) throw Error();
+    const response = await fetch("/api/revision?revision=" + run, { cache: "no-store", redirect: "error" });
+    if (response.status === 410) return fail("Esta revisión ya no está vigente. Abre el último correo de Dios Hoy.");
+    if (response.status === 403) return fail("Ingresa con la cuenta que recibió este informe.");
+    if (!response.ok) throw Error();
     week = await response.json();
+    if (week.run !== run) throw Error();
+    for (const d of week.days) if (!eligible(d)) selected.delete(d.date);
     $("#range").textContent = date(week.days[0].date, {day:"numeric",month:"short"}) + " al " + full(week.days.at(-1).date);
     $("#feedback").hidden = true;
+    $("#toolbar").hidden = false;
     $(".layout").hidden = false;
     render(week.days.find(d => d.date === selectedDate) || week.days.find(d => d.ready && !d.saved) || week.days[0]);
   } catch {
@@ -144,19 +191,29 @@ async function load(selectedDate) {
   }
 }
 
-async function save(state) {
-  if (busy) return;
+function itemFor(day, state) {
+  return { date: day.date, previous: day.saved?.state || "", choice: state === "confirmada" ? choiceFor(day) : "" };
+}
+
+async function save(state, items) {
+  if (busy || !items.length) return;
   busy = true;
   buttons();
   try {
     const response = await fetch("/api/decision", {
-      method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ date: current.date, run: week.run, previous: current.saved?.state || "",
-        state, choice: state === "confirmada" ? choice : "" }),
+      method: "POST", redirect: "error", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ run, state, items }),
     });
     if (response.status === 409) return fail("La propuesta cambió o ya tiene una decisión. Recarga antes de continuar.");
-    if (!response.ok || response.redirected) throw Error();
+    if (response.status === 410) return fail("Esta revisión ya no está vigente. Abre el último correo de Dios Hoy.");
+    if (response.status !== 200) throw Error();
+    for (const item of items) selected.delete(item.date);
     await load(current.date);
+    if (state === "confirmada" && !$(".layout").hidden) {
+      $("#feedback").textContent = (items.length === 1 ? "1 fecha confirmada" : items.length + " fechas confirmadas") +
+        " en la revisión. No se modificó el panel.";
+      $("#feedback").hidden = false;
+    }
   } catch {
     fail("No se pudo comprobar la decisión. Recarga y revisa su estado antes de repetirla.");
   } finally {
@@ -165,14 +222,51 @@ async function save(state) {
   }
 }
 
-confirm.addEventListener("click", () => {
-  const selected = current.options.find(o => o.key === choice);
-  if (!selected || !current.ready) return;
-  $("#question").textContent = "¿Aprobar el " + full(current.date) + "?";
-  $("#selection").textContent = [current.title, selected.reference, current.saint.name].join("\n");
+function preview(days) {
+  if (busy || !days.length || !days.every(eligible)) return;
+  pending = days.map(d => itemFor(d, "confirmada"));
+  $("#question").textContent = days.length === 1 ? "¿Confirmar esta fecha?" : "¿Confirmar estas " + days.length + " fechas?";
+  $("#selection").replaceChildren();
+  for (const day of days) {
+    const gospel = day.options.find(o => o.key === choiceFor(day));
+    const row = el("li");
+    row.append(el("strong", full(day.date) + " · " + day.title), el("p", day.color + " · " + day.author, "small"),
+      el("p", day.reflection, "small"));
+    const cards = el("div", null, "comparison");
+    const reading = picture(gospel), saint = picture(day.saint);
+    reading.prepend(el("span", "Evangelio", "caption"));
+    saint.prepend(el("span", saintLabel(day), "caption"));
+    cards.append(reading, saint);
+    row.append(cards);
+    $("#selection").append(row);
+  }
+  $("#approve").textContent = days.length === 1 ? "Confirmar 1 fecha" : "Confirmar " + days.length + " fechas";
   dialog.showModal();
+  dialog.scrollTop = 0;
+}
+
+$("#all").addEventListener("change", event => {
+  for (const d of week.days) {
+    if (eligible(d) && !d.saved) {
+      if (event.target.checked) selected.add(d.date);
+      else selected.delete(d.date);
+    }
+  }
+  buttons();
 });
+$("#clear").addEventListener("click", () => { selected.clear(); buttons(); });
+$("#review").addEventListener("click", () => preview(week.days.filter(d => selected.has(d.date))));
+confirm.addEventListener("click", () => preview([current]));
 $("#back").addEventListener("click", () => dialog.close());
-$("#approve").addEventListener("click", () => { dialog.close(); save("confirmada"); });
-defer.addEventListener("click", () => save("pendiente"));
+dialog.addEventListener("close", () => {
+  if (dialog.open) return;
+  pending = [];
+  $("#selection").replaceChildren();
+});
+$("#approve").addEventListener("click", () => {
+  if (!dialog.open) return;
+  dialog.close();
+  save("confirmada", pending);
+});
+defer.addEventListener("click", () => save("pendiente", [itemFor(current, "pendiente")]));
 load();

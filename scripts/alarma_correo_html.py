@@ -85,7 +85,7 @@ def card(day):
     </td></tr>"""
 
 
-def render(week, base, link, complete, verified=None):
+def render(week, base, link, complete, verified=None, *, review=""):
     start = date.fromisoformat(base)
     days = week["days"]
     if [day["date"] for day in days] != [(start + timedelta(days=i)).isoformat() for i in range(1, 8)]:
@@ -111,6 +111,13 @@ def render(week, base, link, complete, verified=None):
         detail = " Sin verificar: " + ", ".join(pending) + "." if pending else ""
         warning = f'<p><b>Fechas verificadas: {len(verified)}/7.</b>{e(detail)}</p>' + warning
     counts = week["counts"]
+    button = ""
+    if review:
+        button = f"""
+    <p><a href="{e(review)}" style="display:inline-block;background:{GREEN};color:#fff;
+          border-radius:6px;padding:12px 18px;font-weight:bold;text-decoration:none">Revisar y seleccionar días</a></p>
+          <p style="font-size:14px;color:#536660">Solo revisión privada hasta medianoche de Bogotá.
+          Seleccionar fechas no crea días en el panel.</p>"""
     span = (str((start + timedelta(days=1)).day) if (start + timedelta(days=1)).month ==
             (start + timedelta(days=7)).month else short(1))
     return f"""<!doctype html>
@@ -124,7 +131,7 @@ def render(week, base, link, complete, verified=None):
     <b style="font-size:12px;letter-spacing:1px;color:{GOLD}">REVISIÓN EDITORIAL · {e(base)}</b>
     <h1 style="font:26px/1.25 Georgia,serif;margin:6px 0 16px">Del {span} al {short(7)}</h1>
     <table {TABLE} bgcolor="#f0f1e8"><tr>{totals}</tr></table>
-    {warning}<p style="font-size:14px">Solo lectura. Los días listos requieren confirmación. No se creó ni editó ningún día.</p>
+    {warning}<p style="font-size:14px">Solo lectura. Los días listos requieren confirmación. No se creó ni editó ningún día.</p>{button}
     <table {TABLE}>{"".join(card(day) for day in days)}</table>
     <div style="background:#f0f1e8;padding:15px;font-size:14px">
       <b>Inventario observado</b> · {e(str(counts["evangelios"]))} evangelios y {e(str(counts["santos"]))} santos

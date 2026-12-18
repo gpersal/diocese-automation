@@ -68,6 +68,21 @@ la decisión por fecha sin publicar. El sufijo de la cita identifica la edición
 litúrgico cuando existe. La [auditoría del logo](branding/IMAGENES_GENERACION.md#auditoría-futura-del-logo)
 queda pendiente y no bloquea la revisión.
 
+### Fase 2.0: armado desde el correo
+
+**Prueba local del 18 de diciembre, aún sin escritura.** El enlace del correo y
+el selector múltiple funcionan en el [emulador](runbook/REVISION_PRIVADA.md).
+Priorizar el armado con las fichas
+e imágenes existentes antes de detectar el logo. Mostrar las miniaturas y permitir
+dejar una fecha fuera del grupo. Una futura advertencia de logo antiguo no impedirá
+crear el día. Una variante sin resolver sí requiere selección.
+
+El destinatario autenticado abre la revisión desde el correo y confirma de una vez
+las fechas que elija. Cada una conserva su [aprobación y validación propias](specs/revision_anticipada_dios_hoy.spec.md#armado-con-fichas-existentes).
+En el futuro, solicitar el guardado al confirmar, no en el cron siguiente. Distinguir «En cola»,
+«En proceso» y el resultado comprobado. No prometer creación instantánea ni exigir
+que la persona mantenga abierta la página. Probar primero un día y después un grupo.
+
 ## Registro de incidencias y prevención
 
 Mantener aquí el síntoma, la causa comprobada o pendiente, la corrección y su prueba.
@@ -296,11 +311,18 @@ Para la primera revisión del panel se puede usar el equipo local con una sesió
 
 ## Decisión sobre el correo
 
-**Diseño de avisos al buzón.** Preparar un informe agrupado con fecha, cita o nombre, estado y enlace al módulo del panel cuando corresponda. Separar faltantes y ambigüedades confirmados de los días listos para armar y los fallos técnicos. Una corrida incompleta conserva los resultados sanos y explica qué quedó `sin_verificar`; una corrida verificada sin pendientes lo confirma. No enviar ahora. Para la operación programada sigue pendiente acordar un canal independiente para fallos del propio correo.
+**Diseño de avisos al buzón.** Preparar un informe agrupado con fecha, cita o nombre, estado y enlace al módulo del panel cuando corresponda. Separar faltantes y ambigüedades confirmados de los días listos para armar y los fallos técnicos. Una corrida incompleta conserva los resultados sanos y explica qué quedó `sin_verificar`; una corrida verificada sin pendientes lo confirma. Sigue pendiente acordar un canal independiente para fallos del propio correo.
 
 ### Detalle de días creados en el correo
 
-Cuando se habilite el envío, agregar una sección «Días creados y verificados», ordenada por fecha. Para cada alta de esa corrida, indicar la fecha y un enlace al día si existe un enlace estable sin parámetros sensibles. Mostrar en líneas separadas los valores **releídos del panel**: título del día; fecha; evangelio (nombre visible y cita completa verificada); santo (nombre visible); color aplicado (indicar si se seleccionó o fue el valor por defecto); autor; y texto visible de la reflexión que se guardó. En el alta inicial, la reflexión debe ser `Reflexión del día:`. No sustituir la relectura por los valores que se intentó guardar ni incluir IDs internos, credenciales, HTML del editor, biografía o texto completo del Evangelio.
+**Opción A acordada.** Mostrar el resultado en la vista privada al terminar cada fecha.
+No enviar un segundo correo. Incluir «Días creados y verificados» en el siguiente
+informe diario, aunque una fecha ya haya salido de la ventana. Conservar el resultado
+mínimo en privado, separado de las aprobaciones que caducan a medianoche. Si se omite
+el informe o Gmail no acepta el envío, conservarlo para el próximo aviso permitido.
+Marcar solo los resultados incluidos en el envío aceptado para no repetirlos.
+
+Ordenar las altas por fecha. Indicar un enlace al día si existe uno estable sin parámetros sensibles. Mostrar en líneas separadas los valores **releídos del panel**: título del día; fecha; evangelio (nombre visible y cita completa verificada); santo o plantilla (nombre visible); color aplicado (indicar si se seleccionó o fue el valor por defecto); autor; y texto visible de la reflexión que se guardó. En el alta inicial, la reflexión debe ser `Reflexión del día:`. No sustituir la relectura por los valores que se intentó guardar ni incluir IDs internos, credenciales, HTML del editor, biografía o texto completo del Evangelio.
 
 Formato de cada bloque (plantilla, no un alta real):
 
@@ -387,7 +409,7 @@ La prueba no tiene disparadores por horario ni por `push`, no consulta el panel,
 
 ### Cambio de responsable o remitente
 
-- **Cambio de responsable editorial.** Solo se actualiza `ALARMA_EMAIL_TO` en el entorno `alarma-correo` y se confirma la recepción con una prueba. Si se usa un buzón o grupo editorial, solo hay que actualizar quién lo recibe y verificar que admite mensajes del remitente.
+- **Cambio de responsable editorial.** Para el aviso, actualizar `ALARMA_EMAIL_TO` en el entorno `alarma-correo`. Si se habilita la revisión privada, actualizar también Access y `REVISION_EDITORES`, retirar el acceso anterior y probar con la nueva dirección individual. Reenviar el correo no transfiere la autorización.
 - **Cambio de cuenta remitente.** Autorizar `gmail.send` con la nueva cuenta, usando una ruta privada de salida distinta, y probar el envío localmente. Sustituir `ALARMA_EMAIL_FROM` y `ALARMA_GMAIL_REFRESH_TOKEN`. Si se usa otro cliente OAuth, actualizar también `ALARMA_GMAIL_CLIENT_ID` y `ALARMA_GMAIL_CLIENT_SECRET`. Después de verificar el envío con el nuevo remitente, revocar el acceso de la cuenta anterior si ya no se usa.
 - **Para producción.** El piloto usa la cuenta personal autorizada, pero para la operación diaria se recomienda una cuenta de envío dedicada, administrada por la Diócesis. Si existe Google Workspace, alojar el proyecto OAuth y la cuenta en su organización. Designar por separado el buzón o grupo editorial que recibe los avisos. No registrar direcciones personales ni credenciales en el repositorio.
 

@@ -10,11 +10,21 @@ export async function authorize(request, env, localKeys) {
   const { payload } = await jwtVerify(jwt, localKeys || keys.get(issuer), {
     issuer, audience: env.ACCESS_AUD, algorithms: ["RS256"], requiredClaims: ["exp", "sub"],
   });
-  if (new URL(request.url).pathname === "/api/semana") {
+  if (["/api/semana", "/api/destinatario"].includes(new URL(request.url).pathname)) {
     return payload.sub === "" && env.REVISION_CLIENT_ID && payload.common_name === env.REVISION_CLIENT_ID
       ? "entrega" : null;
   }
-  const allowed = (env.REVISION_EDITORES || "").toLowerCase().split(",").map(s => s.trim());
-  if (!payload.sub || !payload.email || !allowed.includes(payload.email.toLowerCase())) return null;
-  return payload.sub;
+  if (!payload.sub || !payload.email) return null;
+  const email = payload.email.toLowerCase();
+  return editors(env).includes(email) ? { id: payload.sub, email } : null;
+}
+
+export function editors(env) {
+  return (env.REVISION_EDITORES || "").toLowerCase().split(",").map(s => s.trim()).filter(Boolean);
+}
+
+export async function recipientKey(run, email) {
+  const data = new TextEncoder().encode(run + ":" + email);
+  const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
 }

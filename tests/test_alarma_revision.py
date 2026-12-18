@@ -1,17 +1,19 @@
 import io
 import json
+import os
 import sys
 import unittest
+from contextlib import redirect_stdout
 from datetime import date, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from alarma_armado import FixturePanel, simulate
 from alarma_entrega import email_week, message
 from alarma_correo_html import card, render
-from alarma_operativa import build, github_summary, verified_dates
+from alarma_operativa import build, github_summary, main, verified_dates, window
 from alarma_ordo import ORIGIN, reading
 from alarma_revision import save, send
 from test_alarma_liturgia import fixture
@@ -276,6 +278,27 @@ class PrivateReview(unittest.TestCase):
         self.assertNotIn("privado-", json.dumps(days))
         self.assertEqual(report, build(*args, author="Monseñor Juan Ejemplo"))
 
+    def test_private_file_failure_does_not_change_the_daily_report(self):
+        base, *payloads = inputs()
+        with TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name, payload in zip(("ordo", "aci", "catalogue", "assignments"), payloads):
+                (root / (name + ".json")).write_text(json.dumps(payload))
+            env = dict(GITHUB_RUN_ID="23", RUNNER_TEMP=tmp, DIOCESIS_AUTHOR_NAME="Monseñor Juan Ejemplo")
+            reports = []
+            for flag in ("0", "1"):
+                with patch.dict(os.environ, env | dict(ALARMA_REVISION_PRIVADA=flag)), \
+                        patch.object(sys, "argv", ["alarma", "--check-remote", "--as-of", base, "--directory", tmp]), \
+                        patch("alarma_operativa.verified_dates", return_value=window(base)), \
+                        patch("alarma_revision.save", side_effect=ValueError("oversize_review")) as writer, \
+                        redirect_stdout(io.StringIO()) as summary:
+                    main()
+                    self.assertEqual(writer.call_count, int(flag))
+                    self.assertEqual("Vista privada no disponible" in summary.getvalue(), flag == "1")
+                    self.assertNotIn("privado-", summary.getvalue())
+                    reports.append((root / "report.json").read_bytes())
+            self.assertEqual(*reports)
+
     def test_private_transfer_binds_run_uses_https_and_no_public_artifact(self):
         args = inputs()
         env = dict(GITHUB_REF="refs/heads/main", GITHUB_RUN_ATTEMPT="1", GITHUB_RUN_ID="23",
@@ -283,11 +306,16 @@ class PrivateReview(unittest.TestCase):
                    REVISION_CLIENT_ID="ci", REVISION_CLIENT_SECRET="test")
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "private"
-            save(path, args[0], review(*args)[1], "23")
+            days = review(*args)[1]
+            save(path, args[0], days, "23", verified=[])
             self.assertEqual(path.stat().st_mode & 0o777, 0o600)
             data = path.read_bytes()
+            self.assertIn("verificación técnica", json.loads(data)["days"][0]["reasons"][0])
+            self.assertEqual(days[0]["reasons"], [])
             with self.assertRaises(FileExistsError):
-                save(path, args[0], review(*args)[1], "23")
+                save(path, args[0], days, "23", verified=[])
+            save(Path(tmp) / "verified", args[0], days, "23", verified=[days[0]["date"]])
+            self.assertEqual(json.loads((Path(tmp) / "verified").read_bytes())["days"], days)
         client = Mock()
         response = io.BytesIO(b"recibida")
         response.status = 201
