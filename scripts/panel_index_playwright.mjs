@@ -396,23 +396,48 @@ export async function readListPage(page, kind, previews = false) {
       return lines[0] || "";
     };
 
-    // Only reuse an image already displayed by the card. Never fetch another URL.
-    const thumbnail = row => {
+    // Text and artwork can be siblings. Never expand past a single identified card.
+    const thumbnail = (row, id) => {
       if (!previews) return {};
-      const photos = [...row.querySelectorAll("img")].filter(img =>
-        img.complete && img.naturalWidth >= 100 && img.naturalHeight >= 60 && img.getClientRects().length);
-      if (photos.length !== 1) return {};
+      const skipped = preview_status => ({ preview_status });
       try {
-        const photo = photos[0];
+        let scope = row;
+        const boundary = "article, li, tr, [role=listitem], [role=row]";
+        while (!scope.matches(boundary)) {
+          const parent = scope.parentElement;
+          if (!parent || parent.matches("body, main, nav, section, [role=main], [role=list]")) break;
+          const links = [...parent.querySelectorAll('a[href*="/espiritualidad/"]')];
+          if (links.some(a => idFromHref(a.href) !== id)) break;
+          if (parent.querySelectorAll("h1,h2,h3,h4,h5,h6").length > 1) break;
+          scope = parent;
+        }
+        const images = [...scope.querySelectorAll("img")].filter(img =>
+          img.getClientRects().length && img.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+        if (!images.length) return skipped("sin_imagen");
+        const photos = new Map();
+        for (const img of images) {
+          if (!img.complete) return skipped("pendiente");
+          if (img.naturalWidth >= 100 && img.naturalHeight >= 60) photos.set(img.currentSrc || img.src, img);
+        }
+        if (!photos.size) {
+          if (images.some(img => !img.naturalWidth && img.src.startsWith("http") &&
+              new URL(img.currentSrc || img.src).origin !== location.origin)) return skipped("externa");
+          return skipped(images.some(img => !img.naturalWidth) ? "sin_cargar" : "pequena");
+        }
+        if (photos.size !== 1) return skipped("varias");
+        const [photo] = photos.values();
         const canvas = document.createElement("canvas");
         const scale = Math.min(320 / photo.naturalWidth, 200 / photo.naturalHeight, 1);
-        canvas.width = Math.round(photo.naturalWidth * scale);
-        canvas.height = Math.round(photo.naturalHeight * scale);
+        canvas.width = Math.max(1, Math.round(photo.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(photo.naturalHeight * scale));
         canvas.getContext("2d").drawImage(photo, 0, 0, canvas.width, canvas.height);
-        const preview = canvas.toDataURL("image/jpeg", 0.75);
-        return preview.length <= 48000 ? { preview } : {};
+        for (const quality of [0.75, 0.55, 0.35]) {
+          const preview = canvas.toDataURL("image/jpeg", quality);
+          if (preview.length <= 48000 && preview.startsWith("data:image/jpeg;base64,")) return { preview };
+        }
+        return skipped("tamano");
       } catch {
-        return {};
+        return skipped("conversion");
       }
     };
     const anchors = Array.from(document.querySelectorAll(`a[href*="/espiritualidad/${kind}/"]`));
@@ -465,7 +490,7 @@ export async function readListPage(page, kind, previews = false) {
           title: normalize(heading?.innerText || "") || firstLine(text, reference),
           reference,
           reference_literal: Boolean(literal),
-          ...thumbnail(row),
+          ...thumbnail(row, adminId),
           according_to: accordingTo(text),
           ...(hasDetail ? { detail_path: detailPath } : {}),
         });
@@ -474,7 +499,7 @@ export async function readListPage(page, kind, previews = false) {
         rows.push({
           admin_id: adminId,
           name: normalize(heading?.innerText || "") || firstLine(text),
-          ...thumbnail(row),
+          ...thumbnail(row, adminId),
           source_url: "",
           aci_id: null,
         });
