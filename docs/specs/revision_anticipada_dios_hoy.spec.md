@@ -137,13 +137,18 @@ Para activar la alarma, confirmar acceso de lectura y cobertura real del panel, 
 Crear un día sí requiere aprobación humana previa, tanto en la fase 2 como en la 3.
 **Fase 2.0, 18 de diciembre: solo revisión.** La [vista privada](../runbook/REVISION_PRIVADA.md)
 del [hito B](../fases/FASE_2_ALARMA_EDITORIAL.md#hito-b-armado-con-fichas-existentes)
-permite ensayar desde el correo la decisión individual y múltiple en el emulador.
-El despliegue y el guardado real están pendientes. En `solo_resumen` nunca se escribe.
+permite ensayar la decisión individual y múltiple en el emulador y en Cloudflare.
+Solo puede decidir la cuenta de GitHub asociada al buzón vinculado a ese lote.
+El enlace no concede acceso. La activación en el correo diario y el guardado real
+están pendientes. En `solo_resumen` nunca se escribe.
 
 1. **Mostrar lo que existe.** Para cada fecha, distinguir el registro de Dios Hoy, sus
    asignaciones y las fichas del catálogo. Mostrar coincidencias, alternativas, fuentes y
    dudas. Mostrar las imágenes de las alternativas para que se puedan comparar antes de
-   elegir. Si existe el día, no sobrescribirlo. Si hay ambigüedad o datos obligatorios sin
+   elegir. Ofrecer acceso al texto desde el detalle observado de la ficha en el panel,
+   sin activar la selección ni divulgar esa ruta en el informe público. Si la única
+   diferencia visible de cita es el espacio (Juan 1, 1-18 el 25 de diciembre de 2026),
+   mantener ambas opciones. Si existe el día, no sobrescribirlo. Si hay ambigüedad o datos obligatorios sin
    verificar, indicar qué resolver y no habilitar la creación.
 2. **Mostrar lo que se guardaría.** Con el día ausente y las fichas verificadas, presentar
    en una vista privada el título, fecha, Evangelio (nombre, cita literal y variante),

@@ -15,7 +15,7 @@ from alarma_entrega import email_week, message
 from alarma_correo_html import card, render
 from alarma_operativa import build, github_summary, main, verified_dates, window
 from alarma_ordo import ORIGIN, reading
-from alarma_revision import save, send
+from alarma_revision import preview_paths, preview_summary, save, send
 from test_alarma_liturgia import fixture
 
 ADVENT = ("2026-12-20", "Tiempo de Adviento", "20 diciembre, domingo. 4ª Sem. de Adviento, Morado")
@@ -278,6 +278,44 @@ class PrivateReview(unittest.TestCase):
         self.assertNotIn("privado-", json.dumps(days))
         self.assertEqual(report, build(*args, author="Monseñor Juan Ejemplo"))
 
+    def test_direct_links_are_observed_private_and_match_the_selected_card(self):
+        args = inputs()
+        args[2]["items"][0]["candidates"][0]["source"] = "https://www.aciprensa.com/santo/3/san-ejemplo"
+        gospel = "/espiritualidad/evangelios/72"
+        sunday = "/espiritualidad/santos/82"
+        for i, row in enumerate(args[3]["evangelios"], 71):
+            row.update(admin_id=i, detail_path=f"/espiritualidad/evangelios/{i}", preview="")
+        args[3]["santos"][1].update(admin_id=82, detail_path=sunday)
+        report, days = review(*args)
+        self.assertEqual(days[0]["options"][0]["detail"], gospel)
+        self.assertEqual(days[0]["saint"]["detail"], sunday)
+        self.assertEqual(days[0]["aci"][0]["path"], "/santo/3/san-ejemplo")
+        self.assertEqual(preview_paths(days + days), [gospel, sunday])
+        args[3]["evangelios"][1]["preview_status"] = "espera"
+        args[3]["santos"][1]["preview_status"] = "texto privado"
+        with redirect_stdout(io.StringIO()) as summary:
+            preview_summary(days, args[3])
+        self.assertEqual(summary.getvalue().splitlines(), [
+            "Miniaturas de evangelios: 0/1 (espera: 1)", "Miniaturas de santos: 0/1 (sin_miniatura: 1)"])
+        for output in (message(report), github_summary(report), json.dumps(email_week(report))):
+            self.assertNotIn(gospel, output)
+            self.assertNotIn(sunday, output)
+        args[3]["evangelios"][1]["detail_path"] = gospel + "/editar"
+        args[3]["santos"][1]["detail_path"] = "/espiritualidad/santos/83"
+        args[2]["items"][0]["candidates"][0]["source"] = "https://www.aciprensa.com/santo/3/../admin"
+        _, days = review(*args)
+        self.assertEqual(preview_paths(days), [])
+        self.assertEqual(days[0]["aci"], [])
+
+    def test_missing_day_remains_verified_when_a_single_gospel_has_no_picture(self):
+        args = self.christmas("Navidad del Señor")
+        args[3]["evangelios"][0].pop("preview")
+        report, days = review(*args)
+        self.assertEqual(report["days"][0]["status"], "listo_para_armar")
+        self.assertEqual(days[0]["calendar"]["status"], "faltante")
+        self.assertIn(days[0]["date"], verified_dates(report, args[3]))
+        self.assertEqual(days[0]["reasons"], [])
+
     def test_private_file_failure_does_not_change_the_daily_report(self):
         base, *payloads = inputs()
         with TemporaryDirectory() as tmp:
@@ -303,7 +341,7 @@ class PrivateReview(unittest.TestCase):
         args = inputs()
         env = dict(GITHUB_REF="refs/heads/main", GITHUB_RUN_ATTEMPT="1", GITHUB_RUN_ID="23",
                    GITHUB_REPOSITORY="gpersal/diocese-automation", REVISION_ORIGIN="https://revision.example.org",
-                   REVISION_CLIENT_ID="ci", REVISION_CLIENT_SECRET="test")
+                   REVISION_DELIVERY_KEY="b" * 64)
         with TemporaryDirectory() as tmp:
             path = Path(tmp) / "private"
             days = review(*args)[1]
@@ -322,7 +360,9 @@ class PrivateReview(unittest.TestCase):
         client.open.return_value = response
         send(data, env, client)
         self.assertEqual(client.open.call_args.args[0].full_url, env["REVISION_ORIGIN"] + "/api/semana")
-        for bad in ({"GITHUB_RUN_ID": "24"}, {"GITHUB_REF": "other"}, {"REVISION_CLIENT_SECRET": ""},
+        self.assertIn("DiosHoy-Revision/", client.open.call_args.args[0].get_header("User-agent"))
+        self.assertRegex(client.open.call_args.args[0].get_header("X-revision-time"), r"^\d{10}$")
+        for bad in ({"GITHUB_RUN_ID": "24"}, {"GITHUB_REF": "other"}, {"REVISION_DELIVERY_KEY": ""},
                     {"REVISION_ORIGIN": "http://revision.example.org"}):
             with self.assertRaises(ValueError):
                 send(data, env | bad, client)

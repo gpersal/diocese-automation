@@ -54,6 +54,7 @@ else
   if [[ ${GITHUB_ACTIONS:-} == true ]]; then
     printf '## Lectura de asignaciones (diagnóstico saneado)\n\n'
     sed -nE '/^Acceso GET: etapa=[a-z]+ http=[0-9]{1,3} ms=[0-9]+$/s/^/- /p' "$dir/panel.log"
+    sed -n '/^Miniaturas: lectura opcional incompleta$/p' "$dir/panel.log"
     sed -nE '/^[0-9]{4}-[0-9]{2}-[0-9]{2} (presente|faltante|ambiguo|sin_verificar) [0-9]+ [a-z0-9_]+( [a-z0-9_,]+)?$/s/^/- /p' "$dir/panel.log"
     printf '\n'
   fi

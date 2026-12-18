@@ -18,6 +18,15 @@ header { background: var(--ink); color: #fffdf0; border-bottom: 3px solid #bc945
 .mast .mark { color: #e5c58d; }
 .mast > span { border-left: 1px solid #738d81; padding-left: 1rem; }
 .mast strong { margin-left: auto; color:#f2e1b7; font-size: .82rem; }
+.mast button { color:inherit; border-color:#738d81; font-size:.8rem; padding:.4rem .65rem; }
+.login { width:min(32rem,92%); margin:clamp(2rem,14vh,9rem) auto; padding:clamp(1.5rem,5vw,3rem);
+  background:var(--paper); border-top:4px solid #bc9455; box-shadow:0 12px 42px #183a3410; }
+.login h1 { margin:.65rem 0 1.25rem; }
+.login a { display:inline-block; background:var(--accent); color:white; padding:.8rem 1.3rem;
+  margin-top:1.4rem; text-decoration:none; font-weight:600; border-radius:.5rem; }
+.login a:hover { background:var(--ink); }
+.login a:focus-visible { outline:3px solid #ba8025; outline-offset:3px; }
+@media (max-width: 480px) { .mast strong { display:none; } .mast form { margin-left:auto; } }
 .headline { justify-content:space-between; margin: 2rem 0 1.5rem; align-items:end; }
 .label,dt { color: var(--gold); font-weight: 700; font-size: .72rem; text-transform:uppercase; letter-spacing:.09em; margin-bottom:.35rem; }
 .headline > div:last-child { text-align: right; }
@@ -66,7 +75,13 @@ dd { margin:0; }
 .card strong,.ref { display:block; margin:.65rem .75rem; }
 .ref { font-family:Georgia,serif; font-size:1.05rem; white-space:pre-wrap; }
 .options { margin:.55rem 0 0; display:grid; grid-template-columns:1fr 1fr; gap:.75rem; }
-.options .card { cursor:pointer; }
+.options .card label { display:block; cursor:pointer; }
+.source { color:var(--accent); font-size:.86rem; font-weight:600; text-underline-offset:.22em; text-decoration-color:#85a89c; }
+.source:hover { color:var(--gold); text-decoration-color:currentColor; }
+.source:focus-visible { outline:3px solid #ba8025; outline-offset:2px; }
+.card > .source { display:inline-block; padding:.35rem 0; margin:0 .75rem .45rem; }
+.sources { display:flex; align-items:baseline; flex-wrap:wrap; gap:.4rem .8rem; margin-top:.65rem; }
+.sources .source { overflow-wrap:anywhere; }
 .card:has(:checked) { box-shadow:0 0 0 2px var(--accent); }
 input { accent-color:var(--accent); width:1.05rem; height:1.05rem; vertical-align:middle; margin-right:.5rem; }
 .color { display:inline-block; margin-right:.45rem; width:.8rem; height:.8rem; border-radius:50%; border:1px solid #0002; }

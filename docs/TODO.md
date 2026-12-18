@@ -4,6 +4,194 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 
 ## 2026-12-18: fase 2.0, decisiones y propuesta de ejecución
 
+- [x] **18:15, Bogotá. Lectura única autorizada para la vista real.** Saldo antes
+  de abrir: 586,012 s, mayor que los 180 s exigidos. Ordo 19 a 25 de diciembre:
+  siete citas verificadas al primer intento, incluidas la feria de Adviento
+  del 24 (Lc 1,67-79) y la misa del día del 25, forma larga (Jn 1,1-18).
+  Respuesta en 14.192 ms, cierre `closed`, consumo efectivo 15,274 s y saldo
+  570,738 s sin sesiones abiertas. No confundir tiempo de respuesta con consumo.
+- [x] Piloto `7a66cc57`: la muestra ficticia y sus decisiones quedan en su bandeja
+  anterior, separadas de la semana real por `REVISION_SAMPLE_RUN`. 11 pruebas
+  locales aprobadas. Los respaldos diarios detienen la ejecución si Gmail aceptó
+  el aviso. Esta [prueba manual de lectura](https://github.com/gpersal/diocese-automation/actions/runs/50408783744)
+  usa un flujo aislado, sin pasos de correo ni de publicación. No cambiar los
+  controles de los turnos para hacer pruebas de la vista.
+- [x] **18:18, Bogotá. Semana real en la interfaz privada.** Se verificaron 7/7
+  fechas en el panel (453 Evangelios y 400 santos en catálogo). Ninguna estaba
+  armada. Del 19 al 24 hay una ficha compatible de Evangelio por fecha y seis
+  propuestas revisables. El 20 corresponde la plantilla dominical, no Santo
+  Domingo de Silos. El 24 hay ficha para uno de los dos nombres de ACI.
+  El 25 hay dos opciones de ficha para un solo pasaje (Jn 1,1-18) y no se
+  identificó plantilla de Navidad/Natividad: no se ofrece armar el día.
+- [x] Entrega y vinculación del destinatario: HTTP 201 en ambos casos; lectura
+  sin sesión: 403. Sin artefactos en Actions. Retirado el secreto temporal de
+  GitHub y rotada solo la clave de entrega del piloto (`c055bc16`, sin cron).
+  La sesión del editor es independiente. La alarma sigue en `6a5f2f09` con
+  los tres horarios. No se envió otro correo ni se escribió en el panel.
+- [ ] Comprobar la vista con el editor antes de medianoche de Bogotá.
+- [x] **Miniaturas:** ya faltaban en el lote de Actions antes de la entrega
+  (0 de 8 opciones de Evangelio; no se contó el santoral). Prueba local con
+  HTML simulado: una foto dentro del bloque del título se exporta; una foto
+  en un bloque hermano de la misma tarjeta no, y dos fotos elegibles se
+  descartan por ambigüedad. No hay evidencia de cuál fue el caso real.
+- [x] **Causa observada (18/12):** la [primera muestra](https://github.com/gpersal/diocese-automation/actions/runs/50411122247)
+  leyó solo el listado, 10 filas de Evangelios y 10 de Santos, con 20 enlaces
+  de detalle y 0 imágenes de ficha. La [segunda muestra](https://github.com/gpersal/diocese-automation/actions/runs/50411297053)
+  abrió una ficha de cada catálogo en lectura: ambas mostraban la ilustración
+  en `main figure img`, separada de las dos imágenes de cabecera.
+- [x] **Corrección en la rama de revisión:** reutilizar la imagen del listado
+  o abrir únicamente los detalles observados y seleccionados, con una sola
+  sesión, sin entrar a editar. Máximo 21 rutas únicas y presupuesto de 65 s.
+  Solo contadores en el resumen. Las referencias literales se conservan.
+  La interfaz enlaza al detalle del panel, al calendario del Ordo y a las
+  fichas de ACI o al santoral del mes. No afecta el correo si falla una imagen.
+- [ ] **Validación pendiente:** la [prueba de conversión](https://github.com/gpersal/diocese-automation/actions/runs/50411970818)
+  se detuvo en el acceso al panel; no consta si se enviaron credenciales.
+  No reintentar a ciegas. Comprobar los totales de miniaturas del Evangelio y
+  del santo en una próxima lectura privada autorizada y revisar las imágenes
+  con el destinatario. Las lecturas de diagnóstico no usaron Browser Run,
+  Gmail ni escritura editorial. No confundir una foto visible con un JPEG ya entregado.
+- [ ] **25/12:** el editor encontró un diseño en ACI Prensa y prevé crear la
+  plantilla en Santos. Recomendación ya probada: «Navidad del Señor». Según
+  su revisión no aparece un santo en los dos años anteriores. Solo localizó
+  un Evangelio titulado «Solemnidad de la Navidad». Confirmó que las dos citas
+  de Juan se distinguen por el espaciado. Comparar texto e ilustración de
+  ambas fichas, sin inferir duplicidad ni usar el Evangelio como plantilla.
+
+- [x] **Acceso directo con GitHub, sin Zero Trust.** [Pasos del piloto](runbook/REVISION_PRIVADA.md#piloto-aislado-con-github).
+  Se mantiene la interfaz gráfica, miniaturas y selección múltiple. Inicio con estado
+  y PKCE, ID numérico autorizado y sesión de 30 min. El token no se guarda. La entrega
+  usa otra clave y firma el contenido y destino; no da permiso para leer ni decidir.
+- [x] **Prueba de carga en Cloudflare, 16:53 a 16:57 de Bogotá.** Semana ficticia de
+  893.924 bytes, 19 JPEG, Chromium local y Worker/SQLite reales, respuestas de OAuth
+  simuladas. La primera carga terminó pero consumió 12 ms de CPU del Worker.
+  Se dejó la firma en el Worker y se trasladó el análisis del JSON al Durable Object.
+  Dos recorridos completos después del ajuste (28 solicitudes HTTP). CPU en ms por
+  solicitud, no tiempo de reloj:
+
+  | Recorrido | Carga | Vincular | Inicio / retorno | Leer / releer | Confirmar 7 | Máximo Worker |
+  | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | Primero tras desplegar | 7 | 3 | 4 / 8 | 5 / 7 | 2 | 8 |
+  | Segundo | 7 | 2 | 3 / 3 | 4 / 4 | 1 | 7 |
+
+  En ambos: 7/7 decisiones releídas, 403 sin sesión, 409 al repetir, cierre correcto.
+  El Durable Object usó hasta 37 ms de su presupuesto independiente. Se eliminó
+  el Worker temporal y se comprobó la retirada de su almacenamiento. No extrapolar
+  la CPU del retorno simulado al ingreso real de GitHub.
+- [x] Desplegado el código con proveedor real en `diocesis-revision-prueba`
+  (`c3ec598d`), sin URL pública, vistas previas ni cron. Carga privada de datos
+  ficticios: 201 en entrega y vinculación (7 y 1 ms), 403 sin sesión tanto antes
+  como después. Sin los dos secretos OAuth, el inicio devuelve 503 y no muestra datos.
+  Comprobada `diocesis-ordo-entrega` en `6a5f2f09` al 100 %, cron `30 11,12,13 * * *`
+  UTC. Sin Browser Run, panel, correo ni cambios de producción.
+- [x] Paquete aislado: 199 pruebas Python, 47 Node y 9 del emulador aprobadas;
+  3 omitidas por GNU `timeout` no disponible. YAML de turnos y correo comprobado.
+- [x] **17:04, Bogotá. Piloto OAuth** `diocesis-revision-prueba` (`364080a6`).
+  Verificados los nombres de los dos secretos en Production y el ID de la cuenta
+  autorizada. Se habilitó solo workers.dev del piloto, sin previews ni cron.
+  API sin sesión 403, página de entrada 200, inicio OAuth 303 a GitHub con retorno
+  exacto, estado y PKCE, sin solicitar permisos adicionales. Un primer 404 al
+  habilitar la ruta no reapareció en dos comprobaciones seguidas. No se exponen
+  credenciales ni se acepta la sesión de GitHub CLI como prueba del inicio web.
+  GitHub respondió 302 hacia su pantalla de inicio de sesión. Eso no comprueba el
+  intercambio de código por token, que requiere el consentimiento del titular.
+  Cuatro pruebas locales aprobadas, incluida la semana ficticia de 893.924 bytes.
+- [x] **17:07, Bogotá. Repetición de carga** en Cloudflare con identidad simulada
+  y datos ficticios (19 JPEG, siete días, 893.924 bytes). En las 14 solicitudes el
+  Worker consumió como máximo 3 ms de CPU por solicitud: carga 3, vinculación 1,
+  inicio y retorno simulados 2 cada uno, lectura y relectura 3 cada una, confirmación 1.
+  Durable Object: máximo 14 ms aparte. Se verificaron las variantes, 7/7 decisiones,
+  rechazo del duplicado (409) y cierre. Worker temporal y almacenamiento retirados.
+  El piloto OAuth sigue disponible sin cron ni previews. Alarma al 100 % en
+  `6a5f2f09`, mismos horarios 06:30, 07:30 y 08:30. Sin usar Browser Run, panel o Gmail.
+- [x] **17:31, Bogotá. Corrección del enlace OAuth del piloto** (`ea0270cf`).
+  El titular vio un 404 de GitHub. Se comprobó que el identificador enviado
+  tenía un espacio a cada lado (22 caracteres en vez de 20). Una prueba de
+  regresión reprodujo el envío con espacios antes del cambio. Ahora se recortan
+  los extremos del ID y del secreto tanto al validar como al usarlos. No se
+  admiten campos vacíos ni espacios internos. Pasaron las 10 pruebas locales.
+  En Cloudflare se verificó el ID limpio y el retorno exacto; siguen los siete
+  secretos, sin cron ni previews. Alarma `6a5f2f09` y horarios intactos, sin
+  Browser Run, correo ni panel. El 302 de GitHub para visitantes sin sesión
+  no acredita la aceptación del cliente ni el acceso del titular.
+- [x] **Ingreso real con GitHub y medición del piloto** (`ea0270cf`, semana ficticia).
+  El titular abrió la vista restringida tras corregir el ID y observó que se
+  conservaban decisiones al volver. [Métricas del Worker](https://developers.cloudflare.com/workers/observability/metrics-and-analytics/)
+  filtradas por `diocesis-revision-prueba`, 18/12 de 17:35 a 17:46 inclusive
+  (Bogotá, 22:35 a antes de 22:47 UTC). Se excluyen las comprobaciones de 17:31.
+  Son agregados del piloto, no mediciones por usuario ni trazas de cada botón.
+  - 47 solicitudes: 113,388 ms de CPU de ejecución en total, media 2,413 ms,
+    mediana 1,433 ms, P90 5,296 ms. Máximo real (`max.cpuTime`) **9,433 ms**
+    en un 303 a las 17:42. Margen de 0,567 ms frente a los 10 ms por solicitud.
+    Arranque de instancias: 44,597 ms aparte. No extrapolar el margen a futuras cargas.
+  - 40 respuestas 200, 6 redirecciones 303 y un 403 a las 17:43. Sin errores
+    de ejecución. No se conoce la ruta ni la causa del 403. No atribuir el
+    máximo a guardar una decisión ni inferir cuántas fechas se confirmaron.
+  - [Bandeja de Cloudflare](https://developers.cloudflare.com/durable-objects/observability/metrics-and-analytics/):
+    15 llamadas, 84,714 ms de CPU por separado, sin errores ni cortes por CPU.
+    Medición histórica, sin relanzar la alarma, abrir Browser Run, consultar
+    el panel, enviar correos ni registrar parámetros de retorno o cookies.
+- [x] **Qué guarda la prueba:** revisar la selección solo abre la vista previa.
+  Confirmar un grupo o dejar una fecha pendiente escribe inmediatamente en la
+  bandeja del Worker y relee el lote. No espera las siete fechas ni llama a
+  Actions. Las casillas y variantes aún no confirmadas solo viven en la página.
+  Sesión de 30 minutos; lote y decisiones caducan al cambiar el día de Bogotá o
+  al entrar una versión más reciente. No reutilizar aprobaciones para publicar.
+- [ ] Comprobar el cierre de sesión con el titular. Retirar la ruta temporal
+  al terminar la prueba. No se ha activado el botón en los avisos diarios.
+- [ ] **Integración diaria, distinta del ensayo manual del 18/12.**
+  La [alarma matutina](https://github.com/gpersal/diocese-automation/actions/runs/50286264169)
+  envió el aviso sin entrega privada. No repetir ese despacho ni reutilizar
+  decisiones del piloto para publicar.
+  - Integrar en `main` la entrega firmada y la vinculación del destinatario de la
+    rama de revisión. La versión actual de `main` aún usa el contrato anterior.
+    Preparar un destino privado separado de los datos ficticios, con OAuth,
+    `REVISION_ORIGIN` y `REVISION_DELIVERY_KEY` propios. Verificar rechazo sin sesión.
+  - Con autorización, aprovechar la próxima ejecución normal, sin otra sesión
+    de Browser Run ni otra lectura del panel. El cron habitual sí usa Browser Run.
+    Probar primero la entrega sin cambiar el correo habitual; separar la prueba
+    del botón si hace falta. No habilitar escritor. Si se exige cero uso total,
+    partir de una instantánea válida ya capturada, no del resumen público.
+
+### Antecedentes del piloto y pendientes de producción
+
+- [x] Preparado el [piloto con GitHub](runbook/REVISION_PRIVADA.md#piloto-aislado-con-github)
+  en `diocesis-revision-prueba` (`cba18217`), sin dirección pública, vistas previas,
+  cron, credenciales ni conexión a la alarma. Se conserva `diocesis-ordo-entrega`
+  en `6a5f2f09` al 100 % y sus tres horarios. No se usaron Browser Run, Gmail ni panel.
+  Prueba **local** de 893.924 bytes con [19 JPEG ficticios](../cloudflare/revision/carga.fixture.mjs)
+  y confirmación de siete días: 33 pruebas Python y 6 de la vista aprobadas. El emisor
+  se identifica en ambas entregas según la [guía de workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/#browser-integrity-check-on-workersdev).
+- [x] **Alternativa descartada:** Access devolvió HTTP 403, `access.api.error.not_enabled`.
+  Se sustituyó por OAuth directo; no hace falta activar Zero Trust.
+- [x] **CPU de la [vista de selección múltiple](../cloudflare/revision/worker.mjs) en Cloudflare**
+  (16:30 a 16:33, Bogotá; código `4e6244d`). Seis recorridos completos con semanas
+  ficticias, dos de 242.560 bytes (15 JPEG, 1280 px) y cuatro de 894.564 bytes
+  (19 JPEG, 375 px; máximo admitido 900.000). Chromium local, conexión privada al
+  Worker y SQLite reales. Firmas RS256 verificadas con identidades y claves de
+  prueba, sin consultar el proveedor de Access. En los seis se eligieron variantes,
+  se canceló la primera previsualización, se confirmaron y releyeron 7/7 decisiones
+  y se rechazó la repetición (409). También se comprobó el rechazo sin identidad,
+  con otra cuenta y antes de vincular al destinatario (403).
+- [x] **Resultado: máximo 8 ms de CPU del Worker por solicitud**, en la carga grande
+  inmediatamente después de desplegar. [Registro en vivo](https://developers.cloudflare.com/workers/observability/logs/real-time-logs/)
+  con `cpuTime` completo para 5 recorridos (40 solicitudes normales); se excluyó de
+  la comparación uno grande con trazas incompletas. Máximos por operación en ms:
+
+  | Semana | Cargar | Vincular | HTML/CSS/JS por recurso | Leer o releer | Confirmar 7 |
+  | --- | ---: | ---: | ---: | ---: | ---: |
+  | 15 miniaturas (2 recorridos) | 5 | 2 | 1 | 2 | 2 |
+  | 19 miniaturas (3 recorridos) | 8 | 2 | 1 | 5 | 3 |
+
+  El [límite de 10 ms](https://developers.cloudflare.com/workers/platform/limits/#cpu-time)
+  se aplica a cada solicitud, no a la suma ni al tiempo de espera. El
+  [Durable Object con SQLite](https://developers.cloudflare.com/durable-objects/platform/limits/)
+  registró hasta 12 ms por separado (límite predeterminado de 30 s). Sin cortes de CPU.
+  Se retiró `rev-cpu-d897760f` y se comprobó que no queda su espacio de almacenamiento.
+  Sin Browser Run, panel, correo ni cambio de la alarma: `6a5f2f09` al 100 % y
+  `30 11,12,13 * * *` UTC. No se habilitó el botón del correo diario.
+- [x] Repetida la carga grande al cambiar el método de acceso (ver arriba).
+  La medición de Access con claves de prueba no valida el nuevo flujo OAuth.
 - [x] [Opción A](PLAN_ALARMA_EDITORIAL.md#detalle-de-días-creados-en-el-correo):
   resultado en la vista privada y detalle en el siguiente aviso diario, sin otro envío.
   Autoriza el destinatario autenticado. El título considera Ordo e historial del panel.

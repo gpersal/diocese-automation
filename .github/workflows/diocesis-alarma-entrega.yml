@@ -96,8 +96,7 @@ jobs:
         continue-on-error: true
         env:
           REVISION_ORIGIN: ${{ vars.REVISION_ORIGIN }}
-          REVISION_CLIENT_ID: ${{ secrets.REVISION_CLIENT_ID }}
-          REVISION_CLIENT_SECRET: ${{ secrets.REVISION_CLIENT_SECRET }}
+          REVISION_DELIVERY_KEY: ${{ secrets.REVISION_DELIVERY_KEY }}
         run: python3 scripts/alarma_revision.py
 
   recuperacion:
@@ -148,8 +147,7 @@ jobs:
         continue-on-error: true
         env:
           REVISION_ORIGIN: ${{ vars.REVISION_ORIGIN }}
-          REVISION_CLIENT_ID: ${{ secrets.REVISION_CLIENT_ID }}
-          REVISION_CLIENT_SECRET: ${{ secrets.REVISION_CLIENT_SECRET }}
+          REVISION_DELIVERY_KEY: ${{ secrets.REVISION_DELIVERY_KEY }}
           ALARMA_EMAIL_TO: ${{ secrets.ALARMA_EMAIL_TO }}
         run: python3 scripts/alarma_revision_enlace.py
       - name: Enviar un único resumen o diagnóstico con Gmail

@@ -1,14 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
 import { Miniflare, Response, convertV4MiniflareOptions } from "miniflare";
-import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { SignJWT } from "jose";
+import { configured } from "./auth.mjs";
 import { accept, bogota, decision, ready } from "./revision.mjs";
+import { loadWeek } from "./carga.fixture.mjs";
 import { readListPage } from "../../scripts/panel_index_playwright.mjs";
 
 function sample(now, run = "101") {
@@ -53,20 +55,16 @@ test("el cambio de fecha de Bogotá invalida el lote y las decisiones", () => {
   assert.equal(accept(data, null, before), 400);
 });
 
-async function harness(t) {
+async function harness(t, extraBindings = {}) {
   const dir = mkdtempSync(join(tmpdir(), "revision-prueba-"));
   t.after(() => rmSync(dir, {recursive:true, force:true}));
   execFileSync("node_modules/.bin/wrangler", ["deploy", "--dry-run", "--outdir", dir], {
     env: {...process.env, WRANGLER_SEND_METRICS: "false", CI: "1"},
   });
-  const {publicKey, privateKey} = await generateKeyPair("RS256");
-  const jwk = { ...await exportJWK(publicKey), kid:"test", alg:"RS256" };
-  const issuer = "https://equipo-prueba.cloudflareaccess.com";
-  const audience = "test";
-  const sign = payload => new SignJWT(payload).setProtectedHeader({alg:"RS256", kid:"test"})
-    .setAudience(audience).setIssuer(issuer).setExpirationTime("5m").sign(privateKey);
-  const editor = await sign({ sub: "persona", email:"editor@example.org" });
-  const machine = await sign({ sub:"", common_name:"maquina.access" });
+  const origin = "https://revision.example.org";
+  const machine = Symbol("entrega");
+  const sessionKey = "e".repeat(64), deliveryKey = "a".repeat(64);
+  const github = { calls:[], id:42, scope:"" };
   const emulator = new Miniflare(convertV4MiniflareOptions({
     name:"revision",
     compatibilityDate:"2026-12-01", modulesRoot: dir,
@@ -74,22 +72,77 @@ async function harness(t) {
       ...readdirSync(dir).filter(f => /-(?:cliente.js|index.html|revision.css)$/.test(f))
         .map(f => ({type:"Text", path:join(dir, f)}))],
     durableObjects:{ BANDEJA:{ className:"Bandeja", useSQLite:true } },
-    bindings:{ACCESS_ISSUER:issuer, ACCESS_AUD:audience,
-      REVISION_CLIENT_ID:"maquina.access", REVISION_EDITORES:"editor@example.org, segundo@example.org"},
-    outboundService(request) {
-      assert.equal(request.url, issuer + "/cdn-cgi/access/certs");
-      return Response.json({keys: [jwk]});
+    bindings:{REVISION_ORIGIN:origin, REVISION_GITHUB_ID:"42", REVISION_EDITOR:"editor@example.org",
+      GITHUB_CLIENT_ID:" client ", GITHUB_CLIENT_SECRET:"\tprivate\r\n",
+      REVISION_SESSION_KEY:sessionKey, REVISION_DELIVERY_KEY:deliveryKey, ...extraBindings},
+    async outboundService(request) {
+      github.calls.push(request.url);
+      if (request.url === "https://github.com/login/oauth/access_token") {
+        const grant = new URLSearchParams(await request.text());
+        assert.equal(request.method, "POST");
+        assert.equal(grant.get("client_id"),"client");
+        assert.equal(grant.get("client_secret"),"private");
+        assert.equal(grant.get("redirect_uri"),origin + "/auth/callback");
+        assert.equal(createHash("sha256").update(grant.get("code_verifier")).digest("base64url"),github.challenge);
+        if (grant.get("code") !== "ok") return Response.json({error:"bad_verification_code"});
+        return Response.json({access_token:"one-use",scope:github.scope});
+      }
+      assert.equal(request.url, "https://api.github.com/user");
+      assert.equal(request.headers.get("Authorization"), "Bearer one-use");
+      return Response.json({id:github.id, login:"renombrado", email:null});
     },
   }));
   t.after(() => emulator.dispose());
-  const origin = (await emulator.ready).origin;
-  const auth = token => ({"Cf-Access-Jwt-Assertion":token});
-  const get = (path, token) => fetch(origin + path, {headers: auth(token)});
-  const post = (path, token, data, from = origin) => fetch(origin + path, {
-    method:"POST", headers:{ ...auth(token), Origin:from, "Content-Type":"application/json" },
-    body:JSON.stringify(data),
-  });
-  return {get, post, origin, auth, editor, machine, sign};
+  const dispatch = (path, init) => emulator.dispatchFetch(origin + path, {...init, redirect:"manual"});
+  const auth = token => token && token !== machine ? {cookie:token} : {};
+  const get = (path, token) => dispatch(path, {headers:auth(token)});
+  function signature(path, body, time = Math.floor(Date.now()/1000)) {
+    return {"X-Revision-Time":String(time), "X-Revision-Signature":createHmac("sha256",deliveryKey)
+      .update(time + "\n" + origin + path + "\n" + body).digest("hex")};
+  }
+  function post(path, token, data, from = origin) {
+    const body = JSON.stringify(data);
+    const creds = token === machine ? signature(path, body) : auth(token);
+    return dispatch(path, {method:"POST", body,
+      headers:{...creds, Origin:from, "Content-Type":"application/json"}});
+  }
+  async function begin(run = "101") {
+    const response = await get("/auth/login?revision=" + run);
+    assert.equal(response.status,303,await response.text());
+    const url = new URL(response.headers.get("location"));
+    assert.equal(url.origin + url.pathname,"https://github.com/login/oauth/authorize");
+    assert.equal(url.searchParams.get("client_id"),"client");
+    assert.equal(url.searchParams.has("client_secret"),false);
+    assert.equal(url.searchParams.get("scope"),null);
+    assert.equal(url.searchParams.get("code_challenge_method"),"S256");
+    github.challenge = url.searchParams.get("code_challenge");
+    const cookie = response.headers.get("set-cookie").split(";")[0];
+    return {cookie, path:"/auth/callback?code=ok&state=" + url.searchParams.get("state")};
+  }
+  const flow = await begin();
+  const callback = await get(flow.path, flow.cookie);
+  assert.equal(callback.status,303,github.calls.join(", "));
+  assert.equal(callback.headers.get("location"),"/?revision=101");
+  const session = callback.headers.getSetCookie().find(c => c.startsWith("__Host-revision="));
+  assert.match(session,/Path=\/; HttpOnly; Secure; SameSite=Lax; Max-Age=1800/);
+  const editor = session.split(";")[0];
+  const sign = async (sub, expiry = "5m") => "__Host-revision=" + await new SignJWT({
+    sub, binding:recipient(sub).recipient,
+  }).setProtectedHeader({alg:"HS256"}).setIssuer(origin).setAudience("__Host-revision")
+    .setIssuedAt().setExpirationTime(expiry).sign(Buffer.from(sessionKey));
+  const connect = async page => {
+    await page.route("**/*", async route => {
+      const req = route.request(), url = new URL(req.url());
+      if (url.origin !== origin) return route.abort();
+      const response = await dispatch(url.pathname + url.search, {method:req.method(),
+        headers:await req.allHeaders(), body:req.postData() ?? undefined});
+      const headers = Object.fromEntries(response.headers);
+      if (response.headers.has("set-cookie")) headers["set-cookie"] = response.headers.getSetCookie().join("\n");
+      await route.fulfill({status:response.status,headers,body:await response.text()});
+    });
+    await page.context().addCookies([{url:origin,name:"__Host-revision",value:editor.split("=")[1],secure:true,httpOnly:true}]);
+  };
+  return {get, post, origin, auth, editor, machine, sign, github, begin, dispatch, signature, connect};
 }
 
 const recipient = (run, email = "editor@example.org") => ({
@@ -97,12 +150,87 @@ const recipient = (run, email = "editor@example.org") => ({
 });
 const review = run => "/api/revision?revision=" + run;
 
+test("OAuth: tolerar espacios exteriores sin aceptar credenciales vacías ni partidas", () => {
+  const env = {REVISION_GITHUB_ID:"42", REVISION_EDITOR:"editor@example.org",
+    REVISION_SESSION_KEY:"e".repeat(64), GITHUB_CLIENT_ID:" client ", GITHUB_CLIENT_SECRET:"\tprivate\n"};
+  assert.equal(configured(env),true);
+  for (const key of ["GITHUB_CLIENT_ID","GITHUB_CLIENT_SECRET"]) {
+    for (const value of [undefined, " \t", "part ida", "part\nida"]) {
+      assert.equal(configured({...env,[key]:value}),false);
+    }
+  }
+});
+
+test("OAuth: identidad, origen, caducidad y retorno solo a la revisión solicitada", async t => {
+  const {get, post, origin, begin, dispatch, editor, github, sign} = await harness(t);
+  const access = await get("/?revision=109");
+  const page = await access.text();
+  assert.match(page,/href="\/auth\/login\?revision=109"/);
+  assert.doesNotMatch(page,/cliente\.js|__Host-|client_secret/);
+  assert.equal((await get("/auth/login?revision=https://example.org")).status,400);
+  assert.equal((await get(review("101"), await sign("github:42","-1s"))).status,403);
+  assert.equal((await get(review("101"), editor + "; " + editor)).status,403);
+  assert.equal((await get(review("101"), editor.slice(0,-4))).status,403);
+  const flow = await begin("109");
+  const calls = github.calls.length;
+  for (const [path, cookie] of [[flow.path, ""], [flow.path + "wrong", flow.cookie],
+    [flow.path + "&state=other", flow.cookie], [flow.path + "&error=access_denied", flow.cookie]]) {
+    assert.equal((await get(path,cookie)).status,403);
+  }
+  assert.equal(github.calls.length,calls);
+  assert.equal((await get(flow.path.replace("code=ok","code=expired"),flow.cookie)).status,403);
+  github.id = 43;
+  assert.equal((await get(flow.path,flow.cookie)).status,403);
+  github.id = 42;
+  github.scope = "repo";
+  assert.equal((await get(flow.path,flow.cookie)).status,403);
+  github.scope = "";
+  const allowed = await get(flow.path + "&next=https://example.org",flow.cookie);
+  assert.equal(allowed.status,303);
+  assert.equal(allowed.headers.get("location"),"/?revision=109");
+  assert.doesNotMatch(allowed.headers.get("set-cookie"),/one-use/);
+  assert.equal((await post("/auth/logout",editor,{},"https://example.org")).status,403);
+  const out = await dispatch("/auth/logout",{method:"POST", headers:{Origin:origin,Cookie:editor}});
+  assert.equal(out.headers.getSetCookie().filter(v => v.endsWith("Max-Age=0")).length,2);
+});
+
+test("el piloto separa la muestra anterior de la semana real y no permite reemplazarla", async t => {
+  const {get, post, editor, machine} = await harness(t, {REVISION_SAMPLE_RUN:"999"});
+  const week = sample(new Date());
+  assert.equal((await post("/api/semana",machine,week)).status,201);
+  assert.equal((await post("/api/destinatario",machine,recipient(week.run))).status,201);
+  assert.equal((await post("/api/semana",machine,{...week,run:"999"})).status,409);
+  assert.equal((await get(review("999"),editor)).status,410);
+  assert.equal((await get(review(week.run))).status,403);
+  assert.equal((await get(review(week.run),editor)).status,200);
+  assert.equal((await post("/api/decision",editor,{run:week.run,state:"pendiente",
+    items:[{date:week.days[0].date,choice:"",previous:""}]})).status,200);
+  assert.equal((await (await get(review(week.run),editor)).json()).days[0].saved.state,"pendiente");
+});
+
+test("entrega firmada: rechazar modificaciones, rutas distintas y firmas antiguas o futuras", async t => {
+  const {dispatch, signature, get} = await harness(t);
+  const path = "/api/semana";
+  const body = JSON.stringify(sample(new Date()));
+  const now = Math.floor(Date.now()/1000);
+  const truncated = body.slice(0,-1);
+  const invalid = await dispatch(path, {method:"POST",body:truncated,
+    headers:{"Content-Type":"application/json",...signature(path,truncated)}});
+  assert.equal(invalid.status,400);
+  for (const signed of [signature(path,body+" "), signature("/api/destinatario",body),
+    signature(path,body,now - 121), signature(path,body,now + 145), {"Cf-Access-Jwt-Assertion":"anterior"}]) {
+    const response = await dispatch(path, {method:"POST",body,headers:{"Content-Type":"application/json",...signed}});
+    assert.equal(response.status,403);
+  }
+  assert.equal((await get(review("101"))).status,403);
+});
+
 test("Worker privado: entrega, vista móvil y escritorio, confirmación única y actualización", async t => {
-  const {get, post, origin, auth, editor, machine, sign} = await harness(t);
+  const {get, post, origin, connect, editor, machine, sign} = await harness(t);
   const data = sample(new Date());
   const send = (token, batch) => post("/api/semana", token, batch);
-  assert.equal((await get("/", "no-valido")).status, 403);
-  assert.equal((await get("/", await sign({email:"otro@example.org",sub:"otro"}))).status, 403);
+  assert.equal((await get(review("100"), "__Host-revision=no-valido")).status, 403);
+  assert.equal((await get(review("100"), await sign("github:43"))).status, 403);
   assert.equal((await get("/api/revision", machine)).status, 403);
   assert.equal((await get(review("100"), editor)).status, 410);
   assert.equal((await send(editor, data)).status, 403);
@@ -117,8 +245,8 @@ test("Worker privado: entrega, vista móvil y escritorio, confirmación única y
   assert.equal((await bind(editor, recipient("100"))).status, 403);
   assert.equal((await bind(machine, recipient("100","sinacceso@example.org"))).status, 403);
   assert.equal((await bind(machine, recipient("100"))).status, 201);
-  assert.equal((await bind(machine, recipient("100","segundo@example.org"))).status, 409);
-  const other = await sign({email:"segundo@example.org",sub:"otra-persona"});
+  assert.equal((await bind(machine, recipient("100"))).status, 409);
+  const other = await sign("github:43");
   assert.equal((await get(review("100"), other)).status, 403);
   const delivered = await (await get(review("100"), editor)).json();
   assert.equal("recipient" in delivered, false);
@@ -126,8 +254,8 @@ test("Worker privado: entrega, vista móvil y escritorio, confirmación única y
   assert.deepEqual(delivered.days.map(d => d.ready), [true,false,false,false,false,false,false]);
   const browser = await chromium.launch();
   t.after(() => browser.close());
-  const context = await browser.newContext({extraHTTPHeaders:auth(editor)});
-  const page = await context.newPage();
+  const page = await browser.newPage();
+  await connect(page);
   page.setDefaultTimeout(4500);
   const errors = [];
   page.on("pageerror", error => errors.push(error.message));
@@ -144,13 +272,17 @@ test("Worker privado: entrega, vista móvil y escritorio, confirmación única y
     return node.toDataURL("image/jpeg");
   });
   data.days[0].options[0].image = image;
+  data.days[0].options[0].detail = "/espiritualidad/evangelios/12";
   data.days[0].saint.image = image;
+  data.days[0].saint.detail = "/espiritualidad/santos/47";
+  data.days[0].aci = [{ name:"Santo Domingo de Silos", path:"/santo/3/santo-domingo-de-silos" }];
   data.days[2].seasonal = false;
   data.days[2].saint = data.days[0].saint;
   data.days[2].reasons = [];
   data.days[2].options = [
     { ...data.days[0].options[0], reference:"Lucas 1,26-38" },
-    { ...data.days[0].options[0], reference:"Lucas 1, 26-38", key:"c".repeat(64), name:"<script>ejemplo</script>" },
+    { ...data.days[0].options[0], reference:"Lucas 1, 26-38", key:"c".repeat(64), name:"<script>ejemplo</script>",
+      detail:"/espiritualidad/evangelios/13" },
   ];
   data.days[3].saint.image = image;
   data.days[3].options[0].image = image;
@@ -169,7 +301,15 @@ test("Worker privado: entrega, vista móvil y escritorio, confirmación única y
   assert.equal(await page.locator("dt").count(), 7);
   assert.equal(await page.locator(".ref").textContent(), "Lucas 1, 26-38 - Adviento");
   assert.equal(await page.locator("img").count(), 2);
+  assert.deepEqual(await page.locator("#detail a").evaluateAll(links => links.map(a => a.href)), [
+    "https://web-ordo-colombiano.cec.org.co/liturgico",
+    "https://admin.diocesisdeneiva.org/espiritualidad/evangelios/12",
+    "https://admin.diocesisdeneiva.org/espiritualidad/santos/47",
+    "https://www.aciprensa.com/santo/3/santo-domingo-de-silos",
+  ]);
+  assert.equal(await page.locator('#detail a:not([target="_blank"][rel~="noreferrer"][rel~="noopener"])').count(), 0);
   await page.locator("nav button").nth(3).click();
+  assert.equal(await page.locator('#detail a[href$="/espiritualidad/evangelios"]').count(), 1);
   for (const width of [1280,375]) {
     await page.setViewportSize({width, height:950});
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true);
@@ -195,6 +335,9 @@ test("Worker privado: entrega, vista móvil y escritorio, confirmación única y
   await page.locator("nav button").nth(2).click();
   assert.equal(await page.locator("#confirm").isDisabled(), true);
   assert.equal(await page.locator("article script").count(), 0);
+  assert.equal(await page.locator(".options label a").count(), 0);
+  assert.equal(await page.locator(".options a").nth(1).getAttribute("href"),
+    "https://admin.diocesisdeneiva.org/espiritualidad/evangelios/13");
   await page.locator("input[type=radio]").nth(1).check();
   await page.click("#confirm");
   await page.click("#approve");
@@ -218,7 +361,7 @@ test("Worker privado: entrega, vista móvil y escritorio, confirmación única y
 });
 
 test("correo de prueba a selección múltiple: revisar, excluir, cancelar y confirmar sin publicar", async t => {
-  const {get, post, auth, editor, machine, origin} = await harness(t);
+  const {get, post, auth, editor, machine, origin, dispatch} = await harness(t);
   const batch = sample(new Date());
   const {run, days} = batch;
   const last = days.at(-1);
@@ -249,8 +392,8 @@ for i, (day, row) in enumerate(zip(week["days"], batch["days"])):
                season=row["season"], saints=[[row["saint"]["name"], "encontrado", False]] if row["saint"] else [],
                template=None, citation=row["citation"], gospel="ambiguo" if i == 3 else "encontrado")
 env = test.mail | dict(FECHA_REVISION=batch["base"], GITHUB_RUN_ID=batch["run"],
-                       ORDO_CORREO="diario", ORDO_TURNO="0630", REVISION_CLIENT_ID="test",
-                       REVISION_ORIGIN="https://revision.example.org", REVISION_CLIENT_SECRET="fake",
+                       ORDO_CORREO="diario", ORDO_TURNO="0630", REVISION_DELIVERY_KEY="a" * 64,
+                       REVISION_ORIGIN="https://revision.example.org",
                        ALARMA_EMAIL_TO="Editor@example.org", AVISO=json.dumps(dict(
                            text="Informe ficticio", week=week, verified=[d["date"] for d in batch["days"]])))
 client = Mock()
@@ -260,7 +403,8 @@ bind_recipient(env, client)
 transport = Mock()
 deliver(env, date.fromisoformat(batch["base"]), transport)
 print(json.dumps(dict(html=transport.call_args.kwargs["html"], text=transport.call_args.args[2],
-                      binding=json.loads(client.open.call_args.args[0].data))))
+                      binding=client.open.call_args.args[0].data.decode(),
+                      headers=dict(client.open.call_args.args[0].header_items()))))
   `], {cwd:"../..", input:JSON.stringify(batch), env:{...process.env, PYTHONPATH:"tests:scripts"}, encoding:"utf8"}));
   const browser = await chromium.launch();
   t.after(() => browser.close());
@@ -281,7 +425,7 @@ print(json.dumps(dict(html=transport.call_args.kwargs["html"], text=transport.ca
   days[3].options[0].image = image;
   days[3].options.push({...days[3].options[0], name:"Alternativa", reference:"Lucas 1,26-38", key:"d".repeat(64)});
   assert.equal((await post("/api/semana", machine, batch)).status,201);
-  assert.equal((await post("/api/destinatario", machine, mail.binding)).status,201);
+  assert.equal((await dispatch("/api/destinatario", {method:"POST",headers:mail.headers,body:mail.binding})).status,201);
   const host = "https://revision.example.org";
   await page.route("**/*", async route => {
     const req = route.request();
@@ -298,7 +442,7 @@ print(json.dumps(dict(html=transport.call_args.kwargs["html"], text=transport.ca
       Object.assign(init.headers, {Origin:origin,"Content-Type":"application/json"});
       init.body = req.postData();
     }
-    const response = await fetch(origin + path, init);
+    const response = await dispatch(path, init);
     await route.fulfill({status:response.status, contentType:response.headers.get("content-type") || "text/plain",
       body:await response.text()});
   });
@@ -374,6 +518,43 @@ print(json.dumps(dict(html=transport.call_args.kwargs["html"], text=transport.ca
   assert.deepEqual(errors, []);
 });
 
+test("carga de prueba: 19 JPEG, selección y relectura de siete fechas", async t => {
+  const {post, connect, machine, origin} = await harness(t);
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({viewport:{width:375,height:930}});
+  await connect(page);
+  page.setDefaultTimeout(6500);
+  const batch = await loadWeek(page);
+  const bytes = Buffer.byteLength(JSON.stringify(batch));
+  t.diagnostic("Tamaño del lote: " + bytes + " bytes");
+  assert.ok(bytes > 880000 && bytes <= 900000);
+  assert.equal((await post("/api/semana", machine, batch)).status, 201);
+  assert.equal((await post("/api/destinatario", machine, recipient(batch.run))).status, 201);
+  await page.goto(origin + "/?revision=" + batch.run);
+  for (let i=0; i<7; i++) {
+    await page.locator("nav button").nth(i).click();
+    await page.locator("article img").evaluateAll(images => Promise.all(images.map(img => img.decode())));
+    if (i < 5) await page.locator("input[type=radio]").last().check();
+  }
+  await page.check("#all");
+  await page.click("#review");
+  assert.equal(await page.locator("#selection img").count(), 14);
+  await page.click("#approve");
+  await page.getByText("7 de 7 fechas confirmadas", {exact:true}).waitFor();
+  assert.equal(await page.locator("#all").isDisabled(), true);
+  const exit = page.waitForResponse(r => r.url() === origin + "/auth/logout");
+  await page.getByRole("button", {name:"Cerrar sesión"}).click();
+  assert.equal((await exit).status(),200);
+  await page.getByText(/Sesión cerrada/).waitFor();
+  await page.goto(origin + "/?revision=" + batch.run);
+  await page.getByRole("link", {name:"Entrar con GitHub"}).waitFor();
+  assert.equal(await page.locator("nav button").count(),0);
+  if (process.env.REVISION_SCREENSHOTS) {
+    await page.screenshot({path:"../../output/playwright/entrada-github.png"});
+  }
+});
+
 test("grupo con fechas inválidas, repetidas o ya decididas: no guardar una parte", async t => {
   const {get, post, editor, machine} = await harness(t);
   const data = sample(new Date());
@@ -401,6 +582,19 @@ test("grupo con fechas inválidas, repetidas o ya decididas: no guardar una part
   assert.equal((await post("/api/destinatario", machine, recipient(next.run))).status, 201);
   assert.equal((await post("/api/decision", editor, {run:next.run, state:"confirmada",
     items:next.days.map((_,i) => item(i))})).status,200);
+});
+
+test("la revisión rechaza enlaces de otros sitios, edición y rutas de otra clase", () => {
+  const now = new Date();
+  for (const detail of ["//otro.test","/espiritualidad/evangelios/42/editar",
+    "/espiritualidad/santos/42","/espiritualidad/evangelios/../42","/espiritualidad/evangelios/42?x=1"]) {
+    const data = sample(now);
+    data.days[0].options[0].detail = detail;
+    assert.equal(accept(data,null,now),400);
+  }
+  const data = sample(now);
+  data.days[0].aci = [{name:"Ejemplo",path:"//otro.test/santo/4/a"}];
+  assert.equal(accept(data,null,now),400);
 });
 
 test("el catálogo conserva los espacios originales y no inventa una cita literal", async t => {

@@ -22,14 +22,26 @@ const dialog = $("dialog");
 const confirm = $("#confirm");
 const defer = $("#defer");
 
+const panel = "https://admin.diocesisdeneiva.org";
+function link(label, url, description = label) {
+  const a = el("a", label, "source");
+  a.href = url;
+  a.target = "_blank";
+  a.rel = "noopener noreferrer";
+  a.setAttribute("aria-label", description + " (abre otra pestaña)");
+  return a;
+}
+
 function picture(item, selectable = false) {
-  const card = el(selectable ? "label" : "div", null, "card");
+  const card = el("div", null, "card");
+  const body = selectable ? el("label") : card;
+  if (selectable) card.append(body);
   if (item.image) {
     const photo = el("img");
     photo.src = item.image;
     photo.alt = "Ilustración de " + item.name;
-    card.append(photo);
-  } else card.append(el("span", "Sin miniatura disponible", "placeholder"));
+    body.append(photo);
+  } else body.append(el("span", "Sin miniatura disponible", "placeholder"));
   const name = el("strong", item.name);
   if (selectable) {
     const input = el("input");
@@ -43,8 +55,13 @@ function picture(item, selectable = false) {
     });
     name.prepend(input);
   }
-  card.append(name);
-  if (item.reference) card.append(el("span", item.reference, "ref"));
+  body.append(name);
+  if (item.reference) body.append(el("span", item.reference, "ref"));
+  const module = item.reference ? "evangelios" : "santos";
+  const path = "/espiritualidad/" + module;
+  const exact = item.detail?.startsWith(path + "/");
+  const label = exact ? "Ver ficha en el panel" : "Abrir catálogo de " + module;
+  card.append(link(label, panel + (exact ? item.detail : path), label + ": " + (item.reference || item.name)));
   return card;
 }
 
@@ -141,8 +158,10 @@ function render(day) {
   const color = field("Color del día", day.color || "Por verificar");
   if (day.color) color.prepend(el("i", null, "color " + day.color));
   const gospel = field("Evangelio del día", null, day.options.length > 1);
-  gospel.append(el("p", "Ordo: " + (day.citation || "Sin verificar") +
-    (day.seasonal ? " · Variante del tiempo" : ""), "small"));
+  const source = el("p", null, "small");
+  source.append(link("Calendario del Ordo", "https://web-ordo-colombiano.cec.org.co/liturgico"),
+    " · " + (day.citation || "Sin verificar") + (day.seasonal ? " · Variante del tiempo" : ""));
+  gospel.append(source);
   const multi = day.options.length > 1;
   const options = el("div", null, multi ? "options" : "");
   for (const item of day.options) {
@@ -150,14 +169,25 @@ function render(day) {
     options.append(picture(item, multi && day.ready && day.saved?.state !== "confirmada"));
   }
   gospel.append(options);
+  if (!day.options.length) gospel.append(link("Abrir catálogo de evangelios", panel + "/espiritualidad/evangelios"));
   const saint = field(saintLabel(day), null, multi);
   saint.append(el("p", day.saint ? "Ficha encontrada" : "Selección pendiente", "small"));
   if (day.saint) saint.append(picture(day.saint));
+  else saint.append(link("Abrir catálogo de santos", panel + "/espiritualidad/santos"));
   for (const s of day.saints) {
     if (s.status !== "encontrado" || !day.saint) {
       saint.append(el("p", s.name + " · " + s.status.replaceAll("_", " "), "small"));
     }
   }
+  const sources = el("div", null, "sources");
+  const aci = "https://www.aciprensa.com";
+  if (day.aci?.length) {
+    sources.append(el("span", "ACI Prensa", "small"));
+    for (const s of day.aci) sources.append(link(s.name, aci + s.path, "ACI Prensa: " + s.name));
+  } else {
+    sources.append(link("Santoral del mes en ACI Prensa", aci + "/santos/mes/" + Number(day.date.slice(5, 7))));
+  }
+  saint.append(sources);
   field("Autor", day.author || "Sin configurar");
   field("Reflexión del día", day.reflection);
   detail.append(list);
@@ -176,7 +206,7 @@ async function load(selectedDate) {
   try {
     const response = await fetch("/api/revision?revision=" + run, { cache: "no-store", redirect: "error" });
     if (response.status === 410) return fail("Esta revisión ya no está vigente. Abre el último correo de Dios Hoy.");
-    if (response.status === 403) return fail("Ingresa con la cuenta que recibió este informe.");
+    if (response.status === 403) return fail("Vuelve a abrir el enlace e ingresa con la cuenta de GitHub autorizada.");
     if (!response.ok) throw Error();
     week = await response.json();
     if (week.run !== run) throw Error();
@@ -205,6 +235,7 @@ async function save(state, items) {
       body: JSON.stringify({ run, state, items }),
     });
     if (response.status === 409) return fail("La propuesta cambió o ya tiene una decisión. Recarga antes de continuar.");
+    if (response.status === 403) return fail("Sesión no válida. Recarga la página y vuelve a entrar con GitHub.");
     if (response.status === 410) return fail("Esta revisión ya no está vigente. Abre el último correo de Dios Hoy.");
     if (response.status !== 200) throw Error();
     for (const item of items) selected.delete(item.date);

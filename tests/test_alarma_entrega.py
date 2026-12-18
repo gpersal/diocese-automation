@@ -180,7 +180,7 @@ class Delivery(unittest.TestCase):
 
     def test_private_review_tied_to_recipient_and_run_without_credentials_in_url(self):
         env = self.mail | dict(REVISION_ORIGIN="https://revision.example.org",
-                               REVISION_CLIENT_ID="service", REVISION_CLIENT_SECRET="not-in-email")
+                               REVISION_DELIVERY_KEY="a" * 64)
         client = Mock()
         response = io.BytesIO(b"vinculado")
         response.status = 201
@@ -188,6 +188,9 @@ class Delivery(unittest.TestCase):
         bind_recipient(env, client)
         request = client.open.call_args.args[0]
         self.assertEqual(request.full_url, env["REVISION_ORIGIN"] + "/api/destinatario")
+        self.assertIn("DiosHoy-Revision/", request.get_header("User-agent"))
+        self.assertRegex(request.get_header("X-revision-signature"), r"^[0-9a-f]{64}$")
+        self.assertNotIn(env["REVISION_DELIVERY_KEY"], str(request.header_items()))
         receipt = json.loads(request.data)
         self.assertEqual(receipt["run"], "23")
         self.assertRegex(receipt["recipient"], r"^[0-9a-f]{64}$")

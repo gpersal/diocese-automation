@@ -1,5 +1,6 @@
 """Private seven-day projection. No catalogue export, messaging or panel writer."""
 
+from collections import Counter
 import hashlib
 import json
 import os
@@ -24,6 +25,12 @@ def card(row, gospel=False):
     reference = row.get("reference", "") if gospel else ""
     data = {"name": row.get("title" if gospel else "name", ""), "reference": reference,
             "image": image, "literal": row.get("reference_literal", True) is True}
+    kind = "evangelios" if gospel else "santos"
+    identifier = str(row["admin_id"])
+    path = f"/espiritualidad/{kind}/{identifier}"
+    if (row.get("detail_path") == path and
+            re.fullmatch(r"[0-9]+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", identifier, re.I)):
+        data["detail"] = path
     # Bind a choice to the actual row and thumbnail, not just the normalized citation.
     data["key"] = digest([str(row["admin_id"]), data, row.get("variant", "misa_unica")])
     return data
@@ -40,6 +47,12 @@ def project_day(day, author, matches, saint, *, trusted_listing):
             and panel_reference_key(r.get("reference")) == passage]
     options = [card(r, True) for r in rows]
     options.sort(key=lambda item: item["key"])
+    aci = []
+    for candidate in day["aci"]["candidates"]:
+        source = candidate.get("source")
+        if isinstance(source, str) and re.fullmatch(
+                r"https://www\.aciprensa\.com/santo/[0-9]+/[a-zA-Z0-9_-]+/?", source):
+            aci.append({"name": candidate["name"], "path": source.removeprefix("https://www.aciprensa.com")})
     reasons = []
     if assignment["status"] != "faltante" or assignment["day_observed"] or (
             assignment["comparison"] != {"evangelio": "sin_asignar", "santo": "sin_asignar"}):
@@ -75,8 +88,36 @@ def project_day(day, author, matches, saint, *, trusted_listing):
         "saint": card(saint) if saint else None,
         "saints": [{"name": i["identity"], "status": i["status"]} for i in day["catalogue"]
                    if i["kind"] == "santos"],
-        "options": options, "reasons": reasons,
+        "options": options, "reasons": reasons, "aci": aci,
     }
+
+
+def preview_paths(days):
+    # Give ambiguous readings priority if a slow panel exhausts the time budget.
+    paths = {}
+    for day in sorted(days, key=lambda d: len(d["options"]) <= 1):
+        for item in [*day["options"], day["saint"]]:
+            if item and not item["image"] and item.get("detail"):
+                paths[item["detail"]] = None
+    return list(paths)[:21]
+
+
+def preview_summary(days, catalogue):
+    """Aggregate the selected cards only. Never print a URL, ID, title or arbitrary reason."""
+    reasons = {"varias", "espera", "conversion", "detalle", "pequena", "tamano", "pendiente",
+               "externa", "sin_cargar", "sin_imagen"}
+    for kind in ("evangelios", "santos"):
+        by_path = {row["detail_path"]: row.get("preview_status") for row in catalogue.get(kind, [])
+                   if isinstance(row, dict) and row.get("detail_path")}
+        cards = [card for d in days for card in (d["options"] if kind == "evangelios" else [d["saint"]]) if card]
+        missing = Counter()
+        for item in cards:
+            if not item["image"]:
+                reason = by_path.get(item.get("detail"))
+                missing[reason if reason in reasons else "sin_miniatura"] += 1
+        counts = ", ".join(f"{key}: {n}" for key, n in sorted(missing.items()))
+        total = len(cards)
+        print(f"Miniaturas de {kind}: {total - sum(missing.values())}/{total}" + (f" ({counts})" if counts else ""))
 
 
 def save(path, base, days, run, *, verified):

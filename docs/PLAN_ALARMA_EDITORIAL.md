@@ -70,8 +70,11 @@ queda pendiente y no bloquea la revisión.
 
 ### Fase 2.0: armado desde el correo
 
-**Prueba local del 18 de diciembre, aún sin escritura.** El enlace del correo y
-el selector múltiple funcionan en el [emulador](runbook/REVISION_PRIVADA.md).
+**Piloto del 18 de diciembre, aún sin escritura.** El enlace del correo se probó en
+el emulador y el selector múltiple en un [Worker aislado](runbook/REVISION_PRIVADA.md)
+con datos ficticios. La autenticación directa con GitHub sustituye a Access:
+una cuenta autorizada por ID numérico, vinculada al destinatario. La entrega de
+Actions se firma por separado. Validar el ingreso real antes de activar el botón.
 Priorizar el armado con las fichas
 e imágenes existentes antes de detectar el logo. Mostrar las miniaturas y permitir
 dejar una fecha fuera del grupo. Una futura advertencia de logo antiguo no impedirá
@@ -96,6 +99,8 @@ distingue los resultados previos del cotejo pendiente del 19.
 
 | Incidente (diciembre de 2026) | Causa y decisión | Verificación y estado |
 | --- | --- | --- |
+| La semana del 19 al 25 llegó con 0/8 miniaturas de Evangelio | El listado no mostraba fotos de las fichas; el detalle sí. Reutilizar lo visible o abrir solo fichas seleccionadas en la misma sesión. Nunca tomar logos de la cabecera. | [Muestra de 20 filas](https://github.com/gpersal/diocese-automation/actions/runs/50411122247), [dos detalles](https://github.com/gpersal/diocese-automation/actions/runs/50411297053) y [regresión local](../tests/panel_miniaturas.test.mjs). El [ensayo JPEG](https://github.com/gpersal/diocese-automation/actions/runs/50411970818) falló antes de leer las imágenes, durante el acceso al panel. Verificar la entrega en una lectura autorizada. |
+| Dos opciones de Juan 1, 1-18 | El editor confirmó el espaciado diferente. Agrupar por pasaje sin fusionar las fichas. Contrastar ilustración y texto desde los enlaces de detalle. | No elegir por espacio ni confundir el Evangelio de Navidad con la plantilla de Santos. |
 | El 16 no figuraba entre las próximas fechas | En UTC ya podía ser «hoy»; el selector repetía tarjetas. Leer solo la activa y comprobar su encabezado. | [Prueba de tarjeta activa](../tests/alarma_lectores.test.mjs). [Ensayo posterior de siete fechas](https://github.com/gpersal/diocese-automation/actions/runs/49821172272). |
 | El 17 se advertía falta de unicidad en Lucas | La alarma extendía el problema de una referencia ilegible a todas las fichas del libro. Con inventario reconciliado, una ficha distinta no invalida una coincidencia. Igual criterio para los nombres de santos. | [Citas con y sin filas ilegibles](../tests/test_alarma_revision.py) y [nombres, ausencias y propuesta](../tests/test_alarma_operativa.py). Corrección publicada sin depender de limpieza manual. |
 | Variantes del 20, Anunciación | Un mismo pasaje admite citas literales distintas. Comparar el sufijo con el tiempo del Ordo, no con una lista cerrada de pasajes. Si quedan dos opciones compatibles, pedir elección. | [Pruebas de variantes](../tests/test_alarma_revision.py). Adviento ya comprobado en el piloto; generalización publicada. |

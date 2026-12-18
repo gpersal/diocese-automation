@@ -43,13 +43,14 @@ El [ensayo Ordo–CEC del 17 al 19 de diciembre](../fuentes/LECTURAS_OFICIALES_A
 
 ### Hito B: armado con fichas existentes
 
-**Fase 2.0, probada en local sin publicar.** El destinatario autenticado entra desde
+**Fase 2.0, piloto aislado sin publicación.** El destinatario autenticado entra desde
 el aviso y puede [confirmar varias fechas](../specs/revision_anticipada_dios_hoy.spec.md#armado-con-fichas-existentes)
 en una sola acción. La vista valida el grupo y registra una decisión por fecha.
 El guardado y su comprobante en el siguiente correo diario quedan pendientes.
 
 **Confirmación obligatoria.** La [interfaz privada](../runbook/REVISION_PRIVADA.md) está
-implementada y probada en el emulador. No está desplegada ni conectada a un escritor.
+implementada con inicio de sesión directo en GitHub. Se probó en el emulador y
+en Cloudflare con datos e identidad simulados. No está conectada al correo diario ni a un escritor.
 La persona responsable debe ver
 qué existe en el panel y los valores propuestos a continuación. Solo su confirmación
 explícita para esa fecha y esa propuesta permite pasar al guardado, si la escritura

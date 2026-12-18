@@ -396,23 +396,48 @@ export async function readListPage(page, kind, previews = false) {
       return lines[0] || "";
     };
 
-    // Only reuse an image already displayed by the card. Never fetch another URL.
-    const thumbnail = row => {
+    // Text and artwork can be siblings. Never expand past a single identified card.
+    const thumbnail = (row, id) => {
       if (!previews) return {};
-      const photos = [...row.querySelectorAll("img")].filter(img =>
-        img.complete && img.naturalWidth >= 100 && img.naturalHeight >= 60 && img.getClientRects().length);
-      if (photos.length !== 1) return {};
+      const skipped = preview_status => ({ preview_status });
       try {
-        const photo = photos[0];
+        let scope = row;
+        const boundary = "article, li, tr, [role=listitem], [role=row]";
+        while (!scope.matches(boundary)) {
+          const parent = scope.parentElement;
+          if (!parent || parent.matches("body, main, nav, section, [role=main], [role=list]")) break;
+          const links = [...parent.querySelectorAll('a[href*="/espiritualidad/"]')];
+          if (links.some(a => idFromHref(a.href) !== id)) break;
+          if (parent.querySelectorAll("h1,h2,h3,h4,h5,h6").length > 1) break;
+          scope = parent;
+        }
+        const images = [...scope.querySelectorAll("img")].filter(img =>
+          img.getClientRects().length && img.checkVisibility({ visibilityProperty: true, opacityProperty: true }));
+        if (!images.length) return skipped("sin_imagen");
+        const photos = new Map();
+        for (const img of images) {
+          if (!img.complete) return skipped("pendiente");
+          if (img.naturalWidth >= 100 && img.naturalHeight >= 60) photos.set(img.currentSrc || img.src, img);
+        }
+        if (!photos.size) {
+          if (images.some(img => !img.naturalWidth && img.src.startsWith("http") &&
+              new URL(img.currentSrc || img.src).origin !== location.origin)) return skipped("externa");
+          return skipped(images.some(img => !img.naturalWidth) ? "sin_cargar" : "pequena");
+        }
+        if (photos.size !== 1) return skipped("varias");
+        const [photo] = photos.values();
         const canvas = document.createElement("canvas");
         const scale = Math.min(320 / photo.naturalWidth, 200 / photo.naturalHeight, 1);
-        canvas.width = Math.round(photo.naturalWidth * scale);
-        canvas.height = Math.round(photo.naturalHeight * scale);
+        canvas.width = Math.max(1, Math.round(photo.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(photo.naturalHeight * scale));
         canvas.getContext("2d").drawImage(photo, 0, 0, canvas.width, canvas.height);
-        const preview = canvas.toDataURL("image/jpeg", 0.75);
-        return preview.length <= 48000 ? { preview } : {};
+        for (const quality of [0.75, 0.55, 0.35]) {
+          const preview = canvas.toDataURL("image/jpeg", quality);
+          if (preview.length <= 48000 && preview.startsWith("data:image/jpeg;base64,")) return { preview };
+        }
+        return skipped("tamano");
       } catch {
-        return {};
+        return skipped("conversion");
       }
     };
     const anchors = Array.from(document.querySelectorAll(`a[href*="/espiritualidad/${kind}/"]`));
@@ -433,6 +458,9 @@ export async function readListPage(page, kind, previews = false) {
       seenElements.add(row);
       const text = row.innerText || anchor.innerText || "";
       if (!text) continue;
+      const detailPath = `/espiritualidad/${kind}/${adminId}`;
+      const detail = [...row.querySelectorAll("a[href]")].some(link =>
+        link.href === location.origin + detailPath) ? { detail_path: detailPath } : {};
       if (kind === "evangelios") {
         const lines = text.split(/\r?\n/).map(normalize);
         const full = lines.map(line => line.replace(/^cita(?: b[ií]blica)?\s*:\s*/i, "")).find(line =>
@@ -456,25 +484,22 @@ export async function readListPage(page, kind, previews = false) {
         const literal = literals.size === 1 ? [...literals][0] : "";
         const reference = literal || full || (bare && book ? `${book.replace(/^evangelio\s+seg[uú]n\s*:?[ ]*/i, "")} ${bare}` : "");
         const heading = row.querySelector("h1, h2, h3, h4, h5, h6");
-        const detailPath = `/espiritualidad/evangelios/${adminId}`;
-        const hasDetail = [...row.querySelectorAll("a[href]")].some(link =>
-          link.origin === location.origin && link.pathname === detailPath && !link.search
-          && !link.hash && !link.username && !link.password);
         rows.push({
           admin_id: adminId,
           title: normalize(heading?.innerText || "") || firstLine(text, reference),
           reference,
           reference_literal: Boolean(literal),
-          ...thumbnail(row),
+          ...thumbnail(row, adminId),
           according_to: accordingTo(text),
-          ...(hasDetail ? { detail_path: detailPath } : {}),
+          ...detail,
         });
       } else {
         const heading = row.querySelector("h1, h2, h3, h4, h5, h6");
         rows.push({
           admin_id: adminId,
           name: normalize(heading?.innerText || "") || firstLine(text),
-          ...thumbnail(row),
+          ...detail,
+          ...thumbnail(row, adminId),
           source_url: "",
           aci_id: null,
         });
@@ -541,6 +566,66 @@ export async function readCatalogues(page, urls, maxItems, onError = () => {}, a
     }
   }
   return buildPayload({ ...records, source: "panel-readonly-playwright", coverage, errors });
+}
+
+// Only follow detail links observed in this catalogue, never an edit form or a media URL.
+export async function readPreviewDetails(page, inventory, paths, budgetMs = 65_000) {
+  const deadline = Date.now() + budgetMs;
+  const records = new Map();
+  for (const kind of ["evangelios", "santos"]) {
+    for (const row of inventory[kind]) {
+      const expected = `/espiritualidad/${kind}/${row.admin_id}`;
+      if (row.detail_path === expected && new RegExp(`^(?:${RECORD_ID})$`, "i").test(String(row.admin_id))) {
+        records.set(expected, row);
+      }
+    }
+  }
+  for (const path of new Set(paths.slice(0, 21))) {
+    const row = records.get(path);
+    if (!row || row.preview) continue;
+    if (Date.now() >= deadline || page.isClosed()) break;
+    const url = ADMIN_ORIGIN + path;
+    try {
+      const response = await page.goto(url, { waitUntil: "domcontentloaded",
+        timeout: Math.max(1, Math.min(6500, deadline - Date.now())) });
+      if (!response?.ok() || page.url() !== url) {
+        row.preview_status = "detalle";
+        if (page.url() !== url || [401,403,429].includes(response?.status())) break;
+        continue;
+      }
+      const handle = await page.waitForFunction(({ url, title }) => {
+        if (location.href !== url) return { preview_status: "detalle" };
+        const norm = text => String(text || "").trim().replace(/\s+/g, " ").toLowerCase();
+        const photos = [...document.querySelectorAll("main figure img")].filter(img =>
+          !img.closest("header,nav,aside,footer") && img.getClientRects().length &&
+          img.checkVisibility({ visibilityProperty: true, opacityProperty: true }) &&
+          norm(title) && norm(img.alt).includes(norm(title)) &&
+          norm(img.closest("figure").parentElement.innerText).includes(norm(title)));
+        if (!photos.length || !photos.every(img => img.complete && img.naturalWidth)) return false;
+        if (new Set(photos.map(img => img.currentSrc || img.src)).size !== 1) return { preview_status: "varias" };
+        const photo = photos[0];
+        if (photo.naturalWidth < 100 || photo.naturalHeight < 60) return { preview_status: "pequena" };
+        const canvas = document.createElement("canvas");
+        const scale = Math.min(320 / photo.naturalWidth, 200 / photo.naturalHeight, 1);
+        canvas.width = Math.max(1, Math.round(photo.naturalWidth * scale));
+        canvas.height = Math.max(1, Math.round(photo.naturalHeight * scale));
+        canvas.getContext("2d").drawImage(photo, 0, 0, canvas.width, canvas.height);
+        for (const quality of [0.75, 0.55, 0.35]) {
+          const preview = canvas.toDataURL("image/jpeg", quality);
+          if (preview.length <= 48000 && preview.startsWith("data:image/jpeg;base64,")) return { preview };
+        }
+        return { preview_status: "tamano" };
+      }, { url, title: row.title || row.name }, { polling: 150, timeout: Math.max(1, Math.min(4200, deadline - Date.now())) });
+      const result = await handle.jsonValue();
+      await handle.dispose();
+      if (page.url() !== url) break;
+      Object.assign(row, result);
+      if (row.preview) delete row.preview_status;
+    } catch (error) {
+      row.preview_status = error.name === "TimeoutError" ? "espera" : "conversion";
+      if (page.url() !== url) break;
+    }
+  }
 }
 
 export async function readDeclaredBooks(page, payload, origin = ADMIN_ORIGIN) {
