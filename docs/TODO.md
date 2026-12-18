@@ -4,6 +4,17 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 
 ## 2026-12-18: fase 2.0, decisiones y propuesta de ejecución
 
+- [x] [PR #7](https://github.com/gpersal/diocese-automation/pull/7), sin fusionar.
+  [CI de la revisión aebd892](https://github.com/gpersal/diocese-automation/actions/runs/50412593947):
+  266 pruebas aprobadas (204 Python, 50 Node y 12 de interfaz), ninguna omitida.
+  El recorrido simulado verificó que los JPEG del Evangelio y de la plantilla
+  dominical llegaron al lote privado con sus enlaces y no al resumen público.
+  El correo diario sigue activo sin el botón. Pendientes de aprobación la
+  fusión y la conexión de la vista privada; el panel permanece en solo lectura.
+- [ ] **Día 19:** en la lectura del 18, fichas disponibles, día sin armar.
+  Confirmar en el panel antes del video, que necesita el Evangelio ya asignado.
+  Un día libre verificado no bloquea el correo. El aviso del 19 revisa del 20
+  al 26 (D+1 a D+7), no vuelve a incluir el propio 19.
 - [x] **18:15, Bogotá. Lectura única autorizada para la vista real.** Saldo antes
   de abrir: 586,012 s, mayor que los 180 s exigidos. Ordo 19 a 25 de diciembre:
   siete citas verificadas al primer intento, incluidas la feria de Adviento
@@ -33,7 +44,7 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   (0 de 8 opciones de Evangelio; no se contó el santoral). Prueba local con
   HTML simulado: una foto dentro del bloque del título se exporta; una foto
   en un bloque hermano de la misma tarjeta no, y dos fotos elegibles se
-  descartan por ambigüedad. No hay evidencia de cuál fue el caso real.
+  descartan por ambigüedad. El diagnóstico real se detalla a continuación.
 - [x] **Causa observada (18/12):** la [primera muestra](https://github.com/gpersal/diocese-automation/actions/runs/50411122247)
   leyó solo el listado, 10 filas de Evangelios y 10 de Santos, con 20 enlaces
   de detalle y 0 imágenes de ficha. La [segunda muestra](https://github.com/gpersal/diocese-automation/actions/runs/50411297053)
