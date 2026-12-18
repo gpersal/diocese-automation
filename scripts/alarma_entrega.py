@@ -8,6 +8,7 @@ import re
 import sys
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from alarma_correo_html import gospel_state
 from alarma_lanzar import BOGOTA, prepare, week
 from alarma_operativa import ACI_DAY_ALIASES, load, notice, window
 from alarma_ordo_fuente import capture_time
@@ -254,7 +255,7 @@ def message(report):
         for item in day["catalogue"]:
             if item["kind"] == "santos" or panel_offline:
                 continue
-            suffix = " | Panel: " + item["status"].replace("_", " ")
+            suffix = " | Panel: " + gospel_state(item["status"])
             if item.get("reason") == "variante_del_tiempo":
                 suffix += " (" + day["ordo"]["liturgy"]["season"] + ")"
             elif item.get("reason") == "variante_de_tiempo_no_acreditada":

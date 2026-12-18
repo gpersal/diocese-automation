@@ -8,13 +8,16 @@ const now = Date.parse("2026-12-17T18:00:00Z");
 const { base, dates } = week(now);
 const event = { instanceId: "ordo-" + base, timestamp: new Date(now) };
 const rows = dates.map((date, i) => {
-  const heading = (18+i) + " diciembre, " + ["viernes","sábado","domingo","lunes","martes","miércoles","jueves"][i] +
+  const feria = date === "2026-12-24";
+  const heading = feria ? "24 de diciembre, jueves. Feria privilegiada, Morado" :
+    (18+i) + " diciembre, " + ["viernes","sábado","domingo","lunes","martes","miércoles","jueves"][i] +
     ". 3ª Sem. de Adviento, Feria, Morado";
   return { date, heading, celebration: heading, edition: "Ordo 2027", valid_from: "2026-11-29",
     valid_to: "2027-11-27", scope: "Colombia", extracted_at: new Date(now).toISOString(),
     source: "https://web-ordo-colombiano.cec.org.co/liturgico",
     detail: "https://web-ordo-colombiano.cec.org.co/detalle-dia-liturgico",
-    variant: "misa_unica", citation: "Mt 1,18-24", private: "never-forward-this" };
+    season: "Tiempo de Adviento", variant: "misa_unica", citation: feria ? "Lc 1,67-79" : "Mt 1,18-24",
+    private: "never-forward-this" };
 });
 
 function fixture(options = {}) {
@@ -27,7 +30,9 @@ function fixture(options = {}) {
         calls.push("browser");
         assert.equal(settings.timeout, 60000);
         assert.equal(code.includes("fake-demo"), false);
-        for (const day of dates) assert.equal(code.includes(day), (options.expected ?? dates).includes(day));
+        // The reader also contains dates of editorial decisions. Only its argument is a request.
+        const requested = code.match(/\.collect\(page, (\[[^\]]*\]), async/);
+        assert.deepEqual(JSON.parse(requested[1]), options.expected ?? dates);
         const body = { success: true, result: { items: options.rows || rows } };
         return new Response(options.malformed ? "malformed" : JSON.stringify(body), {
           status: options.status ?? 200, headers: { "cf-browser-session-id": "fake-session", "x-browser-ms-used": "23456" },
@@ -175,6 +180,7 @@ test("una sola sesión y entrega apta para el receptor Python, sin secretos ni d
     " GITHUB_RUN_ATTEMPT='1',ORDO_ACTOR_ID='123',GITHUB_ACTOR_ID='123')",
     "base, data=validate(json.load(sys.stdin),env,dt.datetime.fromisoformat('2026-12-17T18:00:10+00:00'))",
     "assert len(data['items']) == 7 and all(row.get('citation') for row in data['items'])",
+    "assert data['items'][-1]['citation'] == 'Lc 1,67-79' and data['items'][-1]['season'] == 'Tiempo de Adviento'",
   ].join("\n")], { input: raw, encoding: "utf8" });
   assert.equal(py.status, 0, py.stderr);
 });

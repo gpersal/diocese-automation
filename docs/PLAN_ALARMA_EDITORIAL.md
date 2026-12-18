@@ -1,6 +1,7 @@
 # Plan de construcción de la alarma editorial
 
 **Para explicar o retomar el proyecto:** [caso de estudio y lecciones aprendidas](casos/ALARMA_EDITORIAL_CLOUDFLARE_GITHUB.md).
+**Antes de retomar un fallo:** [registro de incidencias y prevención](#registro-de-incidencias-y-prevención).
 **Estado vigente:** alarma diaria activa en solo lectura. Ver la [guía de operación](runbook/ENTREGA_ORDO_CLOUDFLARE.md#turnos-y-entrega).
 
 ## Antecedentes de la activación
@@ -58,12 +59,34 @@ exclusivamente simulado. La fase 3 crea fichas faltantes. En ambas fases, mostra
 existente y la propuesta antes de crear el día. Exigir [confirmación humana por fecha](specs/revision_anticipada_dios_hoy.spec.md#armado-con-fichas-existentes).
 El permiso para el ensayo con un aviso piloto ya se utilizó; no habilita envío diario, escritura ni programación.
 
-**Selección de fichas.** El panel identifica cada Evangelio por la cita literal, incluidos
-los espacios. Buscar por pasaje no basta para escoger entre [variantes de ilustración](specs/revision_anticipada_dios_hoy.spec.md#citas-y-variantes-editoriales).
+**Selección de fichas.** El identificador único de un Evangelio es su cita literal,
+incluidos espacios y sufijo; el de un santo, su nombre literal en el panel. Las claves
+normalizadas sirven para buscar, no sustituyen esos identificadores. Buscar por pasaje
+no basta para escoger entre [variantes de ilustración](specs/revision_anticipada_dios_hoy.spec.md#citas-y-variantes-editoriales).
 La [vista privada](runbook/REVISION_PRIVADA.md) reutiliza las imágenes actuales y registra
 la decisión por fecha sin publicar. El sufijo de la cita identifica la edición del tiempo
 litúrgico cuando existe. La [auditoría del logo](branding/IMAGENES_GENERACION.md#auditoría-futura-del-logo)
 queda pendiente y no bloquea la revisión.
+
+## Registro de incidencias y prevención
+
+Mantener aquí el síntoma, la causa comprobada o pendiente, la corrección y su prueba.
+En el [ToDo](TODO.md) registrar la fecha, evidencia y estado del despliegue. No dar por
+resuelto en producción lo que solo pasó en local. Al corregir, reproducir antes el caso
+y añadir una prueba de regresión cuando sea posible.
+
+| Incidente (diciembre de 2026) | Causa y decisión | Verificación y estado |
+| --- | --- | --- |
+| El 16 no figuraba entre las próximas fechas | En UTC ya podía ser «hoy»; el selector repetía tarjetas. Leer solo la activa y comprobar su encabezado. | [Prueba de tarjeta activa](../tests/alarma_lectores.test.mjs). [Ensayo posterior de siete fechas](https://github.com/gpersal/diocese-automation/actions/runs/49821172272). |
+| El 17 se advertía falta de unicidad en Lucas | La alarma extendía el problema de una referencia ilegible a todas las fichas del libro. Con inventario reconciliado, una ficha distinta no invalida una coincidencia. Igual criterio para los nombres de santos. | [Citas con y sin filas ilegibles](../tests/test_alarma_revision.py) y [nombres, ausencias y propuesta](../tests/test_alarma_operativa.py). Corrección local, sin depender de limpieza manual. |
+| Variantes del 20, Anunciación | Un mismo pasaje admite citas literales distintas. Comparar el sufijo con el tiempo del Ordo, no con una lista cerrada de pasajes. Si quedan dos opciones compatibles, pedir elección. | [Pruebas de variantes](../tests/test_alarma_revision.py). Adviento ya comprobado en el piloto; generalización local. |
+| El 24 devolvía `ordo_fecha_duplicada` | Feria y vigilia comparten fecha. Verificar la feria de Adviento y su cita en el detalle; no tomar la primera tarjeta. | [Orden invertido y casos de rechazo](../tests/alarma_lectores.test.mjs). Lector y receptor corregidos en local. |
+| El 25 no se verificó el 18 | El 17 la lista terminaba el 24. El 18 ya abrió el 25: hay aurora y día, y dos formas del Evangelio del día. No es un fallo de acceso. El título «EN EL DÍA DE LA SOLEMNIDAD» no identifica por sí solo la fiesta ni una ficha de santo. | [Detalle y referencias](fuentes/ORDO_TABLA_ANUAL.md#verificación-en-el-navegador-integrado). Pendientes la elección de forma y el tratamiento de la solemnidad. No imputar un faltante al panel. |
+| El 26 devuelve `liturgia_titulo_sin_regla` en la prueba local del 18 | «San Esteban, protomártir» identifica la celebración, pero no es un título de la Octava que el generador admita. | Se leen `Mt 10,17-22` y el santo. No confundir título pendiente con falta de Evangelio. No se probó la asignación. |
+| Gmail rechazó la renovación el 17 | Cliente activo no equivale a autorización vigente. Renovar el permiso de envío y comprobar el token antes de cambiar el secreto. No consta el motivo exacto de `invalid_grant`. | [Envío automático del 18](https://github.com/gpersal/diocese-automation/actions/runs/50286264169/job/155106068779) aceptado. Ambos respaldos se detuvieron sin otra lectura. |
+
+Regresión local: `python3 -m unittest discover -s tests` y `node --test tests/*.test.mjs`.
+Las pruebas del catálogo usan datos de ensayo; no requieren escribir en el panel.
 
 ## Límites de Cloudflare y criterio de parada
 
@@ -178,9 +201,9 @@ python3 scripts/panel_reference_audit.py "$private_dir/panel.json" \
 
 El operador inicia sesión en Chromium; no se le pide pegar la contraseña en el chat ni guardar la sesión. El detalle incluye solo identificador, título, cita, evangelista y motivo de las fichas que no se pudieron interpretar. El archivo se crea con permisos `0600`, no se sobrescribe y ese modo está bloqueado en Actions. En un repositorio público no se adjunta a issues, logs ni artefactos. Revisar los casos en privado y registrar en Git solo reglas generales, ejemplos ficticios y conteos.
 
-La revisión del 9 de diciembre en una sesión autorizada recorrió las 46 páginas de Evangelios y corroboró 453 fichas. Identificó 14 citas con rangos entre capítulos, segmentos separados por comas, una coma entre el libro y el capítulo o rótulos litúrgicos verificables. Se añadieron reglas acotadas; no se admite cualquier rótulo, ni se adivina qué significa un rango compacto no validado. La ficha restante solo mostraba puntos suspensivos donde debía estar la cita. Corregirla requiere una decisión editorial y queda fuera del piloto de solo lectura. No se modifica el conteo oficial hasta repetir la revisión con las reglas nuevas.
+La revisión del 9 de diciembre en una sesión autorizada recorrió las 46 páginas de Evangelios y corroboró 453 fichas. Identificó 14 citas con rangos entre capítulos, segmentos separados por comas, una coma entre el libro y el capítulo o rótulos litúrgicos verificables. Se añadieron reglas acotadas; no se admite cualquier rótulo, ni se adivina qué significa un rango compacto no validado. El conteo es histórico. La ficha sin cita legible de esa revisión no invalida otras coincidencias ni obliga a limpiar el catálogo.
 
-**Cobertura por evangelista.** La ficha restante declara San Juan en su vista «Ver». Si se reconcilia el inventario completo, las fichas sin cita tienen identificadores distintos y la vista de lectura de cada una declara inequívocamente otro evangelista, la alarma permite el cotejo por libro. No infiere el evangelista del título de la ficha ni del cuerpo de la lectura. Una cita malformada o una ficha sin declaración impide aplicar esta regla. El catálogo completo sigue incompleto, y cualquier coincidencia directa que contradiga una ausencia se marca para revisión.
+**Cobertura por evangelista (solo para acreditar ausencias).** Si el inventario está reconciliado y cada referencia ilegible declara inequívocamente otro evangelista en la vista «Ver», se puede descartar su relación con el pasaje buscado. No inferir el libro por el título ni por el cuerpo de la lectura. Sin esa evidencia, no afirmar que la ficha falta. Esta cautela no invalida una coincidencia observada ni justifica un aviso de duplicación.
 
 La [prueba real](https://github.com/gpersal/diocese-automation/actions/runs/48431640131) no alcanzó la vista de lectura: el acceso se agotó al abrir el formulario en tres intentos, y la búsqueda dirigida volvió a agotar otros tres contra el mismo acceso. El borrador ahora omite esa segunda serie ante un fallo explícito de autenticación o acceso y conserva la búsqueda dirigida cuando solo falla una lectura del catálogo. El informe parcial sigue distinguiendo `sin_verificar` de `faltante`. Un tiempo agotado no acredita que las credenciales sean incorrectas.
 

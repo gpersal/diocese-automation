@@ -71,6 +71,15 @@ def reading(rows, target):
         return "", "ordo_procedencia_o_vigencia_no_acreditada", {}
     if row.get("variant") not in ("misa_unica", "pasion_del_senor") or not reference_key(row.get("citation")):
         return "", "ordo_cita_o_variante_no_verificada", metadata
+    if target == "2026-12-24":
+        # The daytime feria has one Gospel. Christmas vigil and midnight are separate entries.
+        if (row.get("season") != "Tiempo de Adviento" or row["variant"] != "misa_unica"
+                or reference_key(row["citation"]) != "lc1,67-79"
+                or not re.fullmatch(r"24\s+(?:de\s+)?diciembre\s*,\s*jueves\s*\.\s*feria privilegiada\s*,\s*morado\.?",
+                                    row.get("heading", "").strip(), re.I)
+                or normalize_text(row["celebration"]) != normalize_text(row["heading"])):
+            return "", "ordo_feria_de_adviento_no_confirmada", {}
+        metadata["celebration_choice"] = "Feria de Adviento (misa del día)"
     if target == "2026-12-16":
         summary = reference_key(row.get("summary_citation"))
         if (row.get("reading_view") != ORIGIN + "/lectura-dia" or reference_key(row["citation"]) != "lc7,19-23"

@@ -10,8 +10,8 @@ from unittest.mock import Mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from alarma_armado import FixturePanel, simulate
 from alarma_entrega import email_week, message
-from alarma_correo_html import card
-from alarma_operativa import build, github_summary
+from alarma_correo_html import card, render
+from alarma_operativa import build, github_summary, verified_dates
 from alarma_ordo import ORIGIN
 from alarma_revision import save, send
 from test_alarma_liturgia import fixture
@@ -135,7 +135,7 @@ class PrivateReview(unittest.TestCase):
             self.assertTrue(days[0]["reasons"])
             self.assertNotIn("proposal", report["days"][0])
 
-    def test_partial_book_requires_exact_editorially_confirmed_pair(self):
+    def test_season_uses_observed_literal_even_when_other_citations_are_unreadable(self):
         args = inputs()
         args[3]["evangelios"].append(dict(reference="", admin_id="ilegible", declared_book="lucas"))
         args[3]["coverage"]["evangelios"]["expected_total"] += 1
@@ -145,10 +145,39 @@ class PrivateReview(unittest.TestCase):
         self.assertEqual(simulate(report, FixturePanel(args[0], args[3], {ADVENT[0]}))["days"][0]["status"],
                          "dia_creado")
         args[3]["evangelios"][1]["reference"] = "Lucas 1,26-38 - Adviento"
-        self.assertTrue(review(*args)[1][0]["reasons"])
+        self.assertEqual(review(*args)[0]["days"][0]["proposal"]["gospel"], "Lucas 1,26-38 - Adviento")
         args[3]["evangelios"][1]["reference"] = LUKE[1]
         args[3]["coverage"]["evangelios"]["complete"] = False
         self.assertTrue(review(*args)[1][0]["reasons"])
+
+    def test_unreadable_luke_card_is_not_a_second_match_or_a_missing_gospel(self):
+        for verses in ("5-25", "39-45", "46-56", "57-66", "67-79"):
+            with self.subTest(verses=verses):
+                args = inputs(references=["Lucas 1, " + verses], citation="Lc 1," + verses)
+                base, source, _, panel, _ = args
+                source["items"][0]["acquisition"] = "browser_run"
+                observed = panel["evangelios"][0]
+                panel["evangelios"].extend([dict(reference="", admin_id=book, declared_book=book)
+                                            for book in ("lucas", "juan")])
+                panel["coverage"]["evangelios"]["expected_total"] = 3
+                searched = dict(evangelios=[observed], completed_identities={"evangelios": ["lc1," + verses]})
+                report, private = review(*args, searched)
+                day = report["days"][0]
+                item = day["catalogue"][0]
+                self.assertEqual(item["status"], "encontrado")
+                self.assertEqual(item["reason"], "coincidencia_unica")
+                self.assertIn(day["date"], verified_dates(report, panel))
+                self.assertEqual(day["proposal"]["gospel"], observed["reference"])
+                self.assertEqual(private[0]["reasons"], [])
+                for text in (message(report), render(email_week(report), base, "https://example.org", False)):
+                    self.assertIn("Ficha encontrada", text)
+                    self.assertNotIn("cobertura incompleta", text)
+                    self.assertNotIn("sin cita legible del mismo libro", text)
+                    self.assertNotIn("Varias fichas compatibles", text)
+                    self.assertNotIn("privado-", text)
+                del panel["evangelios"][1:]
+                panel["coverage"]["evangelios"]["expected_total"] = 1
+                self.assertEqual(review(*args, searched)[0]["days"][0], day)
 
     def test_two_spellings_need_a_choice_and_readable_images(self):
         refs = ["Lucas 1, 5-25", "Lucas 1,5-25"]
@@ -156,6 +185,9 @@ class PrivateReview(unittest.TestCase):
         report, days = review(*args)
         self.assertEqual(days[0]["reasons"], [])
         self.assertCountEqual([o["reference"] for o in days[0]["options"]], refs)
+        for text in (message(report), card(email_week(report)["days"][0])):
+            self.assertIn("Varias fichas compatibles", text)
+            self.assertNotIn("Ficha localizada, cobertura incompleta", text)
         self.assertNotIn("proposal", report["days"][0])
         args[3]["evangelios"][0]["preview"] = "https://example.org/image"
         self.assertTrue(review(*args)[1][0]["reasons"])

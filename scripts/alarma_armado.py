@@ -7,8 +7,8 @@ from datetime import date
 from threading import Lock
 
 from alarma_liturgia import sunday_template
-from panel_catalog_match import (attested_gospel_books, coverage_reason, indexed, panel_reference_key,
-                                 reference_key, saint_key, seasonal_rows, verified_editions)
+from panel_catalog_match import (attested_gospel_books, coverage_reason, covered_for_match, indexed,
+                                 panel_reference_key, reference_key, saint_key, seasonal_rows)
 
 
 FORM = ("date", "title", "author", "reflection", "color", "color_mode")
@@ -131,14 +131,11 @@ def _references(day, catalogue):
             return "sin_verificar", {}
         index = indexed(rows, field_name, normalize)
         coverage = coverage_reason(catalogue, kind, index)
+        books = set()
         if kind == "evangelios":
             rows = index.get(identity, {})
             books = attested_gospel_books(catalogue, coverage)
-            if books and (identity[:2] in books or verified_editions(rows, identity)):
-                coverage = "cobertura_verificada"
             index = {identity: seasonal_rows(rows, day["ordo"]["liturgy"].get("season"))}
-        if coverage != "cobertura_verificada":
-            return "sin_verificar", {}
         # A previously missing alternative may now make the choice ambiguous.
         candidates = [item for item in day["catalogue"] if item.get("kind") == kind]
         found = []
@@ -148,6 +145,8 @@ def _references(day, catalogue):
                     or item.get("status") not in ("encontrado", "faltante")):
                 return "sin_verificar", {}
             matches = index.get(key, {})
+            if not covered_for_match(coverage, matches, book_verified=key[:2] in books):
+                return "sin_verificar", {}
             if len(matches) > 1:
                 return "ambiguo", {}
             if item["status"] == "encontrado":
@@ -159,7 +158,7 @@ def _references(day, catalogue):
         if found != [identity] or (kind == "evangelios" and len(candidates) != 1):
             return "sin_verificar", {}
         match = index.get(identity, {}).get(str(form[link]))
-        if not match:
+        if not match or (kind == "santos" and match["name"] != form["saint"]):
             return "sin_verificar", {}
         expected[link] = form[link]
         if kind == "evangelios":

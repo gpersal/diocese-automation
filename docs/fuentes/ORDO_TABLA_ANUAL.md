@@ -21,12 +21,13 @@ La ruta pública [«T. Litúrgico»](https://web-ordo-colombiano.cec.org.co/litu
 
 | Fecha | Lo que mostró el Ordo digital | Qué debe conservar la tabla |
 | --- | --- | --- |
-| 24 dic. 2026 | Vigilia: `Mt 1,1-25` o `Mt 1,18-25`; medianoche: `Lc 2,1-14`. | Dos misas; formas larga y breve de la vigilia. Fecha tal como aparece en el Ordo digital. |
-| 25 dic. 2026 | Aurora: `Lc 2,15-20`; día: `Jn 1,1-18` o `Jn 1,1-5.9-14`. | Dos misas; las dos formas del día. La abreviada conserva el salto entre versículos. |
+| 24 dic. 2026, Adviento | Feria privilegiada: `Lc 1,67-79`. | Misa del día elegida para «Dios Hoy», IV semana, morado. El 17 de diciembre se cotejó el resumen con «Lecturas del día → Evangelio» de esta feria en el navegador local. |
+| 24 dic. 2026, Navidad | El resumen de Misa distingue vigilia: `Mt 1,1-25` o `Mt 1,18-25`; medianoche: `Lc 2,1-14`. | Conservar estas referencias por separado. No corresponden a la feria ni acreditan que la vista diaria contenga todos los textos. |
+| 25 dic. 2026 | Aurora: `Lc 2,15-20`; día: `Jn 1,1-18` o `Jn 1,1-5.9-14`. | El 18 de diciembre, desde Inicio → Próximas celebraciones → Lecturas del día → Evangelio, se comprobaron las dos formas del día. La abreviada conserva el salto entre versículos. El detalle anual de Misa enumera ambas, sin elegir una. |
 | 26 mar. 2027 | Celebración de la Pasión del Señor: `Jn 18,1 - 19,42`. | Rito distinto de la misa y cita que atraviesa capítulos. |
 | 6 y 8 jun. 2027 | `Mc 3,20-35` y `Mt 5,13-16` respectivamente. | Coinciden con el domingo y la feria impresos en las páginas 146 y 147. |
 
-El [CSV de muestra](../examples/ordo_2027_tabla_anual.example.csv) conserva las nueve variantes y registros comprobados. Todos están `pendiente`: todavía no son un catálogo operativo. Para Navidad y el Triduo la fuente registrada es digital y no se asigna una página impresa por suposición.
+El [CSV de muestra](../examples/ordo_2027_tabla_anual.example.csv) conserva diez filas. El estado `pendiente` se refiere a la validación de esa tabla anual, no a la elección del 24 para la alarma. La alarma consulta el Ordo y no usa el CSV como fuente. Para Navidad y el Triduo la fuente registrada es digital y no se asigna una página impresa por suposición.
 
 **Inventario del año completo.** Las siete listas públicas del navegador integrado mostraron 370 entradas: Adviento 26, Navidad 19, primer Tiempo Ordinario 30, Cuaresma 44, Triduo 5, Pascua 51 y segundo Tiempo Ordinario 195. Al unirlas por fecha civil, el índice cubre los 364 días del 29 de noviembre de 2026 al 27 de noviembre de 2027 sin huecos. Se comprobó la cita en ferias alejadas: 14 de abril (`Jn 6,35-40`), 8 de junio (`Mt 5,13-16`) y 27 de noviembre (`Lc 21,34-36`). Por tanto, el índice no se limita a solemnidades ni a las siguientes fechas. No se abrieron los 370 detalles para certificar todas las citas.
 

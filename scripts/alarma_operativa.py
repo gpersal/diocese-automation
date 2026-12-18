@@ -15,9 +15,10 @@ from alarma_ordo import ORIGIN, reading, saint_observance
 from alarma_liturgia import ROMAN, liturgy, sunday_template
 from alarma_armado import notice_sections
 import alarma_revision
-from panel_catalog_match import (attested_gospel_books, classify, coverage_reason, indexed,
+from panel_catalog_match import (RECONCILED_INVENTORY, attested_gospel_books, classify, coverage_reason,
+                                 covered_for_match, indexed,
                                  panel_reference_key, panel_season, reference_key, related_saint_keys,
-                                 saint_key, season_label, seasonal_rows, verified_editions)
+                                 saint_key, season_label, seasonal_rows)
 
 KINDS = {"evangelios": ("reference", panel_reference_key), "santos": ("name", saint_key)}
 EDITORIAL = {"faltante", "ambiguo"}
@@ -140,7 +141,6 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
         problems[stage, attempts, reason].append(target)
 
     def compare(target, kind, identity, key, aliases=None, *, season=""):
-        complete = coverage[kind] == "cobertura_verificada" or kind == "evangelios" and key[:2] in books
         index = inventory[kind]
         found = dict(observed[kind].get(key, {}))
         if aliases:
@@ -149,22 +149,20 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
                 if normalized == key:
                     index[key].update(inventory[kind].get(alias, {}))
                     found.update(observed[kind].get(alias, {}))
+        rows = index.get(key, {})
+        field = KINDS[kind][0]
+        if any(uid in rows and rows[uid][field] != row[field] for uid, row in found.items()):
+            return dict(date=target, kind=kind, identity=identity, key=key, status="sin_verificar",
+                        reason="inventario_discrepante")
         if kind == "evangelios":
-            rows = index.get(key, {})
-            if any(uid in rows and rows[uid]["reference"] != row["reference"] for uid, row in found.items()):
-                return dict(date=target, kind=kind, identity=identity, key=key, status="sin_verificar",
-                            reason="inventario_discrepante")
             choices = seasonal_rows(rows | found, season)
             if (rows or found) and not choices:
                 return dict(date=target, kind=kind, identity=identity, key=key, status="sin_verificar",
                             reason="variante_de_tiempo_no_acreditada")
             index = {key: {uid: rows[uid] for uid in choices if uid in rows}}
             found = {uid: found[uid] for uid in choices if uid in found}
-            # Only a complete, reconciled listing and an explicit pair of labels can
-            # disambiguate these known editions despite other unparseable citations.
-            if (coverage[kind] == "identidades_no_validas" and books and len(choices) == 1
-                    and verified_editions(rows, key)):
-                complete = True
+        complete = covered_for_match(coverage[kind], index.get(key),
+                                     book_verified=kind == "evangelios" and key[:2] in books)
         status, reason, ids = classify(index, key, complete)
         if len(set(ids) | set(found)) > 1:
             status, reason = "ambiguo", "varias_coincidencias"
@@ -172,8 +170,6 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
             status, reason = "sin_verificar", "inventario_discrepante"
         elif (ids or found) and not complete:
             status, reason = "presente_sin_unicidad", "coincidencia_observada"
-            if kind == "evangelios" and books and key[:2] not in books:
-                reason = "fichas_sin_cita_del_libro"
         elif kind == "santos" and status == "faltante" and related_saint_keys(
                 key, inventory[kind].keys() | observed[kind].keys()):
             status, reason = "sin_verificar", "ficha_relacionada"
@@ -333,7 +329,7 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
                     proposal = dict(date=target, title=fields["title"], author=author,
                                     reflection="Reflexión del día:", color=fields["color"],
                                     color_mode="seleccionado", gospel=gospel["reference"], variant=variant,
-                                    saint=saint["name"] if sunday else available[0]["identity"], gospel_id=gospel["admin_id"],
+                                    saint=saint["name"], gospel_id=gospel["admin_id"],
                                     saint_id=saint["admin_id"])
             elif len(available) > 1:
                 state = "ambiguo"
@@ -351,7 +347,7 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
             key = reference_key(citation)
             existing = inventory["evangelios"].get(key, {})
             matches = list(seasonal_rows(existing, season).values())
-            trusted = (coverage["evangelios"] == "cobertura_verificada" or key[:2] in books or proposal is not None)
+            trusted = covered_for_match(coverage["evangelios"], matches, book_verified=key[:2] in books)
             for identifier, row in observed["evangelios"].get(key, {}).items():
                 if identifier not in existing or row["reference"] != existing[identifier]["reference"]:
                     trusted = False
@@ -436,6 +432,8 @@ def github_summary(report):
         evidence = (escape(ordo["citation"]) + " · " + origin + " · " + p["variant"]) if ordo["citation"] else "sin_verificar · " + origin
         if p.get("observation"):
             evidence += " (rango del resumen corregido)"
+        if p.get("celebration_choice"):
+            evidence += " · " + escape(p["celebration_choice"])
         if p.get("acquisition") == "archivo_autorizado" and ordo["citation"]:
             evidence += " · archivo autorizado"
         if p.get("acquisition") == "browser_run" and ordo["citation"]:
@@ -495,7 +493,7 @@ def load(path):
 def panel_inputs_verified(report, panel, diagnostics):
     return (
         panel.get("source") == "panel-readonly-playwright"
-        and all(stage["observed"] and stage["coverage"] in {"cobertura_verificada", "identidades_no_validas"}
+        and all(stage["observed"] and stage["coverage"] in RECONCILED_INVENTORY
                 for stage in report["catalogue_stage"].values())
         and not any(diagnostics.get(stage, {}).get("reason") for stage in
                     ("panel", "catalogo", "asignaciones", "busqueda"))
@@ -507,8 +505,7 @@ def panel_inputs_verified(report, panel, diagnostics):
 def verified_dates(report, panel):
     """Technical coverage, independent of whether an editor has created a day."""
     if (panel.get("source") != "panel-readonly-playwright" or
-            any(not stage["observed"] or stage["coverage"] not in
-                {"cobertura_verificada", "identidades_no_validas"}
+            any(not stage["observed"] or stage["coverage"] not in RECONCILED_INVENTORY
                 for stage in report["catalogue_stage"].values())):
         return []
     return [day["date"] for day in report["days"] if (

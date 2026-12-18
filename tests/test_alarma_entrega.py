@@ -44,6 +44,31 @@ class Delivery(unittest.TestCase):
         inputs = dict(clave="ordo-" + self.base, lote=json.dumps(self.packet))
         return validate(inputs, self.env | overrides, self.now)[1]
 
+    def test_december_24_only_accepts_the_verified_daytime_feria(self):
+        heading = "24 de diciembre, jueves. Feria privilegiada, Morado"
+        day = dict(self.packet["items"][0], date=self.dates[-1], season="Tiempo de Adviento",
+                   citation="Lc 1, 67-79", heading=heading, celebration=heading, season_headings=[
+                       "20 diciembre, domingo. 4ª Sem. de Adviento, Morado",
+                       "21 de diciembre, lunes. Feria privilegiada, Morado",
+                       "22 diciembre, martes. Feria privilegiada, Morado",
+                       "23 de diciembre, miércoles. Feria privilegiada, Morado", heading])
+        self.packet["items"][-1] = day
+        report = build(self.base, self.receive(), {}, {}, {})
+        ordo = report["days"][-1]["ordo"]
+        self.assertEqual(ordo["citation"], day["citation"])
+        self.assertEqual(ordo["liturgy"]["title"], "Jueves de la IV semana de Adviento")
+        self.assertEqual(ordo["liturgy"]["color"], "Morado")
+        self.assertEqual(ordo["liturgy"]["week_anchor"]["date"], "2026-12-20")
+        self.assertEqual(report["days"][-1]["catalogue"][0]["key"], "lc1,67-79")
+        for change in (dict(citation="Mt 1,1-25"), dict(citation="Mt 1,18-25"), dict(citation="Lc 2,1-14"),
+                       dict(citation="Lc 1,67-78"), dict(season="Tiempo de Navidad"), dict(season=""),
+                       dict(heading=heading.replace("Morado", "Blanco")), dict(celebration="Vigilia")):
+            with self.subTest(change=change):
+                self.packet["items"][-1] = day | change
+                result = self.receive()["items"][-1]
+                self.assertEqual(result["reason"], "ordo_feria_de_adviento_no_confirmada")
+                self.assertNotIn("citation", result)
+
     def test_must_be_first_attempt_by_authorized_actor_on_main(self):
         for key in ("GITHUB_ACTOR_ID", "GITHUB_RUN_ATTEMPT", "GITHUB_REF", "GITHUB_REPOSITORY",
                     "RUNNER_ENVIRONMENT", "GITHUB_EVENT_NAME", "ORDO_ACTOR_ID"):

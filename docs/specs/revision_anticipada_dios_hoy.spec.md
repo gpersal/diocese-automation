@@ -30,18 +30,34 @@ La [adquisición directa por Cloudflare Browser Run](../ARQUITECTURA_EJECUCION_R
 - **Ordo:** obtener automáticamente las citas del Ordo Colombiano vigente para D+1 a D+7 mediante el flujo descrito abajo. No pedir confirmación o carga de citas antes de cada corrida, tampoco en el primer piloto. Se necesita la cita, no el texto completo. Guadalupe usa `Lc 1,39-47`; el rango distinto del resumen es una discrepancia documentada, no un pendiente. Para el 16 de diciembre de 2026, usar `Lc 7,19-23` solo con evidencia de «Lecturas del día» del Ordo y conservar `Lc 7,18b-23` como cita del resumen.
 - **Santo del día, primero el Ordo:** si el Ordo vigente indica explícitamente una celebración, memoria o conmemoración de un santo aplicable a Neiva para la fecha, esa identidad tiene prioridad. No contar menciones en notas históricas, aniversarios o calendarios de otras jurisdicciones. Si hay varias opciones aplicables y no se puede resolver su prioridad, conservarlas como caso editorial sin seleccionar una por orden de aparición.
 - **ACI Prensa / EWTN News Español:** consultar todas las fechas, reutilizando la descarga de cada mes. Un santo propio inequívoco del Ordo tiene prioridad para el cotejo. Mostrarlo primero como «Santo (Ordo)» y conservar los demás nombres de ACI como «Santo», sin duplicados conocidos ni etiquetas de provisionalidad. Cuando no hay santo propio, cotejar todos los candidatos de ACI. Si falla el Ordo, conservar los nombres sin dar por cerrada la selección ni afirmar faltantes. Solo usar equivalencias verificadas, incluidos títulos litúrgicos conocidos. La [ruta mensual legada](../fuentes/ACIPRENSA.md#migración-a-ewtn-news-español) se admite mientras la respuesta y su paginación sean verificables. Una redirección a la portada, formato no reconocido, mes incompleto o vacío no acreditado es `sin_verificar`. Reservar `sin_santo_en_aci` para una consulta que sí permite confirmar que la fecha no tiene candidatos.
-- **Catálogo:** `encontrado` requiere una coincidencia inequívoca con evidencia suficiente. `presente_sin_unicidad` indica una ficha observada sin cobertura suficiente para descartar otra coincidencia. `ambiguo` indica varias fichas compatibles. Para evangelios se comparan pasajes normalizados, por lo que ninguno de estos estados demuestra que haya citas literales duplicadas. No elegir automáticamente en ninguno de estos dos estados. `faltante` exige cobertura acreditada y búsqueda dirigida completada. Si la búsqueda falla o el inventario y la búsqueda se contradicen, conservar la evidencia y no declarar ausencia.
+- **Catálogo:** `encontrado` requiere una coincidencia inequívoca. `presente_sin_unicidad` es el código interno para una ficha localizada con cobertura incompleta (por ejemplo, paginación interrumpida), no un duplicado. `ambiguo` requiere varias fichas compatibles. No elegir automáticamente en ninguno de estos dos estados. `faltante` exige cobertura acreditada y búsqueda dirigida completada. Si la búsqueda falla o el inventario y la búsqueda se contradicen, conservar la evidencia y no declarar ausencia.
 - **Asignaciones:** informar aparte si existe el día y qué referencias tiene asignadas. Un día sin asignación no prueba una ausencia del catálogo. `ya_asignado` requiere asociaciones comprobadas. Para el primer corte de armado, `listo_para_armar` requiere ambas fichas y ausencia confirmada del día. Un registro existente incompleto se reporta sin sobrescribir; no guardar ni actualizar en `solo_resumen`.
+
+### Misa del día y cambio de tiempo
+
+Decisión del 17 de diciembre de 2026: para «Dios Hoy» se prefiere la misa del día, no
+la vigilia ni la medianoche. El 24 de diciembre de 2026 se coteja la **feria privilegiada
+de Adviento**, morado, `Lc 1,67-79`. El responsable indicó que el año anterior se usó
+ese pasaje. La fuente de la cita es el [Ordo vigente](../fuentes/ORDO_TABLA_ANUAL.md#verificación-en-el-navegador-integrado),
+no el histórico. La vista de la Natividad es distinta de la de la feria.
+
+El lector resuelve la doble entrada únicamente si reconoce una feria de Adviento y
+una vigilia del Nacimiento del Señor en Navidad. Confirma fecha, encabezado y cita del
+detalle; el receptor vuelve a validar la feria. `misa_unica` describe la lectura única
+de la feria elegida, no todas las misas de esa fecha civil. No seleccionar por posición,
+inferir la cita si no se lee, ni trasladar la excepción a otros años o a una forma
+larga o breve sin resolver. Las demás ambigüedades siguen sin verificar.
 
 ## Citas y variantes editoriales
 
-Regla comunicada por el responsable el 16 de diciembre de 2026 para las fases 2 y 3.
+Regla comunicada por el responsable el 16 y precisada el 17 de diciembre de 2026 para las fases 2 y 3.
 No se ensayó la restricción de unicidad creando fichas en el panel.
 
 | Dato | Uso |
 | --- | --- |
 | Cita del Ordo | Determina el pasaje y la variante de lectura para la celebración. Conservar la referencia original de la fuente. |
 | Cita literal del panel | Identificador editorial único, incluidos los espacios. Conservar la cadena exacta junto con el ID de ficha en el contexto privado. `Lucas 1,5-25` y `Lucas 1, 5-25` son valores distintos. |
+| Nombre literal del santo en el panel | Identificador editorial único. Conservarlo completo, incluido el título si lo lleva. Alias, tildes y abreviaturas ayudan a localizar la ficha, pero la propuesta y su revalidación usan el nombre observado. |
 | Pasaje normalizado | Permite buscar por libro, capítulo, versículos y segmentos aunque cambien las abreviaturas o el espaciado. **No** identifica una ficha concreta ni prueba que haya duplicados. |
 | Variante editorial | Distingue fichas del mismo pasaje por tiempo litúrgico e ilustración. No confundirla con una forma larga o breve de la lectura. |
 
@@ -67,10 +83,12 @@ No se ensayó la restricción de unicidad creando fichas en el panel.
 | Mt 5,17-19 | I o II Tiempo Ordinario | `Mateo 5, 17-19 - Tiempo Ordinario` |
 | Mt 5,17-19 | Cuaresma | `Mateo 5, 17-19 - Cuaresma` |
 
-Solo para esos dos pares confirmados, si el inventario está reconciliado pero hay otras
-citas ilegibles con libro identificado, se admite la coincidencia de ambas cadenas exactas
-en dos fichas distintas, con una sola para el tiempo esperado. No se generaliza al libro,
-a un listado incompleto ni a citas reconstruidas. Se mantiene la confirmación humana.
+Estos pares son ejemplos, no una lista de excepciones. Si el recuento, la paginación y
+los IDs se reconcilian, una cita o un nombre ilegible en otra fila no resta validez a
+una coincidencia observada, ni siquiera del mismo libro. Si no se encuentra una ficha,
+las filas ilegibles que puedan corresponderle impiden afirmar que falta. Separar este
+caso de un ID repetido, una consulta interrumpida o dos fichas realmente compatibles.
+Se mantiene la confirmación humana antes del armado.
 Estas reglas son posteriores al piloto del 16, no una relectura del panel.
 
 ## Abastecimiento automático de citas

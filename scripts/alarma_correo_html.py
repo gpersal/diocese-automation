@@ -10,7 +10,7 @@ COLORS = {"Verde": "#237253", "Morado": "#784584", "Rojo": "#a43229", "Rosado": 
 STATES = {
     "ya_asignado": "Asignaciones correctas", "listo_para_armar": "Listo para confirmar",
     "pendiente_editorial": "Revisión editorial", "ambiguo": "Revisar coincidencias",
-    "sin_verificar": "Por verificar", "presente_sin_unicidad": "Existe, revisar coincidencias",
+    "sin_verificar": "Por verificar", "presente_sin_unicidad": "Ficha localizada, cobertura incompleta",
     "encontrado": "Ficha encontrada", "faltante": "Falta ficha", "coincide": "Coincide",
     "no_coincide": "No coincide", "multiple": "Más de una asignación", "sin_asignar": "Sin asignar",
 }
@@ -24,6 +24,10 @@ def e(text):
 
 def state(key):
     return STATES.get(key, "Por verificar")
+
+
+def gospel_state(key):
+    return "Varias fichas compatibles" if key == "ambiguo" else state(key)
 
 
 def card(day):
@@ -68,7 +72,7 @@ def card(day):
       <b style="color:{color}">{DAYS[target.weekday()]} {target.day} · {state(status)}</b>
       <div style="font:21px/1.3 Georgia,serif;margin:5px 0">{title}</div>
       <div style="color:#536660;font-size:14px">{season}</div>
-      <div style="margin-top:10px"><b>Evangelio</b> &nbsp; {gospel} · {state(day["gospel"])}</div>
+      <div style="margin-top:10px"><b>Evangelio</b> &nbsp; {gospel} · {gospel_state(day["gospel"])}</div>
       {template_line}
       <div style="margin-top:5px"><b>{"Solo para otros años (no asignar)" if template else "Santoral"}</b> &nbsp; {names}</div>
       <div style="margin-top:7px;color:{color};font-size:14px">{calendar}</div>

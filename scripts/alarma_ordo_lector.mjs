@@ -61,6 +61,26 @@ export function calendarReader() {
     return gospel[0].replace(/\.$/, "");
   }
 
+  const feriaDate = "2026-12-24";
+  function daytimeFeria(text) {
+    return /^24\s+(?:de\s+)?diciembre\s*,\s*jueves\s*\.\s*feria privilegiada\s*,\s*morado\.?$/i.test(text.trim());
+  }
+
+  function candidateSeasons(date, periods) {
+    const pattern = label(date);
+    const matches = [...periods].flatMap(([season, texts]) =>
+      texts.filter(text => pattern.test(text.trim())).map(text => ({ season, text })));
+    // One daytime feria, not the Christmas vigil listed under the same civil date.
+    // Do not extend this decision to Sundays, other solemnities or unknown headings.
+    if (date === feriaDate && matches.length === 2 &&
+        matches.some(m => m.season === "Tiempo de Adviento" && daytimeFeria(m.text)) &&
+        matches.some(m => m.season === "Tiempo de Navidad" &&
+          /\bnacimiento del se[ñn]or\b.*\ben la vigilia\b/i.test(m.text.replace(/\s+/g, " ")))) {
+      return ["Tiempo de Adviento"];
+    }
+    return matches.map(m => m.season);
+  }
+
   const active = (page, name) => page.locator(name + ".ion-page:not(.ion-page-hidden)");
 
   async function selectHomeDate(page, date) {
@@ -178,8 +198,7 @@ export function calendarReader() {
     }
     for (const date of dates) {
       const year = edition(date);
-      const candidates = [...periods].flatMap(([season, texts]) =>
-        texts.filter(text => label(date).test(text.trim())).map(() => season));
+      const candidates = candidateSeasons(date, periods);
       if (!label(year.valid_from).test(periods.get(seasons[0])?.[0]?.trim() || "") || candidates.length !== 1) {
         record(date, { status: "sin_verificar", reason: candidates.length > 1 ? "ordo_fecha_duplicada" : "ordo_fecha_sin_cobertura" });
       } else {
@@ -206,6 +225,10 @@ export function calendarReader() {
               season: candidates[0], season_headings: weekHeadings(date, periods.get(candidates[0]), header),
               scope: "Colombia", extracted_at: new Date().toISOString(), attempts: attempt };
             const summary = citationFromMisa(await misa.innerText());
+            if (date === feriaDate && (evidence.season !== "Tiempo de Adviento" ||
+                !daytimeFeria(header) || !/^Lc\s*1\s*,\s*67\s*-\s*79$/i.test(summary))) {
+              throw new Error("ordo_feria_de_adviento_no_confirmada");
+            }
             if (!summary) {
               record(date, { ...evidence, citation: "", variant: "sin_verificar" });
               break;
@@ -231,7 +254,7 @@ export function calendarReader() {
     }
   }
 
-  return { collect, edition, citationFromMisa, weekHeadings, selectHomeDate };
+  return { collect, edition, citationFromMisa, weekHeadings, selectHomeDate, candidateSeasons };
 }
 
 export const { collect, edition, citationFromMisa, weekHeadings } = calendarReader();

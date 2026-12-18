@@ -71,6 +71,8 @@ def select(payload, dates, now):
             )}
             if evidence.get("reading_view"):
                 verified.update(reading_view=evidence["reading_view"], summary_citation=row["summary_citation"])
+            if evidence.get("celebration_choice"):
+                verified.update(heading=row["heading"], season=row["season"])
             yield verified | {"acquisition": "archivo_autorizado"}
 
 

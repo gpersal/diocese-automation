@@ -2,6 +2,99 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-18: alarma de las 06:30 (Bogotá), antes de publicar las correcciones
+
+- [x] [Única corrida diaria](https://github.com/gpersal/diocese-automation/actions/runs/50286264169)
+  en `ace8bff`: Cloudflare registró 13 906 ms de navegador y cierre confirmado.
+  [Gmail aceptó un aviso a las 06:33:26](https://github.com/gpersal/diocese-automation/actions/runs/50286264169/job/155106068779).
+  Los respaldos de 07:30 y 08:30 terminaron con `gmail_aceptado`, el mismo ID de
+  Actions y `usage: []`. No hubo otro envío ni otra lectura. No se comprobó el buzón.
+- [x] [Resumen de la revisión](https://github.com/gpersal/diocese-automation/actions/runs/50286264169/job/155104913479):
+  cobertura técnica **5/7**, incluidos D+1 a D+3. El panel respondió para las siete
+  fechas y se reconciliaron 453 evangelios y 400 santos. Del **19 al 23** están ambas
+  fichas (el 20, plantilla del IV Domingo de Adviento). Sin advertencias de unicidad
+  en esta corrida, que todavía usaba el código anterior. Los siete días figuraban
+  sin armar en ese momento. No confundir esa ausencia con fichas faltantes.
+- [x] **24:** la versión anterior descartó las dos entradas (`ordo_fecha_duplicada`).
+  El lector corregido y el receptor local verificaron la feria y `Lc 1,67-79` con
+  el Ordo público en la ventana del 20 al 26. El informe de hoy no cotejó su ficha.
+- [x] **25:** en Inicio ya se abrió «Lecturas del día». El calendario anual muestra
+  aurora y día. El Evangelio del día ofrece una forma larga y una breve:
+  `ordo_cita_o_variante_no_verificada`. «EN EL DÍA DE LA SOLEMNIDAD» no coincide
+  con «Navidad del Señor» ni identifica un santo: `liturgia_descripcion_no_confirmada`
+  y `ordo_santoral_no_acreditado`. No se cotejaron las fichas de ese día.
+- [ ] Antes del **22** (25 en D+3), acordar la forma de Juan y la ficha aplicable
+  a Navidad. Sin resolver, la cobertura obligatoria puede impedir el correo.
+- [ ] **26, solo diagnóstico local del Ordo:** se leyeron `Mt 10,17-22` y «San Esteban,
+  protomártir». Revisar `liturgia_titulo_sin_regla` para el título de la Octava.
+  No formó parte de la alarma del 18. No se consultó el panel para esta prueba.
+
+## 2026-12-17: identificadores del panel y alcance del Ordo para el 25
+
+- [x] [Registro de incidencias, correcciones y pruebas](PLAN_ALARMA_EDITORIAL.md#registro-de-incidencias-y-prevención)
+  y [regla editorial](specs/revision_anticipada_dios_hoy.spec.md#citas-y-variantes-editoriales):
+  la cita literal identifica al Evangelio y el nombre literal al santo. Una referencia
+  ilegible en otra ficha no es evidencia de ambigüedad. Se conservan las opciones
+  cuando de verdad hay varias fichas compatibles con el pasaje o la persona.
+- [x] **Corrección local.** El responsable informa que eliminó las citas ilegibles.
+  No se volvió a consultar el panel. En la reproducción con y sin esas filas, las
+  coincidencias de Lucas se conservan sin advertencias. Probado también para santos.
+  No se requiere limpieza manual para que esta regla funcione.
+- [x] **Pruebas locales: 250 aprobadas** (207 Python y 43 Node), sin fallos.
+  Se omitieron tres pruebas de reintentos por falta de GNU `timeout`. Incluye
+  la revalidación del nombre literal del santo y el resumen de tres días.
+  Sin Browser Run, acceso al panel, correo, despliegue ni cambios de horario.
+- [x] **Ordo, 17 de diciembre, navegador local en hora de Bogotá.** El selector llegó
+  al 20; las cinco entradas siguientes cubrieron del 21 al 24, con dos para el 24.
+  El [calendario litúrgico](https://web-ordo-colombiano.cec.org.co/liturgico) sí mostró
+  el 25 en Navidad con las citas de aurora y día, pero sin «Lecturas del día».
+- [x] Detalle del 25 verificado el 18. Ver la decisión editorial pendiente arriba.
+- [ ] Publicar la corrección de identificadores junto con la del 24, previa autorización.
+  Verificar en el siguiente informe real que no reaparezca el aviso incorrecto.
+
+## 2026-12-17: feria del 24 y advertencias de Lucas (solo local)
+
+- [x] **Causa de `ordo_fecha_duplicada`** en la [lectura de las 08:30](https://github.com/gpersal/diocese-automation/actions/runs/50064455897/job/154343450708).
+  El [calendario del Ordo](https://web-ordo-colombiano.cec.org.co/liturgico) tiene dos
+  entradas para el jueves 24: la feria de Adviento y el inicio de Navidad. El lector
+  contaba fechas y descartaba ambas antes de abrir la Misa. No era un desfase UTC.
+- [x] **Decisión editorial:** usar la feria del día, no la vigilia ni la medianoche.
+  El antecedente de 2025 comunicado por el responsable coincide con la lectura actual.
+  En Chromium local, «Inicio → Próximas celebraciones → Feria privilegiada → Lecturas
+  del día → Evangelio» dio `Lc 1, 67-79`; el detalle anual de Adviento dio `Lc 1,67-79`.
+  [Regla y alcance](specs/revision_anticipada_dios_hoy.spec.md#misa-del-día-y-cambio-de-tiempo).
+  El lector distingue los dos encabezados sin tomar el primero ni abrir la vigilia;
+  el receptor valida de nuevo el pasaje, la feria y el tiempo. No hay cita de reemplazo.
+- [x] **Ordo real, sin panel.** Una primera apertura semanal agotó la espera.
+  La siguiente, en Bogotá, recuperó **7/7** del 18 al 24 en 10,08 s. El receptor
+  local confirmó los siete pasajes y datos litúrgicos, incluido «Jueves de la IV
+  semana de Adviento», morado, con semana acreditada por el domingo 20. En UTC,
+  del 19 al 25, el 24 volvió a coincidir (13,64 s el lote, 6/7 por el 25).
+  Son tiempos de reloj locales, no cuota ni prueba de entrega en producción.
+- [x] **Diagnóstico anterior a la corrección de identificadores.** El informe previo observó 453 evangelios, con dos referencias
+  ilegibles, una de Lucas y otra de Juan. El 19 (`Lc 1,5-25`), 21 (`Lc 1,39-45`),
+  22 (`Lc 1,46-56`) y 23 (`Lc 1,57-66`) tenían una coincidencia observada cada uno,
+  no dos. Los filtros no acreditan qué pasaje tenía la ficha ilegible. Reproducido
+  con datos de prueba: la advertencia desaparece al retirar solo la ilegible de Lucas;
+  la de Juan no afecta a Lucas. Se conserva la variante explícita de Adviento del 20.
+  La existencia de la ficha del **24** en el panel todavía no se ha comprobado.
+- [x] **Aviso local para consultas incompletas.** «Ficha localizada, cobertura incompleta» no equivale a
+  «Varias fichas compatibles». Se explica el límite del catálogo aparte de los fallos
+  técnicos. La advertencia por sí sola no impide el correo ni autoriza el armado.
+  Se mantienen la cita literal, los espacios y la confirmación humana.
+- [x] **Pruebas locales:** 205 aprobadas en Python y 43 en Node; cero fallos.
+  Tres pruebas de reintentos omitidas por falta de GNU `timeout`. Se probaron las dos
+  presentaciones del correo sin enviar, el rechazo de una lectura ausente o cambiada
+  y la reutilización de la semana con servicios simulados. Sin Browser Run, consulta
+  ni modificación del panel, ejecución de Actions, despliegue o cambio de horario.
+- [ ] Publicar el receptor y el lector de la alarma tras autorización, antes de que
+  el 24 sea D+3 el **21 de diciembre**. Comprobar el cotejo real de `Lucas 1, 67-79`
+  en la siguiente ejecución autorizada. El código local no cambia el Worker activo.
+- [ ] **25 de diciembre (D+3 el 22):** el [Ordo distingue aurora y día](fuentes/ORDO_TABLA_ANUAL.md#verificación-en-el-navegador-integrado).
+  Para la misa del día, verificar la forma aplicable: `Jn 1,1-18` o `Jn 1,1-5.9-14`.
+  No extrapolar la decisión del 24. Mientras no se verifique, esta fecha puede impedir
+  el envío cuando entre en las tres obligatorias.
+
 ## 2026-12-16: alarma diaria activa, panel en solo lectura
 
 - [x] El responsable confirmó la recepción del [correo de las 12:20](https://github.com/gpersal/diocese-automation/actions/runs/49857121359/job/153634051612),
@@ -20,10 +113,9 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   la prevención de duplicados. No se abrió Browser Run ni se disparó una revisión
   manual al activar. El panel sigue en solo lectura, sin creación, edición ni publicación.
   El flujo del video no cambió.
-- [ ] **Primera mañana, 17 de diciembre:** comprobar en Cloudflare el inicio de las 06:30
-  y el resultado de los respaldos. Revisar en [Actions](https://github.com/gpersal/diocese-automation/actions/workflows/diocesis-alarma-entrega.yml)
-  la ventana del 18 al 24, el estado del trabajo `correo` y confirmar una sola recepción.
-  Si el primer envío se aceptó, esperar `gmail_aceptado` en ambos respaldos, sin más lecturas.
+- [x] **Primera mañana, 17 de diciembre:** revisados el horario, los dos respaldos y
+  la ventana del 18 al 24. No se entregó el informe de esa mañana por `invalid_grant`.
+  Se confirmó un envío automático el 18, sin repetir el del 17.
 
 ## 2026-12-16: plantilla dominical y prueba integral de las 12:17 (Bogotá)
 
@@ -367,7 +459,7 @@ Adviento; el 20 es el IV domingo de Adviento y del 21 al 23 son ferias de la IV 
 ## 2026-12-14: piloto anterior con productor en el Mac (no acredita autonomía remota)
 
 - [x] **Aceptación técnica del piloto de fase 2 en `solo_resumen`.** [Corrida real del 14 a las 09:41 en Bogotá](https://github.com/gpersal/diocese-automation/actions/runs/49311923591) en `3c008f0`: 7/7 citas oficiales con metadatos de captura, 11 candidatos de ACI en siete fechas, GET del panel HTTP 200 en 420 ms, una sesión de lectura y siete estados del día comprobados al primer intento. Se observaron 453 evangelios y 400 santos. Se confirmaron 10 filtros de evangelios y 9 de santos, con controles positivos y sin errores de búsqueda. [CI del mismo código](https://github.com/gpersal/diocese-automation/actions/runs/49311830216): 120 pruebas de Python y 14 de Node, sin fallos ni omisiones. [PR #1 para revisar](https://github.com/gpersal/diocese-automation/pull/1).
-- [ ] **Verificación editorial incompleta.** Dos fichas sin cita legible impiden acreditar unicidad para Lucas y Juan. Verificar la identidad relacionada con San Modesto y las varias coincidencias de Lc 1,26-38. Las opciones faltantes se listan aunque ya exista un santo válido. Ninguna de las cuatro asignaciones existentes difiere. El estado `incomplete` preserva estos límites; no equivale a siete días validados para publicación.
+- [ ] **Verificación editorial del piloto.** Verificar la identidad relacionada con San Modesto. El informe histórico aplicaba un criterio de unicidad que se corrigió localmente el 17; no tratar las filas ilegibles como duplicados. Para Lc 1,26-38 se distingue la variante por tiempo litúrgico. Las opciones faltantes se listan aunque ya exista un santo válido. Ninguna de las cuatro asignaciones existentes difiere. El estado `incomplete` no equivale a siete días validados para publicación.
 - [x] **Piloto local sustituido.** La alarma se activó el 16 de diciembre en Cloudflare y GitHub, sin depender del Mac ni habilitar escritura. No se modificó el video.
 
 | Diciembre de 2026 | [Ordo 2027](https://web-ordo-colombiano.cec.org.co/liturgico) | [Candidatos de ACI](https://www.aciprensa.com/santos/mes/12) y catálogo | Resultado del día |

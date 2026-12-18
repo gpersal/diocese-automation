@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { chromium } from "playwright";
-import { calendarReader, citationFromMisa, collect, edition } from "../scripts/alarma_ordo_calendario.mjs";
+import { calendarReader, citationFromMisa, collect, edition, scriptFor } from "../scripts/alarma_ordo_calendario.mjs";
 import { readAssignments, readDay, readWithRetry } from "../scripts/alarma_asignaciones.mjs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -86,6 +86,7 @@ test("el calendario conserva puntuacion y rechaza variantes sin resolver", () =>
   assert.equal(citationFromMisa("Misa\nIs 7,1 / Sal Lc 1,46b-48 / 1Ts 5,16-24 /\nJn 1,6-8.19-28."), "Jn 1,6-8.19-28");
   assert.equal(citationFromMisa("Misa\nIs 7,1 / Sal 1,4 / Jn 18,1 - 19,42."), "Jn 18,1 - 19,42");
   assert.equal(citationFromMisa("Vigilia\nIs 7,1 / Sal 1,4 / Mt 1,1-25 o Mt 1,18-25."), "");
+  assert.equal(citationFromMisa("Del día\nIs 52,7-10 / Sal 97 / Heb 1,1-6 / Jn 1,1-18 (forma larga) o Jn 1,1-5.9-14 (forma breve)."), "");
   assert.equal(edition("2026-11-28").edition, "Ordo 2026");
   assert.equal(edition("2026-11-29").edition, "Ordo 2027");
 });
@@ -181,6 +182,60 @@ test("el lector reutiliza solo la lista verificada y detiene la semana si volver
     assert.equal(result.items[0].heading, labels[1]);
     if (variant === "desafio") assert.equal(result.items[1].reason, "cloudflare_desafio");
     else assert.equal(result.items[1].heading, labels[2]);
+  }
+});
+
+test("el 24 se distingue la feria de la vigilia sin escoger por posición", () => {
+  const { candidateSeasons } = calendarReader();
+  const date = "2026-12-24";
+  const advent = "Tiempo de Adviento", christmas = "Tiempo de Navidad";
+  const feria = "24 de diciembre, jueves. Feria privilegiada, Morado";
+  const vigil = "24 Diciembre, Jueves. NACIMIENTO DEL SEÑOR (Día de precepto), Solemnidad, Blanco. EN LA VIGILIA:";
+  const pair = [[advent, [feria]], [christmas, [vigil]]];
+  for (const entries of [pair, [...pair].reverse()]) {
+    assert.deepEqual(candidateSeasons(date, new Map(entries)), [advent]);
+  }
+  for (const entries of [
+    [[advent, [feria, feria]], [christmas, [vigil]]],
+    [[advent, [feria]], [christmas, [vigil, vigil]]],
+    [[advent, [feria]], [christmas, [vigil.replace("VIGILIA", "OTRA MISA")]]],
+    [[advent, [feria.replace("Morado", "Blanco")]], [christmas, [vigil]]],
+  ]) assert.ok(candidateSeasons(date, new Map(entries)).length > 1);
+  assert.equal(candidateSeasons("2026-12-25", new Map(pair)).length, 0);
+});
+
+test("el lector serializado del 24 no entrega otra cita ni sustituye la que falta", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage();
+  const feria = "24 de diciembre, jueves. Feria privilegiada, Morado";
+  const vigil = "24 Diciembre, Jueves. NACIMIENTO DEL SEÑOR, Solemnidad, Blanco. EN LA VIGILIA:";
+  let gospel;
+  await page.route("**/*", async route => {
+    const path = new URL(route.request().url()).pathname;
+    const pages = {
+      "/liturgico": `<app-liturgico class="ion-page">
+        <a href="/detalle-liturgico?adv"><h2>Tiempo de Adviento</h2></a>
+        <a href="/detalle-liturgico?nav"><h2>Tiempo de Navidad</h2></a></app-liturgico>`,
+      "/detalle-liturgico": `<app-detalle-liturgico class="ion-page">${route.request().url().endsWith("?adv")
+        ? `<h3>29 noviembre, domingo. Adviento</h3><a href="/detalle-dia-liturgico"><h3>${feria}</h3></a>`
+        : `<h3>${vigil}</h3><h3>25 diciembre, viernes. Navidad</h3>`}</app-detalle-liturgico>`,
+      "/detalle-dia-liturgico": `<app-detalle-dia-liturgico class="ion-page">
+        <h2>${feria}</h2><ion-content><ion-grid><div><h2>Misa</h2>
+        <p>2S 7,1-5 / Sal 89 / ${gospel}</p></div></ion-grid></ion-content></app-detalle-dia-liturgico>`,
+    };
+    await route.fulfill({ contentType: "text/html; charset=utf-8", body: pages[path] || "" });
+  });
+  const run = Function("return (" + scriptFor(["2026-12-24"], true) + ")")();
+  for (gospel of ["Lc 1, 67-79.", "Lc 2,1-14.", ""]) {
+    const { items: [row] } = await run({ page });
+    if (gospel === "Lc 1, 67-79.") {
+      assert.equal(row.citation, "Lc 1, 67-79");
+      assert.equal(row.season, "Tiempo de Adviento");
+    } else {
+      assert.equal(row.reason, "ordo_feria_de_adviento_no_confirmada");
+      assert.equal(row.citation, undefined);
+    }
   }
 });
 
