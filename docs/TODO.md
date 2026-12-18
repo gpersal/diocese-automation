@@ -2,6 +2,25 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-18: correcciones publicadas para la alarma del 19
+
+- [x] [PR #6](https://github.com/gpersal/diocese-automation/pull/6) fusionado en
+  [main](https://github.com/gpersal/diocese-automation/commit/1b9868422e854c1848665b38fbd736b2ba717c9e).
+  [Pruebas en GitHub](https://github.com/gpersal/diocese-automation/actions/runs/50360958120):
+  199 de Python, 47 de Node y 4 de la vista privada en el emulador, todas aprobadas.
+- [x] Cloudflare: `diocesis-ordo-entrega` al 100 % en
+  `6a5f2f09-2cfa-4662-b80f-70d7279648e9`. Se conserva el envío diario, con turno
+  a las 06:30 de Bogotá y respaldos a las 07:30 y 08:30 solo si falta el envío.
+  El despliegue no inició la alarma, no consumió Browser Run ni accedió al panel
+  ni envió correos.
+- [x] Para una misma misa y Evangelio, preferir siempre la forma larga identificada
+  por el Ordo. El 25 buscar **Navidad** o **Natividad del Señor** como plantilla
+  en lugar de una persona. Si falta, informarlo; no sustituirla por un santo de ACI.
+- [ ] Revisar la primera corrida posterior al despliegue, el **19 a las 06:30**:
+  ventana del 20 al 26, con el 20, 21 y 22 como fechas prioritarias. Comprobar
+  los cotejos del 24 y del 25 y las advertencias de unicidad. Las pruebas locales
+  del lector no demuestran que esas fichas existan en el panel.
+
 ## 2026-12-18: alarma de las 06:30 (Bogotá), antes de publicar las correcciones
 
 - [x] [Única corrida diaria](https://github.com/gpersal/diocese-automation/actions/runs/50286264169)
@@ -64,9 +83,8 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   al 20; las cinco entradas siguientes cubrieron del 21 al 24, con dos para el 24.
   El [calendario litúrgico](https://web-ordo-colombiano.cec.org.co/liturgico) sí mostró
   el 25 en Navidad con las citas de aurora y día, pero sin «Lecturas del día».
-- [x] Detalle del 25 verificado el 18. Ver la decisión editorial pendiente arriba.
-- [ ] Publicar la corrección de identificadores junto con la del 24, previa autorización.
-  Verificar en el siguiente informe real que no reaparezca el aviso incorrecto.
+- [x] Detalle del 25 verificado el 18. Ver la decisión editorial arriba.
+- [x] Corrección de identificadores publicada junto con la del 24 en el PR #6.
 
 ## 2026-12-17: feria del 24 y advertencias de Lucas (solo local)
 
@@ -103,9 +121,8 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   presentaciones del correo sin enviar, el rechazo de una lectura ausente o cambiada
   y la reutilización de la semana con servicios simulados. Sin Browser Run, consulta
   ni modificación del panel, ejecución de Actions, despliegue o cambio de horario.
-- [ ] Publicar el receptor y el lector de la alarma tras autorización, antes de que
-  el 24 sea D+3 el **21 de diciembre**. Comprobar el cotejo real de `Lucas 1, 67-79`
-  en la siguiente ejecución autorizada. El código local no cambia el Worker activo.
+- [x] Receptor y lector publicados el 18, antes de que el 24 sea D+3 el **21 de diciembre**.
+- [ ] Comprobar el cotejo real de `Lucas 1, 67-79` en la siguiente ejecución diaria.
 - [x] **25 de diciembre:** el [Ordo distingue aurora y día](fuentes/ORDO_TABLA_ANUAL.md#verificación-en-el-navegador-integrado).
   Elección de forma y plantilla resuelta el 18; falta contrastar con el catálogo real.
 
