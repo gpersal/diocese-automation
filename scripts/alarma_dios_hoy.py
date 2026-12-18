@@ -17,7 +17,7 @@ from alarma_fuentes import ORDO_OFFICIAL, gospel_reference, readings_by_date
 from fase1_santos import parse_iso_date, today_iso
 from gmail_alarma import GmailError, gmail_settings, send_email, send_test
 from panel_catalog_match import (
-    attested_gospel_books, classify, coverage_reason, indexed, panel_reference_key,
+    RECONCILED_INVENTORY, attested_gospel_books, classify, coverage_reason, covered_for_match, indexed, panel_reference_key,
     reference_key, related_saint_keys, saint_key,
 )
 from validate_artifacts import load_json, validate_value
@@ -93,7 +93,8 @@ def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=Non
 
     def add(target, days, kind, identity, key, index, source, optional_missing=False,
             source_reason=None, evidence=None):
-        complete = coverage[kind] or (kind == "evangelios" and key[:2] in attested_books)
+        complete = covered_for_match(reasons[kind], index.get(key),
+                                     book_verified=kind == "evangelios" and key[:2] in attested_books)
         status, reason, ids = classify(index, key, complete)
         if key:
             search_key = key
@@ -154,7 +155,8 @@ def build_report(as_of, ordo, santos, panel, window=(1, 2, 3), ordo_snapshot=Non
             inventory[kind]["verified_books"] = sorted(attested_books)
         if not coverage[kind] and isinstance(diagnostic, str) and PUBLIC_PANEL_DIAGNOSTIC.fullmatch(diagnostic):
             inventory[kind]["diagnostic"] = diagnostic
-    verified = all(coverage.values()) and all(row["status"] != "sin_verificar" for row in rows)
+    verified = (all(reason in RECONCILED_INVENTORY for reason in reasons.values())
+                and all(row["status"] not in {"sin_verificar", "presente_sin_unicidad"} for row in rows))
     needs_review = any(row["status"] in EDITORIAL_STATUSES for row in rows)
     return {"schema_version": "dios_hoy.alarma.v1", "timezone": "America/Bogota",
             "as_of": as_of, "inventory": inventory, "items": rows,

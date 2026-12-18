@@ -393,15 +393,30 @@ class AlarmBehavior(unittest.TestCase):
         again = simulate(report, panel)
         self.assertNotIn("Días creados y verificados", notice(again))
 
-    def test_missing_citation_is_never_a_unique_match_for_its_declared_book(self):
+    def test_unreadable_identifiers_do_not_invalidate_other_cards_or_prove_absence(self):
         source, aci, panel, assignments = self.inputs(False)
+        self.prepare_fields((source, aci, panel, assignments))
         panel["source"] = "panel-readonly-playwright"
         panel["evangelios"].append({"admin_id": "Z", "reference": "", "declared_book": "mateo"})
         panel["coverage"]["evangelios"]["expected_total"] = 2
-        report = build("2026-12-11", source, aci, panel, assignments)
-        self.assertEqual(report["days"][0]["catalogue"][0]["status"], "presente_sin_unicidad")
-        self.assertNotEqual(report["days"][0]["status"], "listo_para_armar")
-        self.assertIn("fichas_sin_cita_del_libro", notice(report))
+        panel["santos"][0]["name"] = "San Juan de la Cruz, presbítero"
+        panel["santos"].append({"admin_id": "Y", "name": ""})
+        panel["coverage"]["santos"]["expected_total"] = 2
+        report = build("2026-12-11", source, aci, panel, assignments, author="Monseñor Juan Ejemplo")
+        day = report["days"][0]
+        self.assertEqual([item["status"] for item in day["catalogue"]], ["encontrado", "encontrado"])
+        self.assertEqual(day["status"], "listo_para_armar")
+        self.assertEqual(day["proposal"]["saint"], "San Juan de la Cruz, presbítero")
+        self.assertFalse(any(day["date"] in issue["dates"] for issue in report["issues"]))
+        fixture = FixturePanel("2026-12-11", panel, {day["date"]})
+        self.assertEqual(simulate(report, fixture)["days"][0]["status"], "dia_creado")
+
+        source["items"][0]["citation"] = "Mt 5,17-19"
+        aci["items"][0]["candidates"] = [{"name": "San Ejemplo"}]
+        search = {"completed_identities": {"evangelios": ["mt5,17-19"], "santos": ["san ejemplo"]}}
+        day = build("2026-12-11", source, aci, panel, assignments, search)["days"][0]
+        self.assertEqual([item["status"] for item in day["catalogue"]], ["sin_verificar", "sin_verificar"])
+        self.assertNotIn("proposal", day)
 
     def test_related_identity_mentions_public_candidate_but_no_private_label(self):
         source, aci, panel, assignments = self.inputs(False)

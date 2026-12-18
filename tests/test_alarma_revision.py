@@ -10,9 +10,9 @@ from unittest.mock import Mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from alarma_armado import FixturePanel, simulate
 from alarma_entrega import email_week, message
-from alarma_correo_html import card
-from alarma_operativa import build, github_summary
-from alarma_ordo import ORIGIN
+from alarma_correo_html import card, render
+from alarma_operativa import build, github_summary, verified_dates
+from alarma_ordo import ORIGIN, reading
 from alarma_revision import save, send
 from test_alarma_liturgia import fixture
 
@@ -57,6 +57,62 @@ def review(*args, author="Monseñor Juan Ejemplo"):
 
 
 class PrivateReview(unittest.TestCase):
+    def christmas(self, *templates):
+        args = inputs(("2026-12-25", "Tiempo de Navidad",
+                       "25 de diciembre, viernes. EN EL DÍA DE LA SOLEMNIDAD, Solemnidad, Blanco"),
+                      ["Juan 1, 1-18", "Juan 1, 1-5.9-14"], "Jn 1,1-18")
+        args[1]["items"][0].update(mass="del_dia", reading_form="larga", acquisition="browser_run",
+                                    summary_citation="Jn 1,1-18 (forma larga) o Jn 1,1-5.9-14 (forma breve)")
+        panel = args[3]
+        panel["santos"].extend(dict(name=name, admin_id=f"imagen-{i}") for i, name in enumerate(templates))
+        panel["coverage"]["santos"]["expected_total"] = len(panel["santos"])
+        return args
+
+    def test_christmas_uses_long_form_and_template_never_a_person(self):
+        for name in ("Navidad", "Navidad del Señor", "Natividad del Señor"):
+            with self.subTest(name=name):
+                args = self.christmas(name)
+                report, private = review(*args)
+                day = report["days"][0]
+                self.assertEqual(day["proposal"]["gospel"], "Juan 1, 1-18")
+                self.assertEqual(day["proposal"]["saint"], name)
+                self.assertEqual(day["proposal"]["title"], "Navidad del Señor")
+                self.assertEqual(day["proposal"]["color"], "Blanco")
+                self.assertEqual(private[0]["reasons"], [])
+                self.assertIn(day["date"], verified_dates(report, args[3]))
+                self.assertEqual(day["future_saints"][0]["identity"], "San Ejemplo")
+                panel = FixturePanel(args[0], args[3], {day["date"]})
+                self.assertEqual(simulate(report, panel)["days"][0]["status"], "dia_creado")
+                for text in (message(report), card(email_week(report)["days"][0]), github_summary(report)):
+                    self.assertIn("forma larga", text)
+                    self.assertIn("Plantilla de Navidad", text)
+                    self.assertNotIn("Plantilla dominical", text.split("2026-12-26")[0])
+                args[4]["items"][0].update(status="presente", gospel=["Juan 1, 1-18"], saint=[name])
+                self.assertEqual(review(*args)[0]["days"][0]["status"], "ya_asignado")
+                args[4]["items"][0]["saint"] = ["San Ejemplo"]
+                self.assertEqual(review(*args)[0]["days"][0]["assignment"]["comparison"]["santo"], "no_coincide")
+
+    def test_christmas_reports_missing_only_after_search_and_does_not_choose_between_designs(self):
+        args = self.christmas("Domingo de Navidad")
+        self.assertEqual(review(*args)[0]["days"][0]["catalogue"][1]["status"], "sin_verificar")
+        report, private = review(*args, {"completed_identities":{"santos":["navidad del senor"]}})
+        self.assertEqual(report["days"][0]["catalogue"][1]["status"], "faltante")
+        self.assertIn("plantilla de navidad | Navidad del Señor | faltante", message(report))
+        self.assertIsNone(private[0]["saint"])
+        self.assertNotIn("proposal", report["days"][0])
+        duplicate = review(*self.christmas("Navidad", "Natividad del Señor"))[0]["days"][0]
+        self.assertEqual(duplicate["catalogue"][1]["status"], "ambiguo")
+        self.assertNotIn("proposal", duplicate)
+
+    def test_christmas_refuses_unconfirmed_mass_wrong_form_or_wrong_day(self):
+        row = self.christmas()[1]["items"][0]
+        for changes in (dict(heading="25 diciembre, viernes. Vigilia, Blanco"), dict(celebration="Otro"),
+                        dict(mass="aurora"), dict(citation="Jn 1,1-5.9-14"), dict(season="Tiempo de Adviento"),
+                        dict(reading_form="breve"), dict(summary_citation="Jn 1,1-18 (forma larga)"),
+                        dict(summary_citation="Jn 1,1-18 (forma breve) o Jn 1,1-5.9-14 (forma larga)")):
+            with self.subTest(changes=changes):
+                self.assertFalse(reading([row | changes], row["date"])[0])
+
     def test_sunday_uses_template_and_checks_saint_for_later_years(self):
         args = inputs()
         args[2]["items"][0]["candidates"] = [{"name":"Santo Domingo de Silos"}]
@@ -135,7 +191,7 @@ class PrivateReview(unittest.TestCase):
             self.assertTrue(days[0]["reasons"])
             self.assertNotIn("proposal", report["days"][0])
 
-    def test_partial_book_requires_exact_editorially_confirmed_pair(self):
+    def test_season_uses_observed_literal_even_when_other_citations_are_unreadable(self):
         args = inputs()
         args[3]["evangelios"].append(dict(reference="", admin_id="ilegible", declared_book="lucas"))
         args[3]["coverage"]["evangelios"]["expected_total"] += 1
@@ -145,10 +201,39 @@ class PrivateReview(unittest.TestCase):
         self.assertEqual(simulate(report, FixturePanel(args[0], args[3], {ADVENT[0]}))["days"][0]["status"],
                          "dia_creado")
         args[3]["evangelios"][1]["reference"] = "Lucas 1,26-38 - Adviento"
-        self.assertTrue(review(*args)[1][0]["reasons"])
+        self.assertEqual(review(*args)[0]["days"][0]["proposal"]["gospel"], "Lucas 1,26-38 - Adviento")
         args[3]["evangelios"][1]["reference"] = LUKE[1]
         args[3]["coverage"]["evangelios"]["complete"] = False
         self.assertTrue(review(*args)[1][0]["reasons"])
+
+    def test_unreadable_luke_card_is_not_a_second_match_or_a_missing_gospel(self):
+        for verses in ("5-25", "39-45", "46-56", "57-66", "67-79"):
+            with self.subTest(verses=verses):
+                args = inputs(references=["Lucas 1, " + verses], citation="Lc 1," + verses)
+                base, source, _, panel, _ = args
+                source["items"][0]["acquisition"] = "browser_run"
+                observed = panel["evangelios"][0]
+                panel["evangelios"].extend([dict(reference="", admin_id=book, declared_book=book)
+                                            for book in ("lucas", "juan")])
+                panel["coverage"]["evangelios"]["expected_total"] = 3
+                searched = dict(evangelios=[observed], completed_identities={"evangelios": ["lc1," + verses]})
+                report, private = review(*args, searched)
+                day = report["days"][0]
+                item = day["catalogue"][0]
+                self.assertEqual(item["status"], "encontrado")
+                self.assertEqual(item["reason"], "coincidencia_unica")
+                self.assertIn(day["date"], verified_dates(report, panel))
+                self.assertEqual(day["proposal"]["gospel"], observed["reference"])
+                self.assertEqual(private[0]["reasons"], [])
+                for text in (message(report), render(email_week(report), base, "https://example.org", False)):
+                    self.assertIn("Ficha encontrada", text)
+                    self.assertNotIn("cobertura incompleta", text)
+                    self.assertNotIn("sin cita legible del mismo libro", text)
+                    self.assertNotIn("Varias fichas compatibles", text)
+                    self.assertNotIn("privado-", text)
+                del panel["evangelios"][1:]
+                panel["coverage"]["evangelios"]["expected_total"] = 1
+                self.assertEqual(review(*args, searched)[0]["days"][0], day)
 
     def test_two_spellings_need_a_choice_and_readable_images(self):
         refs = ["Lucas 1, 5-25", "Lucas 1,5-25"]
@@ -156,6 +241,9 @@ class PrivateReview(unittest.TestCase):
         report, days = review(*args)
         self.assertEqual(days[0]["reasons"], [])
         self.assertCountEqual([o["reference"] for o in days[0]["options"]], refs)
+        for text in (message(report), card(email_week(report)["days"][0])):
+            self.assertIn("Varias fichas compatibles", text)
+            self.assertNotIn("Ficha localizada, cobertura incompleta", text)
         self.assertNotIn("proposal", report["days"][0])
         args[3]["evangelios"][0]["preview"] = "https://example.org/image"
         self.assertTrue(review(*args)[1][0]["reasons"])

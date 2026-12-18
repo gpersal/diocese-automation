@@ -20,8 +20,8 @@ ROW_TECHNICAL_LABELS = {
     "cec_datos_no_validos": "la cita de la CEC no es valida",
     "ordo_fecha_duplicada": "el Ordo devolvio mas de una lectura para la fecha",
     "catalogo_incompleto": "catalogo sin cobertura acreditada",
-    "coincidencia_observada": "presencia observada; falta verificar unicidad",
-    "coincidencia_por_busqueda": "presencia confirmada por busqueda; falta verificar unicidad",
+    "coincidencia_observada": "ficha localizada; lectura parcial del catalogo",
+    "coincidencia_por_busqueda": "ficha localizada por busqueda; lectura parcial del catalogo",
     "ficha_relacionada": "posible variante de nombre; requiere revision editorial",
     "inventario_discrepante": "la busqueda encontro una ficha que no aparece en el inventario",
 }
@@ -31,6 +31,7 @@ CATALOG_TECHNICAL_LABELS = {
     "total_no_reconciliado": "el total no coincide con el inventario",
     "lectura_con_errores": "lectura con errores",
     "identidades_no_validas": "identidades no validas",
+    "identificadores_ilegibles": "citas o nombres sin leer; no confirman ausencias",
 }
 PUBLIC_PANEL_DIAGNOSTIC = re.compile(r"http_[45][0-9]{2}|request_timeout|unexpected_view|read_failed|"
                                     r"total_changed_during_read|no_new_records|pagination_did_not_advance|total_not_verified|"

@@ -6,9 +6,9 @@ from dataclasses import dataclass, field
 from datetime import date
 from threading import Lock
 
-from alarma_liturgia import sunday_template
-from panel_catalog_match import (attested_gospel_books, coverage_reason, indexed, panel_reference_key,
-                                 reference_key, saint_key, seasonal_rows, verified_editions)
+from alarma_liturgia import template_for, template_source
+from panel_catalog_match import (attested_gospel_books, coverage_reason, covered_for_match, indexed,
+                                 panel_reference_key, reference_key, saint_key, seasonal_rows)
 
 
 FORM = ("date", "title", "author", "reflection", "color", "color_mode")
@@ -92,6 +92,7 @@ def _eligible(day):
         return False
     form, assignment = day["proposal"], day["assignment"]
     ordo, selection = day["ordo"], day["saint_selection"]
+    template = template_source(day["date"])
     return (
         form.get("date") == day["date"] and _valid_form(form, ordo.get("liturgy"))
         and assignment.get("status") == "faltante" and assignment.get("day_observed") is False
@@ -102,7 +103,7 @@ def _eligible(day):
         and reference_key(ordo.get("citation")) == panel_reference_key(form["gospel"]) != ""
         and isinstance(ordo.get("provenance"), dict) and ordo["provenance"].get("variant") == form["variant"]
         and selection.get("status") == "verificado"
-        and (selection.get("source") == "plantilla_dominical" if date.fromisoformat(day["date"]).weekday() == 6
+        and (selection.get("source") == template if template
              else selection.get("source") in ("ordo", "aci"))
     )
 
@@ -112,8 +113,8 @@ def _references(day, catalogue):
 
     form = day["proposal"]
     aliases = ACI_DAY_ALIASES.get(day["date"][5:], {}) if day["saint_selection"]["source"] == "aci" else {}
-    if day["saint_selection"]["source"] == "plantilla_dominical":
-        _, aliases = sunday_template(day["ordo"]["liturgy"])
+    if template_source(day["date"]):
+        _, aliases = template_for(day["date"], day["ordo"]["liturgy"])
         if saint_key(form["saint"]) not in aliases:
             return "sin_verificar", {}
 
@@ -131,14 +132,11 @@ def _references(day, catalogue):
             return "sin_verificar", {}
         index = indexed(rows, field_name, normalize)
         coverage = coverage_reason(catalogue, kind, index)
+        books = set()
         if kind == "evangelios":
             rows = index.get(identity, {})
             books = attested_gospel_books(catalogue, coverage)
-            if books and (identity[:2] in books or verified_editions(rows, identity)):
-                coverage = "cobertura_verificada"
             index = {identity: seasonal_rows(rows, day["ordo"]["liturgy"].get("season"))}
-        if coverage != "cobertura_verificada":
-            return "sin_verificar", {}
         # A previously missing alternative may now make the choice ambiguous.
         candidates = [item for item in day["catalogue"] if item.get("kind") == kind]
         found = []
@@ -148,6 +146,8 @@ def _references(day, catalogue):
                     or item.get("status") not in ("encontrado", "faltante")):
                 return "sin_verificar", {}
             matches = index.get(key, {})
+            if not covered_for_match(coverage, matches, book_verified=key[:2] in books):
+                return "sin_verificar", {}
             if len(matches) > 1:
                 return "ambiguo", {}
             if item["status"] == "encontrado":
@@ -159,7 +159,7 @@ def _references(day, catalogue):
         if found != [identity] or (kind == "evangelios" and len(candidates) != 1):
             return "sin_verificar", {}
         match = index.get(identity, {}).get(str(form[link]))
-        if not match:
+        if not match or (kind == "santos" and match["name"] != form["saint"]):
             return "sin_verificar", {}
         expected[link] = form[link]
         if kind == "evangelios":

@@ -13,6 +13,10 @@ test("un filtro sin cambio de URL requiere respuesta o resultado positivo y cont
   assert.equal(confirmedFilter({ ...empty, count: 1, matched: true, changed: false }), false);
 });
 
+test("la plantilla de Navidad se busca con los dos nombres aprobados", () => {
+  assert.deepEqual(orderedQueries("santos", [{ identity: "Navidad del Señor" }]), ["Navidad", "Natividad"]);
+});
+
 test("prioritizes a search for each saint before spelling variants", () => {
   assert.deepEqual(orderedQueries("santos", [
     { identity: "San Dámaso I, Papa" },

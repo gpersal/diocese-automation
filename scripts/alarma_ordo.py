@@ -6,6 +6,24 @@ import re
 from panel_catalog_match import normalize_text, reference_key
 
 ORIGIN = "https://web-ordo-colombiano.cec.org.co"
+CHRISTMAS_DAY = "2026-12-25"
+
+
+def long_form(row):
+    """Recheck both labelled alternatives independently of their order in the browser."""
+    summary = row.get("summary_citation")
+    if not isinstance(summary, str) or len(summary) > 220 or row.get("reading_form") != "larga":
+        return False
+    forms = {}
+    for item in re.split(r"\s+o\s+", summary.strip(), flags=re.I):
+        match = re.fullmatch(r"(.+?)\s*\(forma (larga|breve)\)", item, re.I)
+        if not match or match[2].lower() in forms:
+            return False
+        forms[match[2].lower()] = reference_key(match[1])
+    long, short = forms.get("larga"), forms.get("breve")
+    return (bool(long and short) and long != short and long[:2] == short[:2]
+            and long == reference_key(row.get("citation"))
+            and (row["date"] != CHRISTMAS_DAY or (long, short) == ("jn1,1-18", "jn1,1-5.9-14")))
 
 
 def advent(year):
@@ -71,6 +89,30 @@ def reading(rows, target):
         return "", "ordo_procedencia_o_vigencia_no_acreditada", {}
     if row.get("variant") not in ("misa_unica", "pasion_del_senor") or not reference_key(row.get("citation")):
         return "", "ordo_cita_o_variante_no_verificada", metadata
+    if "reading_form" in row or target == CHRISTMAS_DAY or (
+            isinstance(row.get("summary_citation"), str) and "forma" in row["summary_citation"].lower()):
+        if not long_form(row):
+            return "", "ordo_forma_larga_no_confirmada", {}
+        metadata.update(reading_form="larga", summary_citation=row["summary_citation"])
+    if target == CHRISTMAS_DAY:
+        if (row.get("mass") != "del_dia" or row["variant"] != "misa_unica"
+                or row.get("season") != "Tiempo de Navidad"
+                or not re.fullmatch(r"25\s+(?:de\s+)?diciembre\s*,\s*viernes\s*\.\s*en el día de la solemnidad\s*,\s*solemnidad\s*,\s*blanco\.?",
+                                    row.get("heading", "").strip(), re.I)
+                or normalize_text(row["celebration"]) != normalize_text(row["heading"])):
+            return "", "ordo_navidad_del_dia_no_confirmada", {}
+        metadata.update(mass="del_dia", celebration_choice="Navidad del Señor (misa del día)")
+    elif "mass" in row:
+        return "", "ordo_misa_no_confirmada", {}
+    if target == "2026-12-24":
+        # The daytime feria has one Gospel. Christmas vigil and midnight are separate entries.
+        if (row.get("season") != "Tiempo de Adviento" or row["variant"] != "misa_unica"
+                or reference_key(row["citation"]) != "lc1,67-79"
+                or not re.fullmatch(r"24\s+(?:de\s+)?diciembre\s*,\s*jueves\s*\.\s*feria privilegiada\s*,\s*morado\.?",
+                                    row.get("heading", "").strip(), re.I)
+                or normalize_text(row["celebration"]) != normalize_text(row["heading"])):
+            return "", "ordo_feria_de_adviento_no_confirmada", {}
+        metadata["celebration_choice"] = "Feria de Adviento (misa del día)"
     if target == "2026-12-16":
         summary = reference_key(row.get("summary_citation"))
         if (row.get("reading_view") != ORIGIN + "/lectura-dia" or reference_key(row["citation"]) != "lc7,19-23"

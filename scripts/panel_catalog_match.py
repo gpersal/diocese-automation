@@ -6,6 +6,7 @@ import unicodedata
 
 
 BOOKS = {"mateo": "mt", "marcos": "mc", "lucas": "lc", "juan": "jn"}
+RECONCILED_INVENTORY = frozenset({"cobertura_verificada", "identificadores_ilegibles"})
 BOOK_PATTERN = r"mt|mc|lc|jn|mateo|marcos|lucas|juan"
 VERSE = r"\d+[a-z]?(?:-\d+[a-z]?)?"
 PASSAGE = rf"\d+,{VERSE}(?:\.{VERSE})*"
@@ -54,18 +55,6 @@ def season_label(season):
 def panel_season(reference):
     match = PANEL_REFERENCE_SUFFIX.search(reference.strip()) if isinstance(reference, str) else None
     return season_label(match[1]) if match else ""
-
-
-KNOWN_EDITIONS = {
-    "lc1,26-38": {"Lucas 1, 26-38 - Adviento", "Lucas 1, 26-38 - Cuaresma"},
-    "mt5,17-19": {"Mateo 5, 17-19 - Tiempo Ordinario", "Mateo 5, 17-19 - Cuaresma"},
-}
-
-
-def verified_editions(rows, key):
-    return (key in KNOWN_EDITIONS and len(rows) == 2
-            and all(r.get("reference_literal") is True for r in rows.values())
-            and {r["reference"] for r in rows.values()} == KNOWN_EDITIONS[key])
 
 
 def seasonal_rows(rows, season):
@@ -185,21 +174,26 @@ def coverage_reason(panel, kind, index):
     total = coverage.get("expected_total")
     if type(total) is not int or total != len(records):
         return "total_no_reconciliado"
-    if len({admin_id for group in index.values() for admin_id in group}) != len(records):
+    ids = [row.get("admin_id") for row in records if isinstance(row, dict)]
+    if (any(type(uid) not in (int, str) or not str(uid).strip() for uid in ids)
+            or len(set(map(str, ids))) != total):
         return "identidades_no_validas"
+    if sum(map(len, index.values())) != total:
+        return "identificadores_ilegibles"
     return "cobertura_verificada"
 
 
+def covered_for_match(reason, matches, *, book_verified=False):
+    """An unreadable citation or name limits absence, not a match on a different card."""
+    return (reason == "cobertura_verificada" or book_verified
+            or (reason == "identificadores_ilegibles" and bool(matches)))
+
+
 def attested_gospel_books(panel, reason):
-    if reason != "identidades_no_validas" or panel.get("source") != "panel-readonly-playwright":
+    if reason != "identificadores_ilegibles" or panel.get("source") != "panel-readonly-playwright":
         return set()
-    seen = set()
     excluded = set()
     for row in panel["evangelios"]:
-        admin_id = row.get("admin_id")
-        if type(admin_id) not in {str, int} or not str(admin_id).strip() or str(admin_id) in seen:
-            return set()
-        seen.add(str(admin_id))
         if not panel_reference_key(row.get("reference")):
             book = row.get("declared_book")
             if row.get("reference") or book not in BOOKS:

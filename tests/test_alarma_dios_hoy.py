@@ -59,6 +59,23 @@ class EditorialAlarmTest(unittest.TestCase):
         result = build_report(AS_OF, source, ACI, index, window=(1,))
         self.assertEqual(result["items"][0]["status"], "sin_verificar")
 
+    def test_unreadable_fields_limit_absence_not_observed_identities(self):
+        catalogue = panel([{"admin_id": 1, "reference": "Mateo 21, 23-27"},
+                           {"admin_id": 2, "reference": "", "declared_book": "mateo"}],
+                          [{"admin_id": 3, "name": "San Juan de la Cruz"}, {"admin_id": 4, "name": ""}])
+        report = build_report(AS_OF, ORDO, ACI, catalogue)
+        self.assertEqual([row["status"] for row in report["items"][:3]],
+                         ["encontrado", "encontrado", "sin_verificar"])
+        self.assertEqual(report["inventory"]["evangelios"]["reason"], "identificadores_ilegibles")
+        self.assertEqual(report["summary"]["verification_status"], "incomplete")
+        catalogue["santos"].append({"admin_id": 5, "name": "Santa Ejemplo"})
+        catalogue["coverage"]["santos"]["expected_total"] = 3
+        matched = build_report(AS_OF, ORDO, ACI, catalogue)
+        self.assertTrue(all(row["status"] == "encontrado" for row in matched["items"]))
+        self.assertEqual(matched["summary"]["verification_status"], "verified")
+        catalogue["evangelios"][1]["admin_id"] = 1
+        self.assertEqual(build_report(AS_OF, ORDO, ACI, catalogue)["items"][0]["status"], "sin_verificar")
+
     def test_one_catalogue_error_keeps_the_other_verified_with_public_diagnostic(self):
         fixture = panel([{"reference": "Mt 21,23-27", "admin_id": 42}])
         fixture["coverage"]["santos"] = {"complete": False, "expected_total": None, "reason": "http_503"}

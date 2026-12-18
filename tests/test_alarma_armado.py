@@ -213,6 +213,13 @@ Reflexión del día: «Reflexión del día:»"""
             simulate(report, panel)
             self.assertFalse(panel.days)
 
+    def test_saint_name_must_still_match_even_if_the_search_key_is_unchanged(self):
+        report, panel = fixture()
+        panel.catalogue["santos"][0]["name"] = "San Ejemplo, presbítero"
+        result = simulate(report, panel)
+        self.assertFalse(panel.days)
+        self.assertNotEqual(result["days"][0]["status"], "listo_para_armar")
+
     def test_manual_day_with_video_is_not_updated_even_with_stale_absence_evidence(self):
         self.panel.days[FIRST] = dict(date=FIRST, gospel_id=GOSPEL["admin_id"], saint_id=SAINT["admin_id"],
                                       title="Título anterior", reflection="<iframe>video privado</iframe>")

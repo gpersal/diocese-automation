@@ -4,7 +4,8 @@ const ACTIONS = "https://api.github.com/repos/gpersal/diocese-automation/actions
 const WORKFLOW = ACTIONS + "/workflows/diocesis-alarma-entrega.yml";
 const once = { retries: { limit: 0, delay: "1 second" }, timeout: "100 seconds" };
 const fields = ["heading", "celebration", "edition", "valid_from", "valid_to", "source", "detail",
-  "scope", "season", "extracted_at", "citation", "variant", "reading_view", "summary_citation"];
+  "scope", "season", "extracted_at", "citation", "variant", "reading_view", "summary_citation",
+  "mass", "reading_form"];
 
 export function week(timestamp) {
   const base = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Bogota",

@@ -10,6 +10,7 @@ const origin = "https://admin.diocesisdeneiva.org";
 const sleep = milliseconds => new Promise(resolve => setTimeout(resolve, milliseconds));
 
 export function searchTerms(kind, value) {
+  if (kind === "santos" && value === "Navidad del Señor") return ["Navidad", "Natividad"];
   if (kind === "evangelios") {
     const passage = value.match(/\d+\s*,\s*[0-9a-z.;,\s–—-]+$/i)?.[0]?.trim();
     if (!passage) return [];
