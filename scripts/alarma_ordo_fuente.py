@@ -69,10 +69,13 @@ def select(payload, dates, now):
                 "date", "citation", "scope", "edition", "valid_from", "valid_to",
                 "celebration", "variant", "extracted_at", "source", "detail",
             )}
-            if evidence.get("reading_view"):
-                verified.update(reading_view=evidence["reading_view"], summary_citation=row["summary_citation"])
             if evidence.get("celebration_choice"):
                 verified.update(heading=row["heading"], season=row["season"])
+            for field in ("reading_view", "reading_form", "mass"):
+                if field in evidence:
+                    verified[field] = evidence[field]
+            if evidence.get("reading_view") or evidence.get("reading_form"):
+                verified["summary_citation"] = row["summary_citation"]
             yield verified | {"acquisition": "archivo_autorizado"}
 
 

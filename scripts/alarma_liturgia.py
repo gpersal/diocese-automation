@@ -4,7 +4,7 @@ from datetime import date, timedelta
 import re
 from unicodedata import normalize
 
-from alarma_ordo import advent, saint_observance, valid_heading
+from alarma_ordo import CHRISTMAS_DAY, advent, saint_observance, valid_heading
 from panel_catalog_match import saint_key, season_label
 
 
@@ -175,6 +175,9 @@ def _describe(day, season, parts):
     name = ""
     if descriptors:
         label = ", ".join(descriptors).casefold()
+        if (day.isoformat() == CHRISTMAS_DAY and season == CHRISTMAS and rank.casefold() == "solemnidad"
+                and label == "en el día de la solemnidad"):
+            label = "navidad del señor"
         for candidate in _names(day, season):
             detail = TRIDUUM_DETAILS.get(candidate)
             if label == candidate.casefold() or (detail and label == f"{candidate}, {detail}".casefold()):
@@ -246,6 +249,26 @@ def _title(day, season, name, week):
     if day.weekday() == 6:
         return f"Domingo {ROMAN[week]} {suffix}"
     return f"{weekday} de la {ROMAN[week]} semana {suffix}"
+
+
+def template_source(target):
+    if target == CHRISTMAS_DAY:
+        return "plantilla_navidad"
+    if date.fromisoformat(target).weekday() == 6:
+        return "plantilla_dominical"
+    return ""
+
+
+def template_for(target, info):
+    source = template_source(target)
+    if source == "plantilla_dominical":
+        return sunday_template(info)
+    if (source == "plantilla_navidad" and info.get("season") == CHRISTMAS
+            and info.get("title") == "Navidad del Señor" and not info.get("reason")):
+        label = "Navidad del Señor"
+        aliases = ("Navidad", label, "Natividad del Señor", "Natividad de Nuestro Señor Jesucristo")
+        return label, {saint_key(name): saint_key(label) for name in aliases}
+    return "", {}
 
 
 def sunday_template(info):

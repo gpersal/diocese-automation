@@ -45,8 +45,24 @@ El lector resuelve la doble entrada únicamente si reconoce una feria de Advient
 una vigilia del Nacimiento del Señor en Navidad. Confirma fecha, encabezado y cita del
 detalle; el receptor vuelve a validar la feria. `misa_unica` describe la lectura única
 de la feria elegida, no todas las misas de esa fecha civil. No seleccionar por posición,
-inferir la cita si no se lee, ni trasladar la excepción a otros años o a una forma
-larga o breve sin resolver. Las demás ambigüedades siguen sin verificar.
+inferir la cita si no se lee, ni trasladar la excepción a otros años.
+
+**Forma larga (decisión permanente del 18 de diciembre de 2026).** Elegida la misa,
+si el Ordo distingue forma larga y breve del Evangelio, elegir siempre la **larga**
+para reflexión y guía. Conservar el pasaje completo y la evidencia de las alternativas.
+No decidir por el orden, el número de versículos o la existencia de una ficha. Si
+las formas no se pueden identificar, no sustituir por la breve ni combinar textos.
+Una alternativa de la primera lectura no cambia el Evangelio. La regla se aplica
+al cotejo y a la futura creación del texto, no selecciona entre celebraciones.
+
+**25 de diciembre de 2026.** Para el encabezado de la solemnidad en Navidad,
+seleccionar exclusivamente la misa del día y `Jn 1,1-18` (no aurora ni `Jn 1,1-5.9-14`).
+Verificar ambas formas en la recepción del lote. La plantilla de Navidad ocupa el
+campo del santo: buscar en el catálogo de santos «Navidad», «Navidad del Señor» o
+«Natividad del Señor» (también su nombre completo). Una plantilla de domingo o una
+persona no la sustituye. Conservar el santoral como referencia sin asignar. Avisar
+si falta tras comprobar inventario y búsquedas por «Navidad» y «Natividad». No
+preseleccionar entre varios diseños compatibles. El panel sigue en solo lectura.
 
 ## Citas y variantes editoriales
 

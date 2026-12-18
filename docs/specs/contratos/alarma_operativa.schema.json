@@ -20,7 +20,7 @@
           "saint_selection": {
             "type": "object", "required": ["source", "status"],
             "properties": {
-              "source": {"enum": ["ordo", "aci", "plantilla_dominical"]},
+              "source": {"enum": ["ordo", "aci", "plantilla_dominical", "plantilla_navidad"]},
               "status": {"enum": ["verificado", "sin_santo_en_aci", "sin_verificar", "ambiguo"]},
               "aci_provisional": {"$ref": "#/$defs/assignment_match"}
             }

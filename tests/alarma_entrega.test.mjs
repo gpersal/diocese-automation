@@ -185,6 +185,34 @@ test("una sola sesión y entrega apta para el receptor Python, sin secretos ni d
   assert.equal(py.status, 0, py.stderr);
 });
 
+test("el lote conserva las formas de Navidad y Python revalida el día y la forma larga", async () => {
+  const time = Date.parse("2026-12-18T11:30:00Z");
+  const { base, dates } = week(time);
+  const heading = "25 de diciembre, viernes. EN EL DÍA DE LA SOLEMNIDAD, Solemnidad, Blanco";
+  const christmas = { ...rows[0], date: dates[6], heading, celebration: heading,
+    season: "Tiempo de Navidad", mass: "del_dia", reading_form: "larga", citation: "Jn 1,1-18",
+    summary_citation: "Jn 1,1-18 (forma larga) o Jn 1,1-5.9-14 (forma breve)" };
+  const f = fixture({ time, event: { instanceId: "ordo-" + base, timestamp: new Date(time) }, expected: dates,
+    rows: [...rows.slice(1), christmas].map(row => ({ ...row, extracted_at: new Date(time).toISOString() })) });
+  f.env.ORDO_HABILITADO = base;
+  await f.run();
+  const py = spawnSync("python3", ["-c", [
+    "import json,sys,datetime as dt",
+    "sys.path.insert(0, 'scripts')",
+    "from alarma_entrega import validate",
+    "from alarma_operativa import build",
+    "env=dict(GITHUB_ACTIONS='true',RUNNER_ENVIRONMENT='github-hosted',GITHUB_REF='refs/heads/main',",
+    " GITHUB_REPOSITORY='gpersal/diocese-automation',GITHUB_EVENT_NAME='workflow_dispatch',",
+    " GITHUB_RUN_ATTEMPT='1',ORDO_ACTOR_ID='123',GITHUB_ACTOR_ID='123')",
+    "base,data=validate(json.load(sys.stdin),env,dt.datetime.fromisoformat('2026-12-18T11:30:10+00:00'))",
+    "assert all(r.get('citation') for r in data['items'])",
+    "day=build(base,data,{},{},{})['days'][-1]",
+    "assert day['ordo']['citation']=='Jn 1,1-18' and day['ordo']['provenance']['reading_form']=='larga'",
+    "assert day['saint_selection']=={'source':'plantilla_navidad','status':'verificado'}",
+  ].join("\n")], { input: JSON.stringify(f.packets[0]), encoding: "utf8" });
+  assert.equal(py.status, 0, py.stderr);
+});
+
 test("sin autorización, receptor inactivo o ejecución previa no se adquiere navegador", async () => {
   for (const opts of [{}, { inactive: true }, { history: { total_count: 1,
     workflow_runs: [{ display_title: event.instanceId, status: "completed" }] } }]) {

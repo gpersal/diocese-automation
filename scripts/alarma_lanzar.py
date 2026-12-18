@@ -54,8 +54,11 @@ def clean(rows, day, now, *, reused=False):
     if isinstance(headings, list) and len(headings) <= 7 and all(
             isinstance(h, str) and 0 < len(h) <= 220 for h in headings):
         result["season_headings"] = headings
-    if evidence.get("reading_view"):
-        result.update(reading_view=evidence["reading_view"], summary_citation=row["summary_citation"])
+    for field in ("reading_view", "reading_form", "mass"):
+        if field in evidence:
+            result[field] = evidence[field]
+    if evidence.get("reading_view") or evidence.get("reading_form"):
+        result["summary_citation"] = row["summary_citation"]
     return result | {"citation": row["citation"].strip() if citation else "", "attempts": attempts,
                      "variant": row["variant"] if citation else "sin_verificar", "acquisition": "browser_run"}
 

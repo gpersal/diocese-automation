@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from threading import Lock
 
-from alarma_liturgia import sunday_template
+from alarma_liturgia import template_for, template_source
 from panel_catalog_match import (attested_gospel_books, coverage_reason, covered_for_match, indexed,
                                  panel_reference_key, reference_key, saint_key, seasonal_rows)
 
@@ -92,6 +92,7 @@ def _eligible(day):
         return False
     form, assignment = day["proposal"], day["assignment"]
     ordo, selection = day["ordo"], day["saint_selection"]
+    template = template_source(day["date"])
     return (
         form.get("date") == day["date"] and _valid_form(form, ordo.get("liturgy"))
         and assignment.get("status") == "faltante" and assignment.get("day_observed") is False
@@ -102,7 +103,7 @@ def _eligible(day):
         and reference_key(ordo.get("citation")) == panel_reference_key(form["gospel"]) != ""
         and isinstance(ordo.get("provenance"), dict) and ordo["provenance"].get("variant") == form["variant"]
         and selection.get("status") == "verificado"
-        and (selection.get("source") == "plantilla_dominical" if date.fromisoformat(day["date"]).weekday() == 6
+        and (selection.get("source") == template if template
              else selection.get("source") in ("ordo", "aci"))
     )
 
@@ -112,8 +113,8 @@ def _references(day, catalogue):
 
     form = day["proposal"]
     aliases = ACI_DAY_ALIASES.get(day["date"][5:], {}) if day["saint_selection"]["source"] == "aci" else {}
-    if day["saint_selection"]["source"] == "plantilla_dominical":
-        _, aliases = sunday_template(day["ordo"]["liturgy"])
+    if template_source(day["date"]):
+        _, aliases = template_for(day["date"], day["ordo"]["liturgy"])
         if saint_key(form["saint"]) not in aliases:
             return "sin_verificar", {}
 

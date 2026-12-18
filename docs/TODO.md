@@ -23,10 +23,14 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   `ordo_cita_o_variante_no_verificada`. «EN EL DÍA DE LA SOLEMNIDAD» no coincide
   con «Navidad del Señor» ni identifica un santo: `liturgia_descripcion_no_confirmada`
   y `ordo_santoral_no_acreditado`. No se cotejaron las fichas de ese día.
-- [ ] Antes del **22** (25 en D+3), acordar la forma de Juan y la ficha aplicable
-  a Navidad. Sin resolver, la cobertura obligatoria puede impedir el correo.
+- [x] El responsable definió **siempre la forma larga** para la reflexión y, el 25,
+  plantilla de Navidad o Natividad del Señor, nunca una persona. Con la corrección,
+  Chromium local y el receptor leyeron **7/7 citas** del 20 al 26. Para el 25:
+  `Jn 1,1-18`, blanco, Navidad del Señor. Se probó la plantilla con datos simulados.
+- [ ] Comprobar la ficha y la plantilla reales del 25 en la siguiente alarma. No
+  inferir su existencia del ensayo local. El 25 entra en D+3 el 22 de diciembre.
 - [ ] **26, solo diagnóstico local del Ordo:** se leyeron `Mt 10,17-22` y «San Esteban,
-  protomártir». Revisar `liturgia_titulo_sin_regla` para el título de la Octava.
+  protomártir». Revisar `liturgia_titulo_sin_regla` para el [título de la Octava](liturgia/TIEMPOS_LITURGICOS_Y_TITULOS.md#32-navidad).
   No formó parte de la alarma del 18. No se consultó el panel para esta prueba.
 
 ### Semana Santa y Pascua de 2027
@@ -102,10 +106,8 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 - [ ] Publicar el receptor y el lector de la alarma tras autorización, antes de que
   el 24 sea D+3 el **21 de diciembre**. Comprobar el cotejo real de `Lucas 1, 67-79`
   en la siguiente ejecución autorizada. El código local no cambia el Worker activo.
-- [ ] **25 de diciembre (D+3 el 22):** el [Ordo distingue aurora y día](fuentes/ORDO_TABLA_ANUAL.md#verificación-en-el-navegador-integrado).
-  Para la misa del día, verificar la forma aplicable: `Jn 1,1-18` o `Jn 1,1-5.9-14`.
-  No extrapolar la decisión del 24. Mientras no se verifique, esta fecha puede impedir
-  el envío cuando entre en las tres obligatorias.
+- [x] **25 de diciembre:** el [Ordo distingue aurora y día](fuentes/ORDO_TABLA_ANUAL.md#verificación-en-el-navegador-integrado).
+  Elección de forma y plantilla resuelta el 18; falta contrastar con el catálogo real.
 
 ## 2026-12-16: alarma diaria activa, panel en solo lectura
 

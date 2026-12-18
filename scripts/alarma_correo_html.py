@@ -46,15 +46,21 @@ def card(day):
     calendar = CALENDAR.get(day["calendar"], "Calendario sin verificar")
     template = day.get("template")
     template_line = ""
+    saint_label = "Santoral"
     if template:
         label = e(template["label"]) or "Tiempo por verificar"
-        template_line = (f'<div style="margin-top:5px"><b>Plantilla dominical</b> &nbsp; {label} · '
+        template_title = template.get("title", "Plantilla dominical")
+        saint_label = ("Santoral de referencia (no asignar)" if template_title == "Plantilla de Navidad"
+                       else "Solo para otros años (no asignar)")
+        template_line = (f'<div style="margin-top:5px"><b>{e(template_title)}</b> &nbsp; {label} · '
                          f'{state(template["status"])}</div>')
     if day["calendar"] == "presente":
         comp = day["comparison"]
         field = "Plantilla" if template else "Santo"
         calendar += f' · Evangelio: {state(comp.get("evangelio"))} · {field}: {state(comp.get("santo"))}'
     gospel = e(day["citation"]) or "Cita sin confirmar"
+    if day.get("long_form"):
+        gospel += " (forma larga)"
     if day["variant"]:
         gospel += " · " + e(day["season"])
     saints = []
@@ -74,7 +80,7 @@ def card(day):
       <div style="color:#536660;font-size:14px">{season}</div>
       <div style="margin-top:10px"><b>Evangelio</b> &nbsp; {gospel} · {gospel_state(day["gospel"])}</div>
       {template_line}
-      <div style="margin-top:5px"><b>{"Solo para otros años (no asignar)" if template else "Santoral"}</b> &nbsp; {names}</div>
+      <div style="margin-top:5px"><b>{saint_label}</b> &nbsp; {names}</div>
       <div style="margin-top:7px;color:{color};font-size:14px">{calendar}</div>
     </td></tr>"""
 

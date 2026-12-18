@@ -86,9 +86,30 @@ test("el calendario conserva puntuacion y rechaza variantes sin resolver", () =>
   assert.equal(citationFromMisa("Misa\nIs 7,1 / Sal Lc 1,46b-48 / 1Ts 5,16-24 /\nJn 1,6-8.19-28."), "Jn 1,6-8.19-28");
   assert.equal(citationFromMisa("Misa\nIs 7,1 / Sal 1,4 / Jn 18,1 - 19,42."), "Jn 18,1 - 19,42");
   assert.equal(citationFromMisa("Vigilia\nIs 7,1 / Sal 1,4 / Mt 1,1-25 o Mt 1,18-25."), "");
-  assert.equal(citationFromMisa("Del día\nIs 52,7-10 / Sal 97 / Heb 1,1-6 / Jn 1,1-18 (forma larga) o Jn 1,1-5.9-14 (forma breve)."), "");
+  assert.equal(citationFromMisa("Del día\nIs 52,7-10 / Sal 97 / Heb 1,1-6 / Jn 1,1-18 (forma larga) o Jn 1,1-5.9-14 (forma breve)."), "Jn 1,1-18");
   assert.equal(edition("2026-11-28").edition, "Ordo 2026");
   assert.equal(edition("2026-11-29").edition, "Ordo 2027");
+});
+
+test("la forma larga debe estar señalada y pertenecer a la misa seleccionada", () => {
+  const { gospelFromMisa } = calendarReader();
+  const date = "2026-12-25";
+  const mass = "Misa\nDe la aurora; Gl.\nIs 62,11-12 / Sal 97 / Tt 3,4-7 / Lc 2,15-20.\n" +
+    "Del día; Del día; Gl.\nIs 52,7-10 / Sal 98 / Hb 1,1-6 /\n";
+  const long = "Jn 1,1-18 (forma larga)", short = "Jn 1, 1-5. 9-14 (forma breve)";
+  for (const summary of [long + " o " + short, short + " o " + long]) {
+    assert.deepEqual(gospelFromMisa(mass + summary + ".", date),
+      { citation: "Jn 1,1-18", reading_form: "larga", summary_citation: summary, mass: "del_dia" });
+    assert.equal(gospelFromMisa(mass + summary, "2026-12-24"), null);
+  }
+  for (const suffix of [short, long, short + " o " + short, long + " o " + long,
+    "Jn 1,1-18 o Jn 1,1-5.9-14", long.replace("18", "17") + " o " + short]) {
+    assert.equal(gospelFromMisa(mass + suffix, date), null);
+  }
+  assert.equal(gospelFromMisa(mass.replace("Del día; Del día;", "Medianoche;") + long + " o " + short, date), null);
+  assert.equal(citationFromMisa("Is 1,1 / Sal 22 / Mt 1,18-25 (forma breve) o Mt 1,1-25 (forma larga)"), "Mt 1,1-25");
+  assert.equal(citationFromMisa("Is 1,1 / Sal 22 / Mt 1,18-25 (forma breve)"), "");
+  assert.equal(citationFromMisa("Is 1,1-6 (forma larga) o Is 1,1-2 (forma breve) / Sal 22 / Mt 1,18-25"), "Mt 1,18-25");
 });
 
 test("un desafío interrumpe la consulta sin reintentos ni citas de reemplazo", async () => {

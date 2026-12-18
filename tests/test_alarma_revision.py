@@ -12,7 +12,7 @@ from alarma_armado import FixturePanel, simulate
 from alarma_entrega import email_week, message
 from alarma_correo_html import card, render
 from alarma_operativa import build, github_summary, verified_dates
-from alarma_ordo import ORIGIN
+from alarma_ordo import ORIGIN, reading
 from alarma_revision import save, send
 from test_alarma_liturgia import fixture
 
@@ -57,6 +57,62 @@ def review(*args, author="Monseñor Juan Ejemplo"):
 
 
 class PrivateReview(unittest.TestCase):
+    def christmas(self, *templates):
+        args = inputs(("2026-12-25", "Tiempo de Navidad",
+                       "25 de diciembre, viernes. EN EL DÍA DE LA SOLEMNIDAD, Solemnidad, Blanco"),
+                      ["Juan 1, 1-18", "Juan 1, 1-5.9-14"], "Jn 1,1-18")
+        args[1]["items"][0].update(mass="del_dia", reading_form="larga", acquisition="browser_run",
+                                    summary_citation="Jn 1,1-18 (forma larga) o Jn 1,1-5.9-14 (forma breve)")
+        panel = args[3]
+        panel["santos"].extend(dict(name=name, admin_id=f"imagen-{i}") for i, name in enumerate(templates))
+        panel["coverage"]["santos"]["expected_total"] = len(panel["santos"])
+        return args
+
+    def test_christmas_uses_long_form_and_template_never_a_person(self):
+        for name in ("Navidad", "Navidad del Señor", "Natividad del Señor"):
+            with self.subTest(name=name):
+                args = self.christmas(name)
+                report, private = review(*args)
+                day = report["days"][0]
+                self.assertEqual(day["proposal"]["gospel"], "Juan 1, 1-18")
+                self.assertEqual(day["proposal"]["saint"], name)
+                self.assertEqual(day["proposal"]["title"], "Navidad del Señor")
+                self.assertEqual(day["proposal"]["color"], "Blanco")
+                self.assertEqual(private[0]["reasons"], [])
+                self.assertIn(day["date"], verified_dates(report, args[3]))
+                self.assertEqual(day["future_saints"][0]["identity"], "San Ejemplo")
+                panel = FixturePanel(args[0], args[3], {day["date"]})
+                self.assertEqual(simulate(report, panel)["days"][0]["status"], "dia_creado")
+                for text in (message(report), card(email_week(report)["days"][0]), github_summary(report)):
+                    self.assertIn("forma larga", text)
+                    self.assertIn("Plantilla de Navidad", text)
+                    self.assertNotIn("Plantilla dominical", text.split("2026-12-26")[0])
+                args[4]["items"][0].update(status="presente", gospel=["Juan 1, 1-18"], saint=[name])
+                self.assertEqual(review(*args)[0]["days"][0]["status"], "ya_asignado")
+                args[4]["items"][0]["saint"] = ["San Ejemplo"]
+                self.assertEqual(review(*args)[0]["days"][0]["assignment"]["comparison"]["santo"], "no_coincide")
+
+    def test_christmas_reports_missing_only_after_search_and_does_not_choose_between_designs(self):
+        args = self.christmas("Domingo de Navidad")
+        self.assertEqual(review(*args)[0]["days"][0]["catalogue"][1]["status"], "sin_verificar")
+        report, private = review(*args, {"completed_identities":{"santos":["navidad del senor"]}})
+        self.assertEqual(report["days"][0]["catalogue"][1]["status"], "faltante")
+        self.assertIn("plantilla de navidad | Navidad del Señor | faltante", message(report))
+        self.assertIsNone(private[0]["saint"])
+        self.assertNotIn("proposal", report["days"][0])
+        duplicate = review(*self.christmas("Navidad", "Natividad del Señor"))[0]["days"][0]
+        self.assertEqual(duplicate["catalogue"][1]["status"], "ambiguo")
+        self.assertNotIn("proposal", duplicate)
+
+    def test_christmas_refuses_unconfirmed_mass_wrong_form_or_wrong_day(self):
+        row = self.christmas()[1]["items"][0]
+        for changes in (dict(heading="25 diciembre, viernes. Vigilia, Blanco"), dict(celebration="Otro"),
+                        dict(mass="aurora"), dict(citation="Jn 1,1-5.9-14"), dict(season="Tiempo de Adviento"),
+                        dict(reading_form="breve"), dict(summary_citation="Jn 1,1-18 (forma larga)"),
+                        dict(summary_citation="Jn 1,1-18 (forma breve) o Jn 1,1-5.9-14 (forma larga)")):
+            with self.subTest(changes=changes):
+                self.assertFalse(reading([row | changes], row["date"])[0])
+
     def test_sunday_uses_template_and_checks_saint_for_later_years(self):
         args = inputs()
         args[2]["items"][0]["candidates"] = [{"name":"Santo Domingo de Silos"}]

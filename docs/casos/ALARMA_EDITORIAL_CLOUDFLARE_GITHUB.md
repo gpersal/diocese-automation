@@ -103,6 +103,12 @@ y la del día ofrece dos formas. En cambio, el identificador de la ficha del pan
 es la cita literal o el nombre literal. No confundir ninguna de estas situaciones
 con un duplicado del catálogo. Una consulta sin resolver no prueba ausencia.
 
+Para la reflexión se prefiere **siempre la forma larga** si la misa elegida permite
+ambas. El 25 se coteja Juan 1, 1-18 y una plantilla de Navidad. Se verifican los
+rótulos y las dos referencias, no el primer rango encontrado. El 18, que el envío
+terminara correctamente solo significó que Gmail aceptó el informe con los tres
+días cercanos verificados; no que el Ordo hubiera aportado las siete citas.
+
 En el [calendario del Ordo](https://web-ordo-colombiano.cec.org.co/liturgico) se
 comprobaron también dos patrones para Semana Santa de 2027: el 25 de marzo está en
 Cuaresma y en el Triduo; el 27 figura dos veces dentro del Triduo. Agrupar solamente

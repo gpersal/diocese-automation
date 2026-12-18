@@ -52,13 +52,35 @@ export function calendarReader() {
     return rows;
   }
 
-  function citationFromMisa(text) {
+  function gospelFromMisa(text, date) {
+    // Never compare lengths across Masses. Only the labelled daytime block is in scope.
+    const christmas = date === "2026-12-25";
+    if (christmas) {
+      const blocks = text.split(/^\s*Del d[ií]a\s*;/im);
+      if (blocks.length !== 2 || !/^\s*De la aurora\s*;/im.test(blocks[0])) return null;
+      text = blocks[1];
+    }
     // Lectionary references are slash-delimited. Keep the complete final segment for validation.
     const references = text.split("/").map(segment => segment.trim());
     const gospel = references.filter(segment => /^(?:Mt|Mc|Lc|Jn)\s*\d+\s*,/i.test(segment));
     if (references.length < 3 || gospel.length !== 1 || gospel[0] !== references.at(-1)
-        || /vigilia|medianoche|aurora|forma (?:larga|breve)|misa (?:de la noche|del d[ií]a)/i.test(text)) return "";
-    return gospel[0].replace(/\.$/, "");
+        || /vigilia|medianoche|aurora|misa (?:de la noche|del d[ií]a)/i.test(text)) return null;
+    const summary = gospel[0].replace(/\s+/g, " ").replace(/\.$/, "");
+    if (!christmas && !/forma\s+(?:larga|breve)/i.test(summary)) return { citation: summary };
+    const forms = summary.split(/\s+o\s+/i).map(value =>
+      value.match(/^((?:Mt|Mc|Lc|Jn)\s*\d+\s*,\s*[\d.a-z,; \u2013\u2014-]+?)\s*\(forma (larga|breve)\)$/i));
+    if (forms.length !== 2 || forms.some(form => !form)) return null;
+    const long = forms.find(form => form[2].toLowerCase() === "larga");
+    const short = forms.find(form => form[2].toLowerCase() === "breve");
+    if (!long || !short || long[1].slice(0, 2) !== short[1].slice(0, 2)) return null;
+    if (christmas && (!/^Jn\s*1\s*,\s*1\s*-\s*18$/i.test(long[1]) ||
+        !/^Jn\s*1\s*,\s*1\s*-\s*5\s*\.\s*9\s*-\s*14$/i.test(short[1]))) return null;
+    return { citation: long[1], summary_citation: summary, reading_form: "larga",
+      ...(christmas ? { mass: "del_dia" } : {}) };
+  }
+
+  function citationFromMisa(text) {
+    return gospelFromMisa(text)?.citation || "";
   }
 
   const feriaDate = "2026-12-24";
@@ -224,7 +246,8 @@ export function calendarReader() {
             const evidence = { ...year, source, detail, heading: header, celebration: celebration || header,
               season: candidates[0], season_headings: weekHeadings(date, periods.get(candidates[0]), header),
               scope: "Colombia", extracted_at: new Date().toISOString(), attempts: attempt };
-            const summary = citationFromMisa(await misa.innerText());
+            const selected = gospelFromMisa(await misa.innerText(), date);
+            const summary = selected?.citation;
             if (date === feriaDate && (evidence.season !== "Tiempo de Adviento" ||
                 !daytimeFeria(header) || !/^Lc\s*1\s*,\s*67\s*-\s*79$/i.test(summary))) {
               throw new Error("ordo_feria_de_adviento_no_confirmada");
@@ -235,7 +258,7 @@ export function calendarReader() {
             }
             const checked = date === "2026-12-16";
             const citation = checked ? await readGospelCitation(page, view, date) : summary;
-            record(date, { ...evidence, citation, variant: "misa_unica",
+            record(date, { ...evidence, ...selected, citation, variant: "misa_unica",
               ...(checked ? { reading_view: readingView, summary_citation: summary } : {}) });
             break;
           } catch (error) {
@@ -254,7 +277,7 @@ export function calendarReader() {
     }
   }
 
-  return { collect, edition, citationFromMisa, weekHeadings, selectHomeDate, candidateSeasons };
+  return { collect, edition, citationFromMisa, gospelFromMisa, weekHeadings, selectHomeDate, candidateSeasons };
 }
 
 export const { collect, edition, citationFromMisa, weekHeadings } = calendarReader();

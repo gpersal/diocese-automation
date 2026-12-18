@@ -10,7 +10,7 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from alarma_correo_html import gospel_state
 from alarma_lanzar import BOGOTA, prepare, week
-from alarma_operativa import ACI_DAY_ALIASES, load, notice, window
+from alarma_operativa import ACI_DAY_ALIASES, load, notice, template_name, window
 from alarma_ordo_fuente import capture_time
 from panel_catalog_match import saint_key
 
@@ -211,10 +211,11 @@ def public_saints(day):
                 yield row["name"], "", False
 
 
-def sunday_card(day):
+def template_card(day):
     if "future_saints" in day:
         template = next((i for i in day["catalogue"] if i["kind"] == "santos"), {})
-        return {"label": template.get("identity", ""), "status": template.get("status", "sin_verificar")}
+        return {"label": template.get("identity", ""), "status": template.get("status", "sin_verificar"),
+                "title": template_name(day)}
 
 
 def email_week(report):
@@ -229,7 +230,8 @@ def email_week(report):
                          week=info.get("week"), status=day["status"], calendar=assignment["status"],
                          comparison=assignment.get("comparison", {}), citation=day["ordo"]["citation"],
                          gospel=gospel.get("status"), variant=gospel.get("reason") == "variante_del_tiempo",
-                         template=sunday_card(day), saints=list(public_saints(day))))
+                         long_form=day["ordo"]["provenance"].get("reading_form") == "larga",
+                         template=template_card(day), saints=list(public_saints(day))))
     return dict(days=days, issues=report["issues"], counts={
         kind: stage["observed"] for kind, stage in report["catalogue_stage"].items()})
 
@@ -248,7 +250,8 @@ def message(report):
             lines.append("  Día en el panel: " + day["assignment"]["status"].replace("_", " "))
             if day["status"] != day["assignment"]["status"]:
                 lines.append("  Resultado: " + day["status"].replace("_", " "))
-        lines.append("  Evangelio (Ordo): " + (day["ordo"]["citation"] or "sin confirmar en la fuente"))
+        form = " (forma larga)" if day["ordo"]["provenance"].get("reading_form") == "larga" else ""
+        lines.append("  Evangelio (Ordo): " + (day["ordo"]["citation"] or "sin confirmar en la fuente") + form)
         info = day["ordo"].get("liturgy") or {}
         if info.get("title"):
             lines.append("  " + info["title"] + " | " + (" o ".join(info.get("colors", [])) or "Color sin confirmar"))
@@ -261,11 +264,12 @@ def message(report):
             elif item.get("reason") == "variante_de_tiempo_no_acreditada":
                 suffix += " (comprobar variante del tiempo litúrgico)"
             lines.append("  Ficha del evangelio" + suffix)
-        template = sunday_card(day)
+        template = template_card(day)
         if template:
             label = template["label"] or "Tiempo por verificar"
-            lines.append(f"  Plantilla dominical: {label} | Panel: " + template["status"].replace("_", " "))
-            lines.append("  Solo para otros años, no asignar este domingo:")
+            lines.append(f"  {template['title']}: {label} | Panel: " + template["status"].replace("_", " "))
+            lines.append("  Santoral de referencia, no asignar:" if day["saint_selection"]["source"] == "plantilla_navidad"
+                         else "  Solo para otros años, no asignar este domingo:")
         saints = list(public_saints(day))
         for name, status, ordo in saints:
             mark = " (Ordo)" if ordo else ""
