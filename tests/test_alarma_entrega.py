@@ -11,6 +11,7 @@ from unittest.mock import Mock, patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from alarma_aci import fallback_dates
 from alarma_correo_entrega import deliver
+from alarma_revision_enlace import bind_recipient, review_url
 from alarma_entrega import check_unique, email_week, message, validate
 from alarma_operativa import build, window
 from alarma_ordo import ORIGIN
@@ -176,6 +177,55 @@ class Delivery(unittest.TestCase):
             with self.assertRaises(GmailError):
                 deliver(self.mail | changes, self.now.date(), transport)
         transport.assert_not_called()
+
+    def test_private_review_tied_to_recipient_and_run_without_credentials_in_url(self):
+        env = self.mail | dict(REVISION_ORIGIN="https://revision.example.org",
+                               REVISION_DELIVERY_KEY="a" * 64)
+        client = Mock()
+        response = io.BytesIO(b"vinculado")
+        response.status = 201
+        client.open.return_value = response
+        bind_recipient(env, client)
+        request = client.open.call_args.args[0]
+        self.assertEqual(request.full_url, env["REVISION_ORIGIN"] + "/api/destinatario")
+        self.assertIn("DiosHoy-Revision/", request.get_header("User-agent"))
+        self.assertRegex(request.get_header("X-revision-signature"), r"^[0-9a-f]{64}$")
+        self.assertNotIn(env["REVISION_DELIVERY_KEY"], str(request.header_items()))
+        receipt = json.loads(request.data)
+        self.assertEqual(receipt["run"], "23")
+        self.assertRegex(receipt["recipient"], r"^[0-9a-f]{64}$")
+        self.assertNotIn(env["ALARMA_EMAIL_TO"].encode(), request.data)
+        self.assertEqual(review_url(env), "https://revision.example.org/?revision=23")
+        for address in ("", "two@example.org,three@example.org", "a@example.org\nBcc:b@example.org"):
+            with self.assertRaises(ValueError):
+                bind_recipient(env | dict(ALARMA_EMAIL_TO=address), client)
+        client.open.assert_called_once()
+        for code, body in ((200, b"vinculado"), (201, b"recibida"), (403, b"")):
+            client.open.return_value = io.BytesIO(body)
+            client.open.return_value.status = code
+            with self.assertRaises(ValueError):
+                bind_recipient(env, client)
+
+    def test_link_only_with_valid_review_origin_even_for_plain_fallback(self):
+        report = build(self.base, self.receive(), {}, {}, {})
+        envelope = dict(text="Resumen", week=email_week(report), verified=self.dates[:3])
+        for origin in ("", "http://review.test", "https://user@review.test", "https://review.test/stale",
+                       "https://review.test?url=bad", "https://review.test#frag", "https://review..test",
+                       "https://review.test"):
+            with self.subTest(origin=origin):
+                transport = Mock()
+                env = self.mail | dict(AVISO=json.dumps(envelope), REVISION_ORIGIN=origin)
+                deliver(env, self.now.date(), transport)
+                transport.assert_called_once()
+                for part in (transport.call_args.args[2], transport.call_args.kwargs["html"]):
+                    self.assertEqual(part.count("Revisar y seleccionar días"), int(origin == "https://review.test"))
+                    self.assertEqual(part.count("https://review.test/?revision=23"), int(origin == "https://review.test"))
+                    self.assertNotIn(self.mail["ALARMA_EMAIL_TO"], part)
+        transport = Mock()
+        env["AVISO"] = json.dumps(envelope | dict(week={"days": []}))
+        deliver(env, self.now.date(), transport)
+        self.assertNotIn("html", transport.call_args.kwargs)
+        self.assertIn("https://review.test/?revision=23", transport.call_args.args[2])
 
     def test_mail_mime_includes_safe_dashboard_and_readable_fallback(self):
         report = build(self.base, self.receive(), {}, {}, {})

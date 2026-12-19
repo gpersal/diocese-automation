@@ -1,18 +1,35 @@
 import { DurableObject } from "cloudflare:workers";
-import { authorize } from "./auth.mjs";
-import { accept, bogota, decision, ready } from "./revision.mjs";
+import { configured, currentEditor, editor, finishLogin, logout, recipientKey, startLogin, validDelivery } from "./auth.mjs";
+import { accept, bogota, decisionsFor, ready } from "./revision.mjs";
 import html from "./index.html";
 import css from "./revision.css";
 import client from "./cliente.js";
 
 const headers = {
-  "cache-control": "private, no-store", "referrer-policy": "no-referrer",
+  "cache-control": "private, no-store", "referrer-policy": "same-origin",
   "x-content-type-options": "nosniff", "x-frame-options": "DENY",
-  "content-security-policy": "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+  "content-security-policy": "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
 };
 const result = (status, body = "", type = "text/plain") => new Response(body, {
   status, headers: { ...headers, "content-type": type + "; charset=utf-8" },
 });
+const validRun = run => typeof run === "string" && /^[1-9]\d{0,19}$/.test(run);
+
+// Only the pilot keeps a previously uploaded demonstration beside the live review.
+function inbox(env, run) {
+  const demo = env.REVISION_SAMPLE_RUN;
+  return env.BANDEJA.getByName(demo && run !== demo ? "dios-hoy-lectura" : "dios-hoy");
+}
+
+function loginPage(run, message, status = 200) {
+  const link = validRun(run) ? '<a href="/auth/login?revision=' + run + '">Entrar con GitHub</a>' : "";
+  return result(status, '<!doctype html><html lang="es-CO"><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<title>Acceso privado | Dios Hoy</title><link rel="stylesheet" href="/revision.css">' +
+    '<header><div class="wrap mast"><div>Dios Hoy</div><span>Diócesis de Neiva</span></div></header>' +
+    '<main class="login"><p class="label">Agenda editorial</p><h1>Revisión privada</h1><p>' +
+    message + '</p>' + link + '</main></html>', "text/html");
+}
 
 export class Bandeja extends DurableObject {
   constructor(ctx, env) {
@@ -22,8 +39,16 @@ export class Bandeja extends DurableObject {
     this.sql.exec("CREATE TABLE IF NOT EXISTS decisions (day TEXT PRIMARY KEY, payload TEXT NOT NULL)");
   }
 
+  // Parse the large, authenticated payload here, not in the 10 ms HTTP Worker.
+  async receive(bytes) {
+    let data;
+    try { data = JSON.parse(new TextDecoder().decode(bytes)); } catch { return { status: 400 }; }
+    if (this.env.REVISION_SAMPLE_RUN && data?.run === this.env.REVISION_SAMPLE_RUN) return { status: 409 };
+    return this.handle("/api/semana", data, null, null);
+  }
+
   // No await between checking the unique run/date and writing its decision.
-  async handle(path, input, actor) {
+  async handle(path, input, actor, recipient) {
     const now = new Date();
     const previous = this.sql.exec("SELECT payload FROM current_week WHERE id=1").toArray()[0];
     const batch = previous && JSON.parse(previous.payload);
@@ -32,18 +57,25 @@ export class Bandeja extends DurableObject {
       if (status === 201) {
         this.ctx.storage.transactionSync(() => {
           this.sql.exec("DELETE FROM decisions");
-          this.sql.exec("INSERT OR REPLACE INTO current_week VALUES(1,?)", JSON.stringify(input));
+          const { base, run, days } = input;
+          this.sql.exec("INSERT OR REPLACE INTO current_week VALUES(1,?)", JSON.stringify({ base, run, days }));
         });
         await this.ctx.storage.setAlarm(Date.parse(input.base + "T00:00:00-05:00") + 86400000);
       }
       return { status, body: status === 201 ? "recibida" : "" };
     }
-    if (!batch || batch.base !== bogota(now)) return { status: 410 };
+    if (!batch || batch.base !== bogota(now) || batch.run !== input?.run) return { status: 410 };
+    if (path === "/api/destinatario") {
+      if (batch.recipient) return { status: 409 };
+      this.sql.exec("UPDATE current_week SET payload=? WHERE id=1", JSON.stringify({ ...batch, recipient }));
+      return { status: 201, body: "vinculado" };
+    }
+    if (!recipient || batch.recipient !== recipient) return { status: 403 };
     const decisions = Object.fromEntries(this.sql.exec("SELECT day, payload FROM decisions")
       .toArray().map(row => [row.day, JSON.parse(row.payload)]));
     if (path === "/api/revision") {
       return { status: 200, body: JSON.stringify({
-        ...batch, days: batch.days.map(day => {
+        base: batch.base, run: batch.run, days: batch.days.map(day => {
           const saved = decisions[day.date];
           return { ...day, ready: ready(day), saved: saved && {
             state: saved.state, choice: saved.choice, at: saved.at,
@@ -51,9 +83,14 @@ export class Bandeja extends DurableObject {
         }),
       }) };
     }
-    const record = decision(batch, input, decisions[input?.date], actor, now);
-    if (!record) return { status: 409 };
-    this.sql.exec("INSERT OR REPLACE INTO decisions VALUES(?,?)", record.date, JSON.stringify(record));
+    const records = decisionsFor(batch, input, decisions, actor, now);
+    if (!records) return { status: 409 };
+    // Validate the entire selection before recording any approval.
+    this.ctx.storage.transactionSync(() => {
+      for (const record of records) {
+        this.sql.exec("INSERT OR REPLACE INTO decisions VALUES(?,?)", record.date, JSON.stringify(record));
+      }
+    });
     return { status: 200 };
   }
 
@@ -68,26 +105,63 @@ export class Bandeja extends DurableObject {
 
 export default {
   async fetch(request, env) {
-    const { origin, pathname } = new URL(request.url);
+    const { origin, pathname, searchParams } = new URL(request.url);
     const method = request.method;
-    const post = pathname === "/api/semana" || pathname === "/api/decision";
+    if (origin !== env.REVISION_ORIGIN) return result(403);
+    const delivery = pathname === "/api/semana" || pathname === "/api/destinatario";
+    const post = delivery || pathname === "/api/decision" || pathname === "/auth/logout";
     if (method !== (post ? "POST" : "GET")) return result(405);
-    const actor = await authorize(request, env).catch(() => null);
-    if (!actor) return result(403);
-    if (pathname === "/") return result(200, html, "text/html");
+    if (post && !delivery && request.headers.get("Origin") !== origin) return result(403);
     if (pathname === "/revision.css") return result(200, css, "text/css");
+    if (pathname === "/auth/logout") {
+      return logout(loginPage(null, "Sesión cerrada. Para volver, abre el enlace del último correo."));
+    }
+    const run = searchParams.get("revision");
+    if (pathname === "/auth/callback") {
+      const response = configured(env) && await finishLogin(request, env, result(303)).catch(() => null);
+      return response || logout(loginPage(null,
+        "No se pudo validar la cuenta. Vuelve al enlace del correo e ingresa con la cuenta autorizada.", 403));
+    }
+    if (pathname === "/auth/login") {
+      if (!validRun(run)) return result(400);
+      if (!configured(env)) return result(503);
+      return startLogin(env, run, result(303));
+    }
+    const actor = !delivery && configured(env) && await currentEditor(request, env).catch(() => null);
+    if (pathname === "/" && !actor) {
+      if (!validRun(run)) return loginPage(null, "Abre el enlace del último correo de Dios Hoy.");
+      if (!configured(env)) return loginPage(null, "El acceso aún no está configurado.", 503);
+      return loginPage(run, "Ingresa con la cuenta autorizada para revisar los siete días. Entrar no confirma ninguna fecha.");
+    }
+    if (!delivery && !actor) return result(403);
+    if (pathname === "/") return result(200, html, "text/html");
     if (pathname === "/cliente.js") return result(200, client, "text/javascript");
     if (!post && pathname !== "/api/revision") return result(404);
-    let data = null;
+    let data = { run };
     if (post) {
-      if (pathname === "/api/decision" && request.headers.get("Origin") !== origin) return result(403);
       if (request.headers.get("Content-Type") !== "application/json") return result(415);
       const length = Number(request.headers.get("Content-Length"));
-      if (!length || length > (pathname === "/api/semana" ? 900000 : 1024)) return result(413);
-      try { data = await request.json(); } catch { return result(400); }
+      if (!length || length > (pathname === "/api/semana" ? 900000 : 2048)) return result(413);
+      const body = await request.arrayBuffer();
+      if (body.byteLength !== length) return result(400);
+      if (delivery && !await validDelivery(request, env, body)) return result(403);
+      if (pathname === "/api/semana") {
+        const accepted = await inbox(env, null).receive(body);
+        return result(accepted.status, accepted.body);
+      }
+      try { data = JSON.parse(new TextDecoder().decode(body)); } catch { return result(400); }
     }
-    const store = env.BANDEJA.getByName("dios-hoy");
-    const { status, body } = await store.handle(pathname, data, actor);
+    if (!validRun(data?.run)) return result(400);
+    let recipient = null;
+    if (pathname === "/api/destinatario") {
+      const allowed = editor(env);
+      if (!allowed || data.recipient !== await recipientKey(data.run, allowed.email)) return result(403);
+      recipient = data.recipient;
+    } else if (actor.email) {
+      recipient = await recipientKey(data.run, actor.email);
+    }
+    const store = inbox(env, data.run);
+    const { status, body } = await store.handle(pathname, data, actor?.id || null, recipient);
     return result(status, body, pathname === "/api/revision" ? "application/json" : "text/plain");
   },
 };

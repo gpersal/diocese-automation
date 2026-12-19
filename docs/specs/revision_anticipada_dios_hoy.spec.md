@@ -135,33 +135,52 @@ Para activar la alarma, confirmar acceso de lectura y cobertura real del panel, 
 
 **Regla acordada el 16 de diciembre de 2026.** La consulta no requiere intervención.
 Crear un día sí requiere aprobación humana previa, tanto en la fase 2 como en la 3.
-Los pasos 1 a 3 ya se pueden probar en la [vista privada](../runbook/REVISION_PRIVADA.md)
-del [hito B](../fases/FASE_2_ALARMA_EDITORIAL.md#hito-b-armado-con-fichas-existentes).
-Los pasos 4 y 5 siguen sin habilitarse. En `solo_resumen` nunca se escribe en el panel.
+**Fase 2.0, 18 de diciembre: solo revisión.** La [vista privada](../runbook/REVISION_PRIVADA.md)
+del [hito B](../fases/FASE_2_ALARMA_EDITORIAL.md#hito-b-armado-con-fichas-existentes)
+permite ensayar la decisión individual y múltiple en el emulador y en Cloudflare.
+Solo puede decidir la cuenta de GitHub asociada al buzón vinculado a ese lote.
+El enlace no concede acceso. La activación en el correo diario y el guardado real
+están pendientes. En `solo_resumen` nunca se escribe.
 
 1. **Mostrar lo que existe.** Para cada fecha, distinguir el registro de Dios Hoy, sus
    asignaciones y las fichas del catálogo. Mostrar coincidencias, alternativas, fuentes y
    dudas. Mostrar las imágenes de las alternativas para que se puedan comparar antes de
-   elegir. Si existe el día, no sobrescribirlo. Si hay ambigüedad o datos obligatorios sin
+   elegir. Ofrecer acceso al texto desde el detalle observado de la ficha en el panel,
+   sin activar la selección ni divulgar esa ruta en el informe público. Si la única
+   diferencia visible de cita es el espacio (Juan 1, 1-18 el 25 de diciembre de 2026),
+   mantener ambas opciones. Si existe el día, no sobrescribirlo. Si hay ambigüedad o datos obligatorios sin
    verificar, indicar qué resolver y no habilitar la creación.
 2. **Mostrar lo que se guardaría.** Con el día ausente y las fichas verificadas, presentar
    en una vista privada el título, fecha, Evangelio (nombre, cita literal y variante),
-   santo seleccionado, color, autor y reflexión inicial. Mostrar las imágenes existentes
+   santo o plantilla, color, autor y reflexión inicial. Para el título, contrastar lo visible
+   en el Ordo vigente con los títulos del panel para la misma celebración y contexto
+   litúrgico, no solo la misma fecha civil de otro año. Usar el historial como referencia
+   de estilo, no para inferir la misa ni las lecturas. Si el título no se puede acreditar,
+   dejar solo esa fecha para revisión. Mostrar las imágenes existentes
    para distinguir variantes. La antigüedad del logo no bloquea la propuesta ni obliga
    a regenerar imágenes. No crear un borrador en el panel.
    `listo_para_armar` significa «listo para revisión», no permiso para guardar.
-3. **Pedir confirmación por fecha.** La interfaz aprobada ofrece al responsable autenticado
-   «Confirmar creación» y «Dejar pendiente». Registrar quién confirmó, cuándo, la fecha y la versión
-   de la propuesta, incluidas las fichas elegidas. La aprobación es de un solo uso.
-   Recibir o abrir el correo, el silencio, un rechazo o la confirmación de otra fecha
-   no autorizan una escritura.
-4. **Revalidar y guardar.** Solo en modo de escritura autorizado, comprobar bajo exclusión
+3. **Confirmar una o varias fechas.** El botón «Revisar y seleccionar días» del correo abre
+   la vista privada. La cuenta autenticada debe corresponder al destinatario autorizado
+   de esa revisión. Abrir o reenviar el enlace no concede permiso ni ejecuta acciones.
+   Mostrar la semana con casillas inicialmente vacías y «Seleccionar todos los listos».
+   Excluir días existentes, incompletos, ya aprobados o con alternativas sin resolver.
+   Permitir desmarcar cualquier fecha y dejarla pendiente. Mostrar las fechas y fichas
+   concretas antes de «Confirmar N fechas», sin exigir abrir cada detalle.
+   Una confirmación registra una aprobación independiente y de un solo uso por fecha,
+   con responsable, hora, versión y selección exacta. Nunca ampliar la selección después.
+4. **Revalidar y guardar (futuro).** Solo en modo de escritura autorizado, comprobar bajo exclusión
    por fecha que el día sigue ausente, la autorización es válida y las fichas y campos
    siguen siendo los revisados. Si cambió la propuesta, invalidar la aprobación y pedir
-   una nueva revisión. Si apareció el día, informar sin modificarlo.
-5. **Releer.** Solo informar `dia_creado` si todos los campos y las dos asociaciones
-   coinciden al reabrir. El [correo de alta](../PLAN_ALARMA_EDITORIAL.md#detalle-de-días-creados-en-el-correo)
-   muestra los valores releídos, no los propuestos. Un resultado incierto se concilia
+   una nueva revisión. Si apareció el día, informar sin modificarlo. Al confirmar,
+   solicitar un trabajo para el grupo sin esperar al siguiente turno ni repetir la
+   consulta al Ordo. Reutilizar la sesión del panel y procesar por fecha. Omitir
+   conflictos individuales sin deshacer las altas válidas. Una aprobación caducada,
+   un doble clic o un reintento no deben producir otra alta.
+5. **Releer (futuro).** Solo informar `dia_creado` si todos los campos y las dos asociaciones
+   coinciden al reabrir. Mostrar en la vista el progreso y resultado por fecha. El
+   [siguiente correo diario](../PLAN_ALARMA_EDITORIAL.md#detalle-de-días-creados-en-el-correo)
+   resume los valores releídos, sin enviar otro mensaje. Un resultado incierto se concilia
    antes de cualquier reintento. Habilitar escritura, correo y horario por separado.
 
 ## Flujo posterior con publicación (fase 3 operativa)

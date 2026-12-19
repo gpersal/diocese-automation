@@ -1,13 +1,14 @@
 """Private seven-day projection. No catalogue export, messaging or panel writer."""
 
+from collections import Counter
 import hashlib
 import json
 import os
 from pathlib import Path
 import re
 import sys
-from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from alarma_revision_enlace import transfer
 from panel_catalog_match import panel_reference_key
 
 
@@ -24,6 +25,12 @@ def card(row, gospel=False):
     reference = row.get("reference", "") if gospel else ""
     data = {"name": row.get("title" if gospel else "name", ""), "reference": reference,
             "image": image, "literal": row.get("reference_literal", True) is True}
+    kind = "evangelios" if gospel else "santos"
+    identifier = str(row["admin_id"])
+    path = f"/espiritualidad/{kind}/{identifier}"
+    if (row.get("detail_path") == path and
+            re.fullmatch(r"[0-9]+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", identifier, re.I)):
+        data["detail"] = path
     # Bind a choice to the actual row and thumbnail, not just the normalized citation.
     data["key"] = digest([str(row["admin_id"]), data, row.get("variant", "misa_unica")])
     return data
@@ -40,6 +47,12 @@ def project_day(day, author, matches, saint, *, trusted_listing):
             and panel_reference_key(r.get("reference")) == passage]
     options = [card(r, True) for r in rows]
     options.sort(key=lambda item: item["key"])
+    aci = []
+    for candidate in day["aci"]["candidates"]:
+        source = candidate.get("source")
+        if isinstance(source, str) and re.fullmatch(
+                r"https://www\.aciprensa\.com/santo/[0-9]+/[a-zA-Z0-9_-]+/?", source):
+            aci.append({"name": candidate["name"], "path": source.removeprefix("https://www.aciprensa.com")})
     reasons = []
     if assignment["status"] != "faltante" or assignment["day_observed"] or (
             assignment["comparison"] != {"evangelio": "sin_asignar", "santo": "sin_asignar"}):
@@ -75,13 +88,43 @@ def project_day(day, author, matches, saint, *, trusted_listing):
         "saint": card(saint) if saint else None,
         "saints": [{"name": i["identity"], "status": i["status"]} for i in day["catalogue"]
                    if i["kind"] == "santos"],
-        "options": options, "reasons": reasons,
+        "options": options, "reasons": reasons, "aci": aci,
     }
 
 
-def save(path, base, days, run):
+def preview_paths(days):
+    # Give ambiguous readings priority if a slow panel exhausts the time budget.
+    paths = {}
+    for day in sorted(days, key=lambda d: len(d["options"]) <= 1):
+        for item in [*day["options"], day["saint"]]:
+            if item and not item["image"] and item.get("detail"):
+                paths[item["detail"]] = None
+    return list(paths)[:21]
+
+
+def preview_summary(days, catalogue):
+    """Aggregate the selected cards only. Never print a URL, ID, title or arbitrary reason."""
+    reasons = {"varias", "espera", "conversion", "detalle", "pequena", "tamano", "pendiente",
+               "externa", "sin_cargar", "sin_imagen"}
+    for kind in ("evangelios", "santos"):
+        by_path = {row["detail_path"]: row.get("preview_status") for row in catalogue.get(kind, [])
+                   if isinstance(row, dict) and row.get("detail_path")}
+        cards = [card for d in days for card in (d["options"] if kind == "evangelios" else [d["saint"]]) if card]
+        missing = Counter()
+        for item in cards:
+            if not item["image"]:
+                reason = by_path.get(item.get("detail"))
+                missing[reason if reason in reasons else "sin_miniatura"] += 1
+        counts = ", ".join(f"{key}: {n}" for key, n in sorted(missing.items()))
+        total = len(cards)
+        print(f"Miniaturas de {kind}: {total - sum(missing.values())}/{total}" + (f" ({counts})" if counts else ""))
+
+
+def save(path, base, days, run, *, verified):
     if not run.isdigit() or len(days) != 7:
         raise ValueError("invalid_review")
+    days = [day if day["date"] in verified or day["reasons"] else
+            dict(day, reasons=["No se completó la verificación técnica de esta fecha."]) for day in days]
     data = json.dumps({"base": base, "run": run, "days": days}, ensure_ascii=False).encode()
     if len(data) > 900_000:
         raise ValueError("oversize_review")
@@ -89,27 +132,8 @@ def save(path, base, days, run):
         out.write(data)
 
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-
-
 def send(data, env, opener=None):
-    origin = env["REVISION_ORIGIN"]
-    if (not re.fullmatch(r"https://[a-z0-9][a-z0-9.-]*\.[a-z]{2,}", origin)
-            or not env["REVISION_CLIENT_ID"] or not env["REVISION_CLIENT_SECRET"]
-            or env.get("GITHUB_REF") != "refs/heads/main" or env.get("GITHUB_RUN_ATTEMPT") != "1"
-            or env.get("GITHUB_REPOSITORY") != "gpersal/diocese-automation"
-            or json.loads(data)["run"] != env["GITHUB_RUN_ID"]):
-        raise ValueError("invalid_destination")
-    request = Request(origin + "/api/semana", data=data, headers={
-        "Content-Type": "application/json",
-        "CF-Access-Client-Id": env["REVISION_CLIENT_ID"],
-        "CF-Access-Client-Secret": env["REVISION_CLIENT_SECRET"],
-    })
-    with (opener or build_opener(NoRedirect())).open(request, timeout=15) as response:
-        if response.status != 201 or response.read(64) != b"recibida":
-            raise ValueError("not_received")
+    transfer(data, env, "/api/semana", b"recibida", opener)
 
 
 if __name__ == "__main__":
