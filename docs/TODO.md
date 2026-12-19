@@ -4,13 +4,30 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 
 ## 2026-12-18: fase 2.0, decisiones y propuesta de ejecución
 
-- [x] [PR #7](https://github.com/gpersal/diocese-automation/pull/7), sin fusionar.
-  [CI de la revisión aebd892](https://github.com/gpersal/diocese-automation/actions/runs/50412593947):
+- [x] [PR #7](https://github.com/gpersal/diocese-automation/pull/7) fusionado en
+  [main, b6d72eb](https://github.com/gpersal/diocese-automation/commit/b6d72eb9c8428ead6cbd23945819ecd1cce8be60).
+  [CI de la revisión aab423e](https://github.com/gpersal/diocese-automation/actions/runs/50412860324):
   266 pruebas aprobadas (204 Python, 50 Node y 12 de interfaz), ninguna omitida.
   El recorrido simulado verificó que los JPEG del Evangelio y de la plantilla
   dominical llegaron al lote privado con sus enlaces y no al resumen público.
-  El correo diario sigue activo sin el botón. Pendientes de aprobación la
-  fusión y la conexión de la vista privada; el panel permanece en solo lectura.
+- [x] **19:16 de Bogotá. [Revisión privada diaria](runbook/REVISION_PRIVADA.md#producción) habilitada.**
+  GitHub entrega la semana y vincula al destinatario; solo si ambos pasos tienen
+  éxito añade «Revisar y seleccionar días» al único aviso de Gmail. Si falla la
+  vista, sigue el aviso sin enlace, con el requisito habitual de verificar D+1 a D+3.
+  La confirmación solo registra decisiones temporales. **Panel en solo lectura.**
+- [x] Worker de revisión `9e2a0da7` al 100 %, sin cron ni previews. Mismo acceso
+  GitHub, nueva clave de entrega y bandeja `dios-hoy-diaria`: los identificadores
+  altos y las decisiones de los pilotos no pasan a producción. API sin sesión 403,
+  inicio GitHub 303 al destino previsto; ambas entregas sin firma 403 y con firma
+  válida pero cuerpo vacío de datos (`{}`) 400, sin crear un lote. Pasaron las
+  51 pruebas locales focalizadas (13 de interfaz y turnos, 35 Python, 3 de miniaturas).
+  Ordo `6a5f2f09` y turnos intactos. Sin Browser Run ni correo adicional al conectar.
+- [ ] **19/12 a partir de las 06:30, Bogotá: primera comprobación diaria.** Revisar
+  en Actions los totales de miniaturas de cada catálogo, entrega y vinculación.
+  Verificar en Gmail el botón y abrir la semana del 20 al 26 con GitHub antes de
+  medianoche. Comparar las dos ilustraciones de Juan si aparecen ambas fichas.
+  No repetir el envío. Los respaldos de las 07:30 y 08:30 no se activan por
+  miniaturas ausentes ni por pendientes editoriales si Gmail aceptó el correo.
 - [ ] **Día 19:** en la lectura del 18, fichas disponibles, día sin armar.
   Confirmar en el panel antes del video, que necesita el Evangelio ya asignado.
   Un día libre verificado no bloquea el correo. El aviso del 19 revisa del 20
@@ -39,7 +56,8 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   GitHub y rotada solo la clave de entrega del piloto (`c055bc16`, sin cron).
   La sesión del editor es independiente. La alarma sigue en `6a5f2f09` con
   los tres horarios. No se envió otro correo ni se escribió en el panel.
-- [ ] Comprobar la vista con el editor antes de medianoche de Bogotá.
+- [x] El editor revisó en la vista las alternativas de Juan y confirmó la
+  diferencia de espaciado. Los enlaces del piloto no abren la nueva bandeja.
 - [x] **Miniaturas:** ya faltaban en el lote de Actions antes de la entrega
   (0 de 8 opciones de Evangelio; no se contó el santoral). Prueba local con
   HTML simulado: una foto dentro del bloque del título se exporta; una foto
@@ -50,18 +68,21 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   de detalle y 0 imágenes de ficha. La [segunda muestra](https://github.com/gpersal/diocese-automation/actions/runs/50411297053)
   abrió una ficha de cada catálogo en lectura: ambas mostraban la ilustración
   en `main figure img`, separada de las dos imágenes de cabecera.
-- [x] **Corrección en la rama de revisión:** reutilizar la imagen del listado
+- [x] **Corrección publicada:** reutilizar la imagen del listado
   o abrir únicamente los detalles observados y seleccionados, con una sola
   sesión, sin entrar a editar. Máximo 21 rutas únicas y presupuesto de 65 s.
   Solo contadores en el resumen. Las referencias literales se conservan.
   La interfaz enlaza al detalle del panel, al calendario del Ordo y a las
   fichas de ACI o al santoral del mes. No afecta el correo si falla una imagen.
-- [ ] **Validación pendiente:** la [prueba de conversión](https://github.com/gpersal/diocese-automation/actions/runs/50411970818)
+- [x] **JPEG reales verificados.** La [primera conversión](https://github.com/gpersal/diocese-automation/actions/runs/50411970818)
   se detuvo en el acceso al panel; no consta si se enviaron credenciales.
-  No reintentar a ciegas. Comprobar los totales de miniaturas del Evangelio y
-  del santo en una próxima lectura privada autorizada y revisar las imágenes
-  con el destinatario. Las lecturas de diagnóstico no usaron Browser Run,
-  Gmail ni escritura editorial. No confundir una foto visible con un JPEG ya entregado.
+  El [nuevo sondeo](https://github.com/gpersal/diocese-automation/actions/runs/50416175075)
+  agotó 15 s antes de HTTP y sin credenciales. La [segunda máquina](https://github.com/gpersal/diocese-automation/actions/runs/50416311412)
+  recibió HTTP 200 en 278 ms. Una sesión de lectura, 10 filas por catálogo,
+  solo dos detalles abiertos. Se generó y decodificó un JPEG de Evangelio
+  (320 x 187, obtención en 609 ms) y otro de Santo (320 x 192, 621 ms).
+  Sin guardar imágenes, usar Browser Run, enviar correo ni editar el panel.
+  Es una muestra de conversión, no el recuento de la semana del 19.
 - [ ] **25/12:** el editor encontró un diseño en ACI Prensa y prevé crear la
   plantilla en Santos. Recomendación ya probada: «Navidad del Señor». Según
   su revisión no aparece un santo en los dos años anteriores. Solo localizó
@@ -148,21 +169,13 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   Actions. Las casillas y variantes aún no confirmadas solo viven en la página.
   Sesión de 30 minutos; lote y decisiones caducan al cambiar el día de Bogotá o
   al entrar una versión más reciente. No reutilizar aprobaciones para publicar.
-- [ ] Comprobar el cierre de sesión con el titular. Retirar la ruta temporal
-  al terminar la prueba. No se ha activado el botón en los avisos diarios.
-- [ ] **Integración diaria, distinta del ensayo manual del 18/12.**
+- [ ] Comprobar el cierre de sesión con el titular desde la bandeja diaria.
+- [x] **Integración diaria, distinta del ensayo manual del 18/12.**
   La [alarma matutina](https://github.com/gpersal/diocese-automation/actions/runs/50286264169)
   envió el aviso sin entrega privada. No repetir ese despacho ni reutilizar
   decisiones del piloto para publicar.
-  - Integrar en `main` la entrega firmada y la vinculación del destinatario de la
-    rama de revisión. La versión actual de `main` aún usa el contrato anterior.
-    Preparar un destino privado separado de los datos ficticios, con OAuth,
-    `REVISION_ORIGIN` y `REVISION_DELIVERY_KEY` propios. Verificar rechazo sin sesión.
-  - Con autorización, aprovechar la próxima ejecución normal, sin otra sesión
-    de Browser Run ni otra lectura del panel. El cron habitual sí usa Browser Run.
-    Probar primero la entrega sin cambiar el correo habitual; separar la prueba
-    del botón si hace falta. No habilitar escritor. Si se exige cero uso total,
-    partir de una instantánea válida ya capturada, no del resumen público.
+  El primer envío con enlace se comprobará en el turno ordinario del 19.
+  Solo el cron habitual consulta el Ordo con Browser Run; abrir la vista no lo usa.
 
 ### Antecedentes del piloto y pendientes de producción
 
@@ -223,9 +236,8 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   (199 Python, 47 Node y 6 del emulador), cero fallos y tres pruebas de reintentos
   omitidas por falta de GNU `timeout` en el Mac. Revisada la configuración YAML
   de entrega inicial, recuperación y correo. No se probó el servicio en producción.
-- [ ] [Activación aparte](runbook/REVISION_PRIVADA.md#preparar-el-acceso):
-  proteger el dominio, autorizar la cuenta receptora, desplegar la vista y configurar
-  la entrega. Validar con datos de prueba antes de habilitar el botón en el correo diario.
+- [x] [Activación aparte](runbook/REVISION_PRIVADA.md#producción):
+  acceso GitHub, destinatario, despliegue y entrega firmada configurados el 18/12.
   Las decisiones del ensayo nunca sirven como autorización de escritura.
 - [ ] Probar con datos simulados una ejecución al confirmar, sin volver al Ordo.
   Cubrir doble clic, caducidad, cambios manuales, resultados parciales y la inclusión

@@ -137,10 +137,11 @@ Para activar la alarma, confirmar acceso de lectura y cobertura real del panel, 
 Crear un día sí requiere aprobación humana previa, tanto en la fase 2 como en la 3.
 **Fase 2.0, 18 de diciembre: solo revisión.** La [vista privada](../runbook/REVISION_PRIVADA.md)
 del [hito B](../fases/FASE_2_ALARMA_EDITORIAL.md#hito-b-armado-con-fichas-existentes)
-permite ensayar la decisión individual y múltiple en el emulador y en Cloudflare.
+permite registrar la decisión individual y múltiple en Cloudflare sin publicar.
 Solo puede decidir la cuenta de GitHub asociada al buzón vinculado a ese lote.
-El enlace no concede acceso. La activación en el correo diario y el guardado real
-están pendientes. En `solo_resumen` nunca se escribe.
+El enlace no concede acceso. El botón diario está habilitado para los lotes entregados
+y vinculados. Si cualquiera de esos pasos falla, conservar el aviso normal sin botón.
+El guardado real está pendiente. En `solo_resumen` nunca se escribe en el panel.
 
 1. **Mostrar lo que existe.** Para cada fecha, distinguir el registro de Dios Hoy, sus
    asignaciones y las fichas del catálogo. Mostrar coincidencias, alternativas, fuentes y

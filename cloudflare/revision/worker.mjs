@@ -17,6 +17,8 @@ const validRun = run => typeof run === "string" && /^[1-9]\d{0,19}$/.test(run);
 
 // Only the pilot keeps a previously uploaded demonstration beside the live review.
 function inbox(env, run) {
+  // Demo IDs can exceed Actions run IDs. Never compare them or carry pilot decisions over.
+  if (env.REVISION_DIARIA === "1") return env.BANDEJA.getByName("dios-hoy-diaria");
   const demo = env.REVISION_SAMPLE_RUN;
   return env.BANDEJA.getByName(demo && run !== demo ? "dios-hoy-lectura" : "dios-hoy");
 }

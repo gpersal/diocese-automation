@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHash, createHmac } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright";
@@ -58,14 +58,14 @@ test("el cambio de fecha de Bogotá invalida el lote y las decisiones", () => {
 async function harness(t, extraBindings = {}) {
   const dir = mkdtempSync(join(tmpdir(), "revision-prueba-"));
   t.after(() => rmSync(dir, {recursive:true, force:true}));
-  execFileSync("node_modules/.bin/wrangler", ["deploy", "--dry-run", "--outdir", dir], {
+  execFileSync("node_modules/.bin/wrangler", ["deploy", "--env=", "--dry-run", "--outdir", dir], {
     env: {...process.env, WRANGLER_SEND_METRICS: "false", CI: "1"},
   });
   const origin = "https://revision.example.org";
   const machine = Symbol("entrega");
   const sessionKey = "e".repeat(64), deliveryKey = "a".repeat(64);
   const github = { calls:[], id:42, scope:"" };
-  const emulator = new Miniflare(convertV4MiniflareOptions({
+  const options = bindings => convertV4MiniflareOptions({
     name:"revision",
     compatibilityDate:"2026-12-01", modulesRoot: dir,
     modules: [{type:"ESModule", path: join(dir,"worker.js")},
@@ -74,7 +74,7 @@ async function harness(t, extraBindings = {}) {
     durableObjects:{ BANDEJA:{ className:"Bandeja", useSQLite:true } },
     bindings:{REVISION_ORIGIN:origin, REVISION_GITHUB_ID:"42", REVISION_EDITOR:"editor@example.org",
       GITHUB_CLIENT_ID:" client ", GITHUB_CLIENT_SECRET:"\tprivate\r\n",
-      REVISION_SESSION_KEY:sessionKey, REVISION_DELIVERY_KEY:deliveryKey, ...extraBindings},
+      REVISION_SESSION_KEY:sessionKey, REVISION_DELIVERY_KEY:deliveryKey, ...bindings},
     async outboundService(request) {
       github.calls.push(request.url);
       if (request.url === "https://github.com/login/oauth/access_token") {
@@ -91,7 +91,9 @@ async function harness(t, extraBindings = {}) {
       assert.equal(request.headers.get("Authorization"), "Bearer one-use");
       return Response.json({id:github.id, login:"renombrado", email:null});
     },
-  }));
+  });
+  const emulator = new Miniflare(options(extraBindings));
+  const reconfigure = bindings => emulator.setOptions(options(bindings));
   t.after(() => emulator.dispose());
   const dispatch = (path, init) => emulator.dispatchFetch(origin + path, {...init, redirect:"manual"});
   const auth = token => token && token !== machine ? {cookie:token} : {};
@@ -142,7 +144,7 @@ async function harness(t, extraBindings = {}) {
     });
     await page.context().addCookies([{url:origin,name:"__Host-revision",value:editor.split("=")[1],secure:true,httpOnly:true}]);
   };
-  return {get, post, origin, auth, editor, machine, sign, github, begin, dispatch, signature, connect};
+  return {get, post, origin, auth, editor, machine, sign, github, begin, dispatch, signature, connect, reconfigure};
 }
 
 const recipient = (run, email = "editor@example.org") => ({
@@ -206,6 +208,33 @@ test("el piloto separa la muestra anterior de la semana real y no permite reempl
   assert.equal((await post("/api/decision",editor,{run:week.run,state:"pendiente",
     items:[{date:week.days[0].date,choice:"",previous:""}]})).status,200);
   assert.equal((await (await get(review(week.run),editor)).json()).days[0].saved.state,"pendiente");
+});
+
+test("la bandeja diaria no hereda decisiones ni números de revisión de las dos bandejas piloto", async t => {
+  const {get, post, editor, machine, reconfigure} = await harness(t);
+  async function load(run) {
+    const week = sample(new Date(),run);
+    assert.equal((await post("/api/semana",machine,week)).status,201);
+    assert.equal((await post("/api/destinatario",machine,recipient(run))).status,201);
+    assert.equal((await post("/api/decision",editor,{run,state:"pendiente",
+      items:[{date:week.days[0].date,choice:"",previous:""}]})).status,200);
+  }
+  await load("999");
+  await reconfigure({REVISION_SAMPLE_RUN:"999"});
+  await load("888");
+  for (const id of ["999","888"]) assert.equal((await get(review(id),editor)).status,200);
+  const config = JSON.parse(readFileSync("wrangler.jsonc","utf8")).env.diaria;
+  assert.deepEqual(config.triggers.crons,[]);
+  assert.equal(config.preview_urls,false);
+  await reconfigure(config.vars);
+  for (const id of ["999","888"]) assert.equal((await get(review(id),editor)).status,410);
+  const week = sample(new Date());
+  assert.equal((await post("/api/semana",machine,week)).status,201);
+  assert.equal((await post("/api/destinatario",machine,recipient(week.run))).status,201);
+  const response = await get(review(week.run),editor);
+  assert.equal(response.status,200);
+  assert.ok((await response.json()).days.every(day => !day.saved));
+  assert.equal((await post("/api/semana",machine,week)).status,409);
 });
 
 test("entrega firmada: rechazar modificaciones, rutas distintas y firmas antiguas o futuras", async t => {

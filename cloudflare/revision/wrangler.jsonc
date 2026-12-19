@@ -9,5 +9,17 @@
     "bindings": [{ "name": "BANDEJA", "class_name": "Bandeja" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Bandeja"] }],
-  "rules": [{ "type": "Text", "globs": ["**/index.html", "**/revision.css", "**/cliente.js"], "fallthrough": true }]
+  "rules": [{ "type": "Text", "globs": ["**/index.html", "**/revision.css", "**/cliente.js"], "fallthrough": true }],
+  "env": {
+    "diaria": {
+      "name": "diocesis-revision-prueba",
+      "workers_dev": true,
+      "preview_urls": false,
+      "triggers": { "crons": [] },
+      "vars": { "REVISION_DIARIA": "1" },
+      "durable_objects": {
+        "bindings": [{ "name": "BANDEJA", "class_name": "Bandeja" }]
+      }
+    }
+  }
 }

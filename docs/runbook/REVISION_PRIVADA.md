@@ -2,7 +2,8 @@
 
 **Fase 2, hito B.** Se implementó la revisión, no la publicación. La interfaz no tiene
 credenciales del panel, acceso a Browser Run, envío de Gmail ni cron. Se puede probar sin
-cuenta de Cloudflare en el emulador. El piloto de Cloudflare es independiente del aviso diario.
+cuenta de Cloudflare en el emulador. Desde el 18/12/2026 está habilitada la
+[entrega diaria](#producción) a una bandeja distinta de las de ensayo.
 
 ## Qué ve la persona responsable
 
@@ -75,6 +76,10 @@ comprobar el resultado tras guardar. Nunca afirmar «día creado» con la sola c
 ## Preparar el acceso
 
 ### Piloto aislado con GitHub
+
+Procedimiento histórico. El hostname que se usó en diciembre ahora sirve la revisión
+diaria. Para nuevos ensayos usar el emulador o un destino distinto con su propia OAuth
+App. No cargar muestras, cambiar el retorno ni retirar la ruta del servicio diario.
 
 El inicio de sesión sustituye a Cloudflare Access. No requiere dar de alta Zero Trust,
 instalar una GitHub App, acceder al repositorio ni cambiar los permisos de Gmail.
@@ -150,20 +155,33 @@ Verificar por separado el retorno 303 de `/auth/callback` y la lectura 200 de
 
 ### Producción
 
-**Desactivada.** No conectar el piloto de pruebas a los datos ni al correo diario.
+**Activa desde el 18/12/2026 a las 19:16 de Bogotá.** La primera entrega ordinaria
+corresponde al turno del 19. Se conserva el hostname `diocesis-revision-prueba`
+para no cambiar el retorno OAuth ya probado. El nombre es histórico; no es un entorno
+de pruebas. Las revisiones del piloto dejaron de ser accesibles desde ese sitio.
 
-1. Con aprobación, desplegar por separado `cloudflare/revision` con su propio origen,
-   OAuth App, claves y destinatario. La [configuración](../../cloudflare/revision/wrangler.jsonc)
-   no activa workers.dev, vistas previas ni cron. Comprobar el acceso y la denegación
-   antes de incorporar datos reales. Nunca copiar las decisiones del piloto.
-2. Configurar en Actions la variable `REVISION_ORIGIN` y el secreto `REVISION_DELIVERY_KEY`
-   para la entrega y la vinculación en el entorno `alarma-correo`. El destino individual
-   `ALARMA_EMAIL_TO` debe coincidir con `REVISION_EDITOR`. No reutilizar las claves del
-   video, del panel, de Browser Run o del despacho. El envío Gmail no recibe esta clave.
-3. Solo después de validar el recorrido y con autorización, activar `REVISION_PRIVADA=1`
-   para la siguiente alarma. Si no se recibe o vincula la semana, el aviso normal continúa
-   sin botón. No cambiar horarios, `ORDO_CORREO`, reglas de cobertura ni envío único.
-   Para desactivar, quitar la variable de activación, retirar la ruta y revocar las claves.
+1. Para actualizar solo la vista, desde `cloudflare/revision` usar `npm test`,
+   `npx wrangler deploy --env diaria --dry-run` y, con autorización, el mismo comando
+   sin `--dry-run`. La [configuración diaria](../../cloudflare/revision/wrangler.jsonc)
+   usa workers.dev sin previews ni cron. Mantener `REVISION_DIARIA=1` y no configurar
+   `REVISION_SAMPLE_RUN`. La bandeja `dios-hoy-diaria` no lee los dos pilotos: un ID
+   ficticio mayor que el de Actions podría impedir la entrega por control de versiones.
+2. En Actions, `REVISION_ORIGIN` coincide con el origen HTTPS del Worker y
+   `REVISION_PRIVADA=1` habilita el enlace. La misma `REVISION_DELIVERY_KEY` se
+   configura en el Worker, el repositorio (entrega) y el entorno `alarma-correo`
+   (vinculación). Rotar las tres juntas. El destinatario individual `ALARMA_EMAIL_TO`
+   debe coincidir con `REVISION_EDITOR`. No reutilizar las claves del video, del
+   panel, de Browser Run o del despacho. El paso que envía Gmail no recibe esta clave.
+3. **Si el aviso llega sin enlace:** revisar en Actions los pasos «Entregar la semana»
+   de la máquina que completó la lectura y «Vincular la revisión» de correo. La entrega
+   y la vinculación requieren HTTP 201. Un 403 sin sesión en la API de lectura es
+   normal. Un 403 en la entrega requiere revisar origen, firma y hora; en la vinculación
+   verificar también el destinatario. Un 409 requiere revisar la versión, no forzarla.
+   No volver al Ordo ni reenviar el aviso. Si falta una miniatura, revisar los conteos
+   de Actions: primero distinguir filas del listado, fotos del detalle y JPEG producidos.
+4. Para suspender solo el botón en las próximas ejecuciones, quitar `REVISION_PRIVADA`
+   de Actions. No cambia un enlace ya entregado ni borra la semana vigente. No cambiar
+   horarios, `ORDO_CORREO`, reglas de cobertura ni envío único.
 
 ## Pruebas sin cuota
 

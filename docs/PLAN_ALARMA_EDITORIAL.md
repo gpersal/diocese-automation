@@ -34,18 +34,21 @@ verificaron técnicamente **mañana, pasado mañana y el tercer día** (D+1 a D+
 Los cuatro días lejanos pueden quedar sin verificar; seis fechas cualesquiera no bastan.
 Una incidencia editorial no provoca otro intento. Consultar la
 [matriz de turnos y entrega](runbook/ENTREGA_ORDO_CLOUDFLARE.md#turnos-y-entrega)
-para evaluar incidencias. La pantalla privada y el guardado de días siguen desactivados.
+para evaluar incidencias. La revisión privada está habilitada desde el 18/12 por la
+noche. El guardado en el panel sigue desactivado.
 Los domingos se contrasta la [plantilla del tiempo litúrgico](specs/revision_anticipada_dios_hoy.spec.md#entradas-y-reglas)
 en vez de asignar una persona. En Adviento se distingue el número de domingo. Se informa
 aparte la existencia del santo de esa fecha para otros años; nunca sustituye al diseño.
 
-| PR | Qué aporta | Estado al 16 de diciembre |
+| PR | Qué aporta | Estado al 18 de diciembre |
 | --- | --- | --- |
 | [#1](https://github.com/gpersal/diocese-automation/pull/1) | Lectura de siete días, entrega del Ordo desde Cloudflare a GitHub, cotejo con ACI y panel, informe y armado simulado | Fusionado |
 | [#2](https://github.com/gpersal/diocese-automation/pull/2) | Prueba manual aislada del correo con Gmail OAuth; no consulta fuentes ni programa el envío | Fusionado |
 | [#3](https://github.com/gpersal/diocese-automation/pull/3) | Tarjeta y fecha correctas en el Ordo, relevo de máquina antes del acceso y nombres de ACI junto al santo del Ordo | Fusionado |
-| [#4](https://github.com/gpersal/diocese-automation/pull/4) | Variantes por tiempo, aprobación privada sin publicar, correo visual, turnos de recuperación y caché diaria | Fusionado; Worker de entrega actualizado sin cron. Vista privada sin desplegar |
-| [#5](https://github.com/gpersal/diocese-automation/pull/5) | Disponibilidad del navegador, plantillas dominicales y santoral para otros años | Fusionado; entrega probada sin cron, sin escritura |
+| [#4](https://github.com/gpersal/diocese-automation/pull/4) | Variantes por tiempo, aprobación privada sin publicar, correo visual, turnos de recuperación y caché diaria | Fusionado; base de la revisión |
+| [#5](https://github.com/gpersal/diocese-automation/pull/5) | Disponibilidad del navegador, plantillas dominicales y santoral para otros años | Fusionado; alarma activa en solo lectura |
+| [#6](https://github.com/gpersal/diocese-automation/pull/6) | Celebraciones de Navidad e identificadores literales de fichas | Fusionado; cotejo diario pendiente de comprobar el 19 |
+| [#7](https://github.com/gpersal/diocese-automation/pull/7) | Enlace privado, destinatario, selección múltiple, miniaturas y acceso a fichas | Fusionado; conexión diaria habilitada, sin escritor |
 
 Decisión del 15 de diciembre: Cloudflare controla el inicio, comprueba cuota y lee el Ordo;
 GitHub recibe la semana al arrancar, consulta ACI, coteja el panel en solo lectura y prepara
@@ -70,11 +73,12 @@ queda pendiente y no bloquea la revisión.
 
 ### Fase 2.0: armado desde el correo
 
-**Piloto del 18 de diciembre, aún sin escritura.** El enlace del correo se probó en
-el emulador y el selector múltiple en un [Worker aislado](runbook/REVISION_PRIVADA.md)
-con datos ficticios. La autenticación directa con GitHub sustituye a Access:
-una cuenta autorizada por ID numérico, vinculada al destinatario. La entrega de
-Actions se firma por separado. Validar el ingreso real antes de activar el botón.
+**Revisión diaria habilitada el 18 de diciembre, aún sin escritura.** El enlace del
+correo se probó en el emulador; la cuenta autorizada entró al piloto con GitHub.
+La [bandeja diaria](runbook/REVISION_PRIVADA.md#producción) usa ese mismo acceso,
+sin heredar datos ni decisiones de los ensayos. El primer envío ordinario con el
+botón se comprobará el 19. La entrega y la vinculación al destinatario se firman
+por separado. Si cualquiera falla, se mantiene el aviso normal sin enlace.
 Priorizar el armado con las fichas
 e imágenes existentes antes de detectar el logo. Mostrar las miniaturas y permitir
 dejar una fecha fuera del grupo. Una futura advertencia de logo antiguo no impedirá
@@ -99,7 +103,8 @@ distingue los resultados previos del cotejo pendiente del 19.
 
 | Incidente (diciembre de 2026) | Causa y decisión | Verificación y estado |
 | --- | --- | --- |
-| La semana del 19 al 25 llegó con 0/8 miniaturas de Evangelio | El listado no mostraba fotos de las fichas; el detalle sí. Reutilizar lo visible o abrir solo fichas seleccionadas en la misma sesión. Nunca tomar logos de la cabecera. | [Muestra de 20 filas](https://github.com/gpersal/diocese-automation/actions/runs/50411122247), [dos detalles](https://github.com/gpersal/diocese-automation/actions/runs/50411297053) y [regresión local](../tests/panel_miniaturas.test.mjs). El [ensayo JPEG](https://github.com/gpersal/diocese-automation/actions/runs/50411970818) falló antes de leer las imágenes, durante el acceso al panel. Verificar la entrega en una lectura autorizada. |
+| La semana del 19 al 25 llegó con 0/8 miniaturas de Evangelio | El listado no mostraba fotos de las fichas; el detalle sí. Reutilizar lo visible o abrir solo fichas seleccionadas en la misma sesión. Nunca tomar logos de la cabecera. | [20 filas](https://github.com/gpersal/diocese-automation/actions/runs/50411122247), [dos detalles](https://github.com/gpersal/diocese-automation/actions/runs/50411297053) y [regresión](../tests/panel_miniaturas.test.mjs). Tras un fallo de conexión anterior a HTTP, [dos JPEG reales decodificados](https://github.com/gpersal/diocese-automation/actions/runs/50416311412). Verificar los totales de la semana en la próxima alarma. |
+| Riesgo al reutilizar el hostname del piloto | El identificador ficticio supera al real; comparar versiones en una sola bandeja podría rechazar el lote diario. Separar el almacenamiento, no desactivar el control de versiones. | [Prueba de cambio a la bandeja diaria](../cloudflare/revision/revision.test.mjs): los dos ensayos dejan de ser accesibles, no se heredan decisiones y se rechaza una entrega duplicada. |
 | Dos opciones de Juan 1, 1-18 | El editor confirmó el espaciado diferente. Agrupar por pasaje sin fusionar las fichas. Contrastar ilustración y texto desde los enlaces de detalle. | No elegir por espacio ni confundir el Evangelio de Navidad con la plantilla de Santos. |
 | El 16 no figuraba entre las próximas fechas | En UTC ya podía ser «hoy»; el selector repetía tarjetas. Leer solo la activa y comprobar su encabezado. | [Prueba de tarjeta activa](../tests/alarma_lectores.test.mjs). [Ensayo posterior de siete fechas](https://github.com/gpersal/diocese-automation/actions/runs/49821172272). |
 | El 17 se advertía falta de unicidad en Lucas | La alarma extendía el problema de una referencia ilegible a todas las fichas del libro. Con inventario reconciliado, una ficha distinta no invalida una coincidencia. Igual criterio para los nombres de santos. | [Citas con y sin filas ilegibles](../tests/test_alarma_revision.py) y [nombres, ausencias y propuesta](../tests/test_alarma_operativa.py). Corrección publicada sin depender de limpieza manual. |
