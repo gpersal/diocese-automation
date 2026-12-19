@@ -33,42 +33,32 @@ const url=root+"/agregar?date="+day;
 await page.goto(url); await page.waitForLoadState("networkidle");
 if(page.url()!==url) throw Error();
 const f=page.locator('main form');
-const controls=await f.evaluate((el,day)=>({
- buttons:[...el.querySelectorAll('button[type=submit],button:not([type])')].map(e=>e.innerText.trim().slice(0,30)),
- date:el.querySelector('#dailyItemDate').value===day,
- editor:el.querySelector('[contenteditable=true]').className.slice(0,60),
- hidden:[...el.querySelectorAll('[type=hidden]')].map(e=>e.name.slice(0,45)),
- selects:[...el.querySelectorAll('input[role=combobox]')].map(e=>[e.labels.length,e.closest('label')!==null,Array.from({length:6},(_,i)=>{let p=e;for(let n=0;n<=i;n++)p=p?.parentElement;return p?.querySelectorAll('label').length})])
-}),day);
-console.log("INFO forma",JSON.stringify(controls));
+const labels=["Lucas 1, 67-79","San Viator","Morado"];
 for(let i=0;i<3;i++){
- stage="campo"+i; const box=f.getByRole('combobox').nth(i);
- await box.click();await page.waitForTimeout(350);
- const opts=page.getByRole("option");
- console.log("INFO op",i,JSON.stringify(await opts.evaluateAll((rows,i)=>({
- n:rows.length, match:rows.filter(n=>i===0?/Juan\s+1,\s*1-18/.test(n.textContent):i===1?/San Viator/i.test(n.textContent):/Morado/i.test(n.textContent)).map(n=>({literal:/^(?:Juan 1, ?1-18|San Viator|Morado)$/i.test(n.textContent.trim()),hasChild:n.children.length,spaced:n.textContent.includes(", "),len:n.textContent.length})),
- options:i===2?rows.map(n=>n.textContent.trim().slice(0,19)).slice(0,14):undefined,
- shape:rows[0]&&[...rows[0].attributes].map(a=>a.name), textSpans:rows[0]&&[...rows[0].children].map(c=>c.tagName)
- }),i)));
- await box.press("Escape");
+ stage="campo"+i;const box=f.getByRole('combobox').nth(i);await box.click();
+ const opts=page.getByRole("option");await opts.first().waitFor();
+ const values=await opts.evaluateAll(os=>os.map(o=>o.textContent));
+ const wanted=values.findIndex(s=>s.trim()===labels[i]);
+ if(i===0)console.log("INFO variantes",JSON.stringify(values.filter(s=>/^Juan\s+1\s*,\s*1\s*[-–]\s*18/i.test(s.trim())).map(t=>[t.length,t.replace(/[^ ,\-\d]/g,"x").slice(0,19)])));
+ console.log("INFO option",i,values.length,wanted>=0);
+ if(wanted<0) {await box.press("Escape");continue;}
+ await opts.nth(wanted).click();
+ console.log("INFO selected",i,JSON.stringify(await box.evaluate((n,want)=>{
+ let parent=n;for(let j=0;j<6;j++)parent=parent.parentElement;
+ return [parent.querySelector("label")?.textContent?.slice(0,20),[...parent.querySelectorAll('*')].filter(c=>c.textContent===want).map(c=>[c.localName,c.className.slice(0,55)]),[...parent.querySelectorAll('input')].map(c=>[c.type,c.name,c.value.length])];},labels[i])));
 }
-stage="readback";
-await page.goto(root);await page.waitForLoadState("networkidle");
-await page.locator('main section').getByRole("button",{name:"18",exact:true}).first().click();
-const links=await page.locator('main a[href]').evaluateAll(a=>a.map(x=>x.href));
-for(const [kind,suffix] of [["gospel","/evangelios-y-santo/evangelium"],["saint","/evangelios-y-santo/sanctus"],["editor","/editar"]]){
- const href=links.find(s=>s.startsWith(root+"/")&&s.endsWith(suffix)&&/^[a-f0-9-]{36}$/.test(s.slice(root.length+1,-suffix.length)));
- if(!href)continue;
- await page.goto(href); if(page.url()!==href)continue;await page.waitForLoadState("networkidle");
- console.log("INFO read",kind,JSON.stringify(await page.locator("main").evaluate((m,kind)=>{
- const title=[...m.querySelectorAll('h1,h2,h3,h4,h5,h6')].find(h=>/^(Evangelios actuales|Santo asignado)$/i.test(h.innerText.trim()));
- const r=title?.parentElement?.parentElement;
- const safeUrl=u=>u.replace(/[a-f0-9-]{16,}|\d+/gi,"_").split("?")[0];
- return {
- links:[...m.querySelectorAll('a[href]')].slice(0,8).map(a=>safeUrl(a.getAttribute("href"))).filter(s=>s.startsWith("/espiritualidad/dios-hoy")),
- structure:r&&[...r.querySelectorAll('a,button,form,input,h2,h3,h4,p,span')].slice(0,13).map(n=>[n.tagName,n.type||"",n.name||"",n.id?.length||0,n.textContent.length,n.value?.length||0,n.getAttribute("href")?.includes("/espiritualidad/")||false]),
- form:kind==="editor"&&[...m.querySelectorAll("input")].map(n=>[n.name,n.value.length])
- };
- },kind)));
-}
+stage="relleno";
+await f.locator("#dailyItemTitle").fill("Jueves de la IV semana de Adviento");
+await f.locator("#dailyItemReflectionAuthor").fill("Monseñor Autor Ejemplo");
+await f.locator(".ql-editor").click();await page.keyboard.insertText("Reflexión del día:");await page.waitForTimeout(400);
+console.log("INFO json",JSON.stringify(await f.evaluate(el=>[...el.querySelectorAll('input[type=hidden]')].map(n=>[n.name,n.value.length,n.value.includes('Reflexión del día:')]))));
+stage="aislado";
+// No outbound requests at any point in this stage. Observe only field presence.
+await ctx.setOffline(true);
+await page.route("**/*",async route=>{
+ const req=route.request();const u=new URL(req.url());const data=req.postData()||"";
+ if(req.method()==="POST")console.log("INFO local",JSON.stringify([u.origin===new URL(url).origin,u.pathname.replace(/[a-f0-9-]{10,}/g,"_").slice(0,59),u.search===new URL(url).search,!!req.headers()["next-action"],req.headers()['content-type']?.split(";")[0],["dailyItemDate","dailyItemTitle","editorContent","editorDeltaContent","Reflexión del día:","dailyItemReflectionAuthor"].map(n=>data.includes(n)),[...data.matchAll(/name="([a-zA-Z0-9_]+)"/g)].map(m=>m[1].replace(/[a-f0-9]{8,}/gi,"_").slice(0,55)).slice(0,28)]));
+ await route.abort();
+});
+await f.getByRole("button",{name:"Agregar día",exact:true}).click({timeout:3500,noWaitAfter:true}).catch(()=>{});await page.waitForTimeout(1400);
 } catch(e){console.log("INFO fallo",stage,e.name);process.exitCode=1;}finally{await browser.close();}
