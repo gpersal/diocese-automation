@@ -2,6 +2,27 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-19: primer correo diario con revisión privada
+
+- [x] [Alarma de las 06:30](https://github.com/gpersal/diocese-automation/actions/runs/50482045168):
+  7/7 fechas verificadas (20 al 26), semana entregada y destinatario vinculado.
+  Gmail aceptó el aviso y el editor abrió la vista. No hubo escritura en el panel.
+- [x] **San Viator, 24/12:** la ficha existe y el editor confirmó que tiene imagen.
+  Actions informó 8/8 miniaturas de Evangelio y 5/6 de Santos (`sin_imagen: 1`).
+  El listado no aportó esa foto. Para seleccionar las que se recuperarían desde
+  el detalle se usaba el cotejo preliminar, anterior a la búsqueda dirigida
+  que confirmó que faltaba la ficha alternativa de Santa Paola Elisabetta Cerioli.
+  Una vez hecho el cotejo completo, San Viator fue la única ficha disponible.
+  La regresión local reproduce ese orden y verifica que, al seleccionar las fotos
+  después de la búsqueda, el JPEG llega al lote privado. Sin nueva lectura real.
+- [ ] Publicar la corrección de miniaturas y verificarla en una corrida ordinaria
+  posterior. No repetir la alarma ni regenerar el correo del 19 por una imagen.
+- [ ] **Armado pendiente.** Confirmar hoy solo registra una decisión temporal
+  en Cloudflare. No ejecuta ni encola escrituras y la decisión caduca a medianoche
+  de Bogotá. Para habilitar el guardado, revalidar fecha libre, Evangelio y santo
+  seleccionados, evitar duplicados y volver a leer el registro antes de indicar
+  «día creado». Las aprobaciones de solo lectura no se reutilizan para publicar.
+
 ## 2026-12-18: fase 2.0, decisiones y propuesta de ejecución
 
 - [x] [PR #7](https://github.com/gpersal/diocese-automation/pull/7) fusionado en
@@ -22,12 +43,7 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   válida pero cuerpo vacío de datos (`{}`) 400, sin crear un lote. Pasaron las
   51 pruebas locales focalizadas (13 de interfaz y turnos, 35 Python, 3 de miniaturas).
   Ordo `6a5f2f09` y turnos intactos. Sin Browser Run ni correo adicional al conectar.
-- [ ] **19/12 a partir de las 06:30, Bogotá: primera comprobación diaria.** Revisar
-  en Actions los totales de miniaturas de cada catálogo, entrega y vinculación.
-  Verificar en Gmail el botón y abrir la semana del 20 al 26 con GitHub antes de
-  medianoche. Comparar las dos ilustraciones de Juan si aparecen ambas fichas.
-  No repetir el envío. Los respaldos de las 07:30 y 08:30 no se activan por
-  miniaturas ausentes ni por pendientes editoriales si Gmail aceptó el correo.
+- [x] **19/12 a las 06:30, Bogotá:** primera comprobación diaria registrada arriba.
 - [ ] **Día 19:** en la lectura del 18, fichas disponibles, día sin armar.
   Confirmar en el panel antes del video, que necesita el Evangelio ya asignado.
   Un día libre verificado no bloquea el correo. El aviso del 19 revisa del 20

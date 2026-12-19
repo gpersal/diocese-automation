@@ -54,7 +54,9 @@ comprobar el resultado tras guardar. Nunca afirmar «día creado» con la sola c
   Limita el lote a 900 000 bytes. El temporal del runner
   tiene modo 0600, se elimina tras la entrega y no se sube como artefacto.
 - [El lector](../../scripts/panel_index_playwright.mjs) reutiliza el listado y la
-  sesión de solo lectura. Si falta la foto, abre el enlace de detalle de cada ficha
+  sesión de solo lectura. Seleccionar las fichas después de terminar la búsqueda
+  dirigida: esta puede resolver cuál santo es elegible. Si falta la foto, abrir el
+  enlace de detalle de cada ficha
   seleccionada una sola vez, con prioridad para variantes, máximo 21 rutas y 65 s
   en total. Exige la ruta exacta, una ilustración visible en una figura del contenido
   principal y concordancia con el título. No abre edición ni busca enlaces de medios.

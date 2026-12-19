@@ -532,6 +532,7 @@ def main():
     parser.add_argument("--directory", type=Path)
     parser.add_argument("--dates", action="store_true")
     parser.add_argument("--preliminary", action="store_true")
+    parser.add_argument("--preview-paths", action="store_true")
     parser.add_argument("--check-remote", action="store_true")
     parser.add_argument("--check-panel", action="store_true")
     args = parser.parse_args()
@@ -542,10 +543,13 @@ def main():
               ("ordo", "aci", "catalogue", "assignments", "targeted", "diagnostics")]
     private = (os.environ.get("ALARMA_REVISION_PRIVADA") == "1" and args.check_remote
                and not args.preliminary and not args.check_panel)
-    preview = args.preliminary and os.environ.get("ALARMA_REVISION_PRIVADA") == "1"
+    preview = args.preview_paths and os.environ.get("ALARMA_REVISION_PRIVADA") == "1"
     reviews = [] if private or preview else None
     report = build(args.as_of, *inputs, author=os.environ.get("DIOCESIS_AUTHOR_NAME", "").strip(),
                    reviews=reviews)
+    if args.preview_paths:
+        print(json.dumps(alarma_revision.preview_paths(reviews or [])))
+        return
     if args.check_panel:
         print("Domingos por categoría:", sunday_inventory(list_rows(inputs[2], "santos")))
         for kind, stage in report["catalogue_stage"].items():
@@ -564,8 +568,6 @@ def main():
             {**item, "status": "sin_verificar"} for day in report["days"]
             for item in day["catalogue"] + day.get("future_saints", [])
             if item["status"] not in {"encontrado", "ambiguo"}]}
-        if preview:
-            preliminary["preview_paths"] = alarma_revision.preview_paths(reviews)
         (args.directory / "preliminary.json").write_text(json.dumps(preliminary), encoding="utf-8")
     else:
         if args.check_remote:

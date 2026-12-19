@@ -138,7 +138,7 @@ async function main(dir, asOf, ...dates) {
       }),
       busqueda: async () => {
         execFileSync("python3", ["scripts/alarma_operativa.py", "--as-of", asOf, "--directory", dir, "--preliminary"],
-          { env: { PATH: process.env.PATH, ALARMA_REVISION_PRIVADA: process.env.ALARMA_REVISION_PRIVADA }, timeout: 15000 });
+          { env: { PATH: process.env.PATH }, timeout: 15000 });
         const { items } = JSON.parse(await readFile(path("preliminary"), "utf8"));
         if (items.length) await withPage(155_000, page => searchPanel(page, path("preliminary"), path("targeted")));
       },
@@ -153,7 +153,10 @@ async function main(dir, asOf, ...dates) {
     // Optional artwork must not change coverage, trigger another login or block Gmail.
     if (inventory && process.env.ALARMA_REVISION_PRIVADA === "1") {
       try {
-        const { preview_paths: paths } = JSON.parse(await readFile(path("preliminary"), "utf8"));
+        // Directed searches can narrow the saint candidates after the preliminary pass.
+        const paths = JSON.parse(execFileSync("python3",
+          ["scripts/alarma_operativa.py", "--as-of", asOf, "--directory", dir, "--preview-paths"],
+          { env: { PATH: process.env.PATH, ALARMA_REVISION_PRIVADA: "1" }, encoding: "utf8", timeout: 15000 }));
         if (paths?.length) {
           await withPage(70_000, page => readPreviewDetails(page, inventory, paths)).catch(() => {});
           await writeFile(path("catalogue") + ".tmp", JSON.stringify(inventory), { mode: 0o600 });
