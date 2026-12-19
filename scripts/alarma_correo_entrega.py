@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 
 from gmail_alarma import GmailError, gmail_settings, send_email
 from alarma_correo_html import render
+from alarma_revision_enlace import review_url
 
 
 def deliver(env, today, transport=send_email):
@@ -51,10 +52,14 @@ def deliver(env, today, transport=send_email):
         subject = f"[PRUEBA] Dios Hoy | {status} del {base}"
     body = f"Fechas verificadas: {len(verified)}/7. Las tres próximas fechas están verificadas.\n\n" + body
     link = "https://github.com/gpersal/diocese-automation/actions/runs/" + env["GITHUB_RUN_ID"]
+    review = review_url(env)
+    if review:
+        body += ("\n\nRevisar y seleccionar días: " + review +
+                 "\nSolo revisión privada hasta medianoche de Bogotá. No se crearán días.")
     options = {}
     if week:
         try:
-            html = render(week, base, link, complete, verified)
+            html = render(week, base, link, complete, verified, review=review)
             if len(html.encode()) < 94000:
                 options["html"] = html
         except (KeyError, ValueError, TypeError, IndexError, AttributeError):

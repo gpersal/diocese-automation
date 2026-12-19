@@ -4,6 +4,9 @@ const text = value => typeof value === "string" && value.length <= 320;
 const filled = value => text(value) && value.trim().length > 0;
 const image = value => value === "" || (typeof value === "string" && value.length <= 48000 &&
   /^data:image\/jpeg;base64,[\w+/]+=*$/.test(value));
+const detail = (path, kind) => path === undefined || (text(path) &&
+  path.startsWith("/espiritualidad/" + kind + "/") &&
+  /^\/espiritualidad\/(?:evangelios|santos)\/(?:[0-9]+|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})$/i.test(path));
 
 export function bogota(now) {
   return new Intl.DateTimeFormat("sv-SE", { timeZone: "America/Bogota" }).format(now);
@@ -16,9 +19,11 @@ function validDay(d, date) {
     && list(d.reasons) && d.calendar && list(d.calendar.gospel) && list(d.calendar.saint)
     && text(d.calendar.status) && typeof d.calendar.day_observed === "boolean"
     && Array.isArray(d.saints) && d.saints.every(s => text(s?.name) && text(s.status))
-    && (!d.saint || (key(d.saint.key) && text(d.saint.name) && image(d.saint.image)))
+    && (d.aci === undefined || (Array.isArray(d.aci) && d.aci.every(a => filled(a?.name) && text(a.path)
+      && /^\/santo\/[0-9]+\/[a-zA-Z0-9_-]+\/?$/.test(a.path))))
+    && (!d.saint || (key(d.saint.key) && text(d.saint.name) && image(d.saint.image) && detail(d.saint.detail, "santos")))
     && Array.isArray(d.options) && d.options.every(o => key(o?.key) && text(o.name)
-      && image(o.image) && text(o.reference) && typeof o.literal === "boolean");
+      && image(o.image) && text(o.reference) && typeof o.literal === "boolean" && detail(o.detail, "evangelios"));
 }
 
 export function accept(batch, previous, now) {
@@ -49,4 +54,14 @@ export function decision(batch, action, previous, actor, now) {
   if (action.state === "confirmada" && !day.options.some(o => o.key === action.choice)) return null;
   return { run: batch.run, date: day.date, state: action.state, choice: action.choice || "",
     saint: day.saint.key, actor, at: now.toISOString() };
+}
+
+export function decisionsFor(batch, request, saved, actor, now) {
+  const { items, state, run } = request;
+  if (!Array.isArray(items) || !items.length || items.length > 7 ||
+      (state === "pendiente" && items.length !== 1) ||
+      new Set(items.map(item => item?.date)).size !== items.length) return null;
+  const records = items.map(item => decision(batch, { ...item, run, state },
+    saved[item?.date], actor, now));
+  return records.every(Boolean) ? records : null;
 }

@@ -20,7 +20,7 @@ jobs:
       - run: npm ci --no-audit --no-fund && npx playwright install chromium
       - name: Comprobar casos locales
         run: node --test tests/panel_miniaturas.test.mjs
-      - name: Comprobar dos miniaturas en memoria sin guardar contenido ni publicar
+      - name: Verificar JPEG con acceso acotado en solo lectura
         env:
           DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
           DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}

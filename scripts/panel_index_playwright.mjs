@@ -580,9 +580,9 @@ export async function readPreviewDetails(page, inventory, paths, budgetMs = 65_0
       }
     }
   }
-  for (const path of new Set(paths)) {
+  for (const path of new Set(paths.slice(0, 21))) {
     const row = records.get(path);
-    if (!row || row.preview || row.preview_status === "varias") continue;
+    if (!row || row.preview) continue;
     if (Date.now() >= deadline || page.isClosed()) break;
     const url = ADMIN_ORIGIN + path;
     try {
@@ -623,6 +623,7 @@ export async function readPreviewDetails(page, inventory, paths, budgetMs = 65_0
       if (row.preview) delete row.preview_status;
     } catch (error) {
       row.preview_status = error.name === "TimeoutError" ? "espera" : "conversion";
+      if (page.url() !== url) break;
     }
   }
 }
