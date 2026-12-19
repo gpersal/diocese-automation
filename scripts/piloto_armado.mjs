@@ -26,6 +26,21 @@ async function inspect(type) {
   console.log("INFO",type,JSON.stringify(elements));
 }
 
+stage="yaExiste";
+const evidence={};
+try{
+ const old=await readDay(page,"2026-12-19",[],{evidence});
+ if(old.status==="presente" && evidence.edit){
+ await page.goto(evidence.edit);await inspect("editar");
+ await page.goto(evidence.edit.replace(/\/editar$/, "/evangelios-y-santo/evangelium")); 
+ const h=page.getByText("Evangelios actuales",{exact:true});
+ await h.waitFor({timeout:3000});
+ const entry=h.locator("..").getByRole("button").first();
+ await entry.click({timeout:2500});
+ await page.getByText("Editar reflexión",{exact:true}).click({timeout:2500});
+ await inspect("reflexion");
+ }
+}catch(e){console.log("INFO anterior",!!evidence.edit,e.name);}
 const day="2026-12-24";
 stage="form";
 if((await readDay(page,day)).status!=="faltante")throw Error();
@@ -57,7 +72,11 @@ stage="aislado";
 await ctx.setOffline(true);
 await page.route("**/*",async route=>{
  const req=route.request();const u=new URL(req.url());const data=req.postData()||"";
- if(req.method()==="POST")console.log("INFO local",JSON.stringify([u.origin===new URL(url).origin,u.pathname.replace(/[a-f0-9-]{10,}/g,"_").slice(0,59),u.search===new URL(url).search,!!req.headers()["next-action"],req.headers()['content-type']?.split(";")[0],["dailyItemDate","dailyItemTitle","editorContent","editorDeltaContent","Reflexión del día:","dailyItemReflectionAuthor"].map(n=>data.includes(n)),[...data.matchAll(/name="([a-zA-Z0-9_]+)"/g)].map(m=>m[1].replace(/[a-f0-9]{8,}/gi,"_").slice(0,55)).slice(0,28)]));
+ if(req.method()==="POST"){
+const fd=await new Response(req.postDataBuffer(),{headers:{"content-type":req.headers()["content-type"]}}).formData();
+console.log("INFO forma",JSON.stringify(Array.from(fd,([k,v])=>[k,k.endsWith("ReflectionText")?v.replace(/[^<>{}:,\[\]" ]/g,"x").slice(0,200):v.length,/^[0-9a-f-]{36}$/.test(v), v.includes("Reflexión del día:")])));
+}
+if(req.method()==="POST")console.log("INFO local",JSON.stringify([u.origin===new URL(url).origin,u.pathname.replace(/[a-f0-9-]{10,}/g,"_").slice(0,59),u.search===new URL(url).search,!!req.headers()["next-action"],req.headers()['content-type']?.split(";")[0],["dailyItemDate","dailyItemTitle","editorContent","editorDeltaContent","Reflexión del día:","dailyItemReflectionAuthor"].map(n=>data.includes(n)),[...data.matchAll(/name="([a-zA-Z0-9_]+)"/g)].map(m=>m[1].replace(/[a-f0-9]{8,}/gi,"_").slice(0,55)).slice(0,28)]));
  await route.abort();
 });
 await f.getByRole("button",{name:"Agregar día",exact:true}).click({timeout:3500,noWaitAfter:true}).catch(()=>{});await page.waitForTimeout(1400);
