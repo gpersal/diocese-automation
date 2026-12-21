@@ -1,6 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createDay, unchanged, validatePost } from "../scripts/armado_confirmado.mjs";
+import { createDay, unchanged, validatePost, preflight } from "../scripts/armado_confirmado.mjs";
+
+test("permite comprobar el formulario tras espera transitoria, nunca ante rechazo", async () => {
+  for (const [stage, status, retry, allowed] of [["conexion",0,true,true],["http",403,false,false],
+    ["desafio",403,true,false],["http",200,false,true]]) {
+    assert.equal(await preflight(async () => ({stage,status,retry,ok:status===200,ms:1})),allowed);
+  }
+});
+
+test("un día presente no depende de la disponibilidad de miniaturas ni permite otra alta", async () => {
+  assert.equal(await createDay(null,day,base,{}, {
+    readDay:async()=>({status:"presente"})
+  }), "existente");
+});
 
 const base = new Intl.DateTimeFormat("sv-SE", {timeZone:"America/Bogota"}).format(new Date());
 const date = new Date(Date.parse(base) + 86400000).toISOString().slice(0,10);

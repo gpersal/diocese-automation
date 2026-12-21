@@ -17,7 +17,7 @@ const saintLabel = day => day.date.endsWith("-12-25") ? "Plantilla de Navidad" :
 const stages = {
   en_cola: "En cola", procesando: "Verificando en el panel",
   creado_verificado: "Creado y verificado", existente: "Ya existe · sin cambios",
-  no_verificado: "No se creó · revisar propuesta", sin_entrega: "Orden sin acuse · revisar",
+  no_verificado: "Sin envío desde esta orden · comprueba si el día ya existe en el panel", sin_entrega: "Orden sin acuse · revisar",
   guardado_no_confirmado: "Guardado sin confirmar · comprueba el panel",
   incierto: "Sin resultado · comprueba el panel",
 };

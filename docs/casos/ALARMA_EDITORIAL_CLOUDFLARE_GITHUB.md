@@ -5,6 +5,16 @@ Este documento explica las decisiones. El [plan de la alarma](../PLAN_ALARMA_EDI
 fija los límites y el [ToDo](../TODO.md) registra el estado operativo. Ningún escenario
 descrito aquí autoriza una ejecución, un cambio de permisos ni una publicación.
 
+## Incidente posterior: 21 de diciembre
+
+La propuesta de las 10:27 observó una fecha libre. La orden de las 10:33
+informó no_verificado tras 15,83 s de script. Es compatible con el sondeo de
+15 s, no una prueba del motivo: el registro anterior no distinguía las etapas.
+A las 10:42 y 10:44 el martes ya estaba presente y las dos fichas coincidían.
+Un estado de la orden no es un estado actual del calendario ni una prueba de
+autoría. Conservar el bloqueo y releer antes de cualquier nueva acción.
+Ver [evidencia](../TODO.md#2026-12-21-cobertura-real-y-creación-con-aprobación-expresa).
+
 ## El caso en un minuto
 
 Necesitábamos saber con una semana de anticipación qué evangelios, santos y días estaban

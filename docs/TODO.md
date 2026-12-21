@@ -4,6 +4,24 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 
 ## 2026-12-21: cobertura real y creación con aprobación expresa
 
+- [x] El editor confirmó recepción del correo de las 10:27. Solo consta una
+  [orden para el martes 22](https://github.com/gpersal/diocese-automation/actions/runs/50835221491),
+  a las 10:33. Resultado no_verificado, sin alta enviada desde ese proceso.
+  Cloudflare Analytics 10:33 a 10:34 Bogotá: 6 solicitudes de revisión y 1 del
+  servicio de entrega, 0 errores de ejecución; telemetría detallada HTTP 403.
+- [x] [Primera lectura](https://github.com/gpersal/diocese-automation/actions/runs/50836908535)
+  y [cotejo literal](https://github.com/gpersal/diocese-automation/actions/runs/50837393728):
+  martes presente, Lucas 1, 46-56 y Santa Clotilde. Un registro por tipo en
+  catálogos completos, coincidencia literal en ambos. No volver a crear.
+  No hay evidencia sobre quién hizo el alta. No se usó Browser Run ni se escribió.
+- [x] Corrección local: mensaje sin inferir ausencia, diagnóstico por etapa,
+  acceso protegido tras fallo transitorio del sondeo y fecha existente antes de
+  comparar fotos. Pasaron 5 pruebas del armado y 14 de interfaz y turnos.
+- [ ] Publicar tras revisión y validar la siguiente alta autorizada. No repetir
+  la orden del martes. Ver [procedimiento](runbook/ENTREGA_ORDO_CLOUDFLARE.md#comprobar-una-orden).
+- [ ] [Logo](branding/IMAGENES_GENERACION.md#auditoría-futura-del-logo): confirmar
+  referencia vigente y reunir ejemplos antiguos. Aviso privado no bloqueante.
+
 - [x] [Domingo 20](https://github.com/gpersal/diocese-automation/actions/runs/50619465224)
   y [lunes 21](https://github.com/gpersal/diocese-automation/actions/runs/50791088133):
   Gmail aceptó un aviso cada día; ambos respaldos de cada mañana se detuvieron.

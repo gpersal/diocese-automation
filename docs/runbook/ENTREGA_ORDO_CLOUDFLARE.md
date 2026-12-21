@@ -5,6 +5,22 @@ de la alarma; GitHub lee el panel y envía el correo. Desplegar no ejecuta una p
 No usar a la vez la [ruta A](PILOTO_ALARMA_EDITORIAL.md) ni el piloto nativo. El respaldo del
 video conserva su código, sus permisos y su horario. El Mac no participa en la rutina.
 
+## Comprobar una orden
+
+1. Identificar la fecha y la ejecución de «Crear fechas confirmadas», no la
+   alarma ni el correo. No relanzar el trabajo ni reutilizar el ticket.
+2. Comparar la hora de Bogotá con las métricas de ambos Workers. Éxito de
+   ejecución no significa éxito HTTP ni alta. No publicar secretos, tickets,
+   capturas de sesión ni datos de las fichas en logs.
+3. Distinguir no_verificado (la orden no envió el alta), existente (sin
+   modificación), guardado_no_confirmado (pudo enviarse) y creado_verificado
+   (acuse y relectura). Si falta acuse o estado, tratar como incierto.
+4. Leer de nuevo la fecha en el calendario y sus dos asociaciones. Comparar
+   la cita literal, incluido espaciado y variante, y el nombre del santo o
+   plantilla con lo aprobado. No deducir quién creó un registro por su presencia.
+   Si existe, no crear de nuevo. Si difiere, revisión humana. Si falta, exigir
+   nueva propuesta vigente y aprobación explícita, nunca reenvío automático.
+
 ## Qué sucede en una revisión
 
 1. Un disparo autorizado inicia `diocesis-ordo-semanal` con identificador `ordo-AAAA-MM-DD`

@@ -9,6 +9,17 @@ Las especificaciones de generación se aplican a las imágenes nuevas de la fase
 **Pendiente, independiente de la alarma.** El objetivo es preparar una lista privada
 de imágenes por actualizar en ambos catálogos, no sustituirlas automáticamente.
 
+**Revisión técnica del 21/12/2026.** Hay dos PNG locales de 1509 x 1600
+(original y derivado transparente), no dos generaciones del logo. Confirmar
+que representan el vigente y registrar permisos antes de distribuirlos. La
+miniatura JPEG de detalle mide como máximo 320 x 200. Comparar en el navegador
+de GitHub sobre la foto ya cargada antes de reducirla, no sobre la cabecera.
+Usar varias escalas y una máscara de transparencia. Calibrar con ejemplos
+etiquetados de ambos catálogos y medir falsos positivos y negativos en imágenes
+distintas a las de calibración. No confundir escudo histórico con ausencia
+sin una referencia histórica. Solo mostrar una advertencia privada; no
+añadir consultas al Ordo ni bloquear el armado.
+
 1. Obtener el escudo vigente aprobado por la Diócesis y ejemplos de versiones anteriores.
    Probar con imágenes conocidas con y sin escudo, a distintos tamaños, posiciones y niveles
    de compresión. Incluir recortes y fondos que dificulten el reconocimiento.

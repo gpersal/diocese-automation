@@ -2,7 +2,10 @@
 
 **Para explicar o retomar el proyecto:** [caso de estudio y lecciones aprendidas](casos/ALARMA_EDITORIAL_CLOUDFLARE_GITHUB.md).
 **Antes de retomar un fallo:** [registro de incidencias y prevención](#registro-de-incidencias-y-prevención).
-**Estado vigente:** alarma diaria activa en solo lectura. Ver la [guía de operación](runbook/ENTREGA_ORDO_CLOUDFLARE.md#turnos-y-entrega).
+**Estado vigente:** la alarma diaria sigue en lectura. La creación es una orden
+independiente del editor. Ver [cómo verificar una orden](runbook/ENTREGA_ORDO_CLOUDFLARE.md#comprobar-una-orden).
+El correo confirma entrega de la propuesta, no publicación. Una fecha que ya
+existe se protege aunque la imagen o el catálogo hayan cambiado.
 
 ## Antecedentes de la activación
 

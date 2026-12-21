@@ -12,6 +12,13 @@ const id = item => item.detail.split("/").at(-1);
 const createUrl = date => root + "/agregar?date=" + date;
 const check = condition => { if (!condition) throw Error("evidencia_insuficiente"); };
 
+export async function preflight(probe = probeLogin) {
+  const access = await probe();
+  console.log("Sondeo del panel", access.stage, access.status, access.ms);
+  // A transient GET failure is not a rejected login. Let the guarded browser try once.
+  return access.ok || (access.retry && access.stage !== "desafio");
+}
+
 export function unchanged(day, inventory) {
   return ["evangelios","santos"].every(kind => {
     const gospel = kind === "evangelios";
@@ -136,15 +143,23 @@ export async function verify(page, day) {
 
 export async function createDay(page, day, base, inventory, ops = { readDay, fill, submit, verify }) {
   const state = { sent:false, ack:false };
+  let stage = "fecha";
   try {
-    check(base === today() && unchanged(day, inventory));
+    check(base === today());
     const before = await ops.readDay(page, day.date, [day.saint.name]);
     if (before.status === "presente") return "existente";
     check(before.status === "faltante" && !before.gospel.length && !before.saint.length);
+    stage = "catalogo";
+    check(unchanged(day, inventory));
+    stage = "formulario";
     const button = await ops.fill(page, day);
+    stage = "validacion_envio";
     await ops.submit(page, button, day, base, state);
   } catch { /* Re-read even after loss of the response. Never resubmit. */ }
-  if (!state.sent) return "no_verificado";
+  if (!state.sent) {
+    console.log(day.date, "sin envio", stage);
+    return "no_verificado";
+  }
   try {
     await ops.verify(page, day);
     if (state.ack) return "creado_verificado";
@@ -169,8 +184,10 @@ async function run() {
     console.log(day.date, result);
   }
   let browser;
+  let stage = "sondeo";
   try {
-    check((await probeLogin()).ok);
+    check(await preflight());
+    stage = "navegador";
     browser = await chromium.launch();
     const context = await browser.newContext({ locale:"es-CO", timezoneId:"America/Bogota",
       viewport:{ width:1400, height:900 }, serviceWorkers:"block" });
@@ -179,15 +196,22 @@ async function run() {
     await context.routeWebSocket("**/*", socket => socket.close());
     const page = await context.newPage();
     page.setDefaultTimeout(12000);
+    stage = "acceso";
     await loginPanelReadonly(page, () => {}, 2);
     phase = "read";
-    const inventory = await readPanelIndex(page, { maxItems:10000, readAttempts:1 });
+    stage = "catalogo";
+    const inventory = await readPanelIndex(page, { maxItems:10000, readAttempts:2 });
+    stage = "miniaturas";
     await readPreviewDetails(page, inventory, days.flatMap(d => [d.gospel.detail, d.saint.detail]));
+    stage = "orden";
     for (const day of days) {
       const result = await createDay(page, day, base, inventory);
       await report(day, result);
       if (result === "guardado_no_confirmado") break;
     }
+  } catch (error) {
+    console.error("Etapa interrumpida:", stage);
+    throw error;
   } finally {
     await browser?.close().catch(() => {});
     for (const day of pending) await report(day, "no_verificado");
