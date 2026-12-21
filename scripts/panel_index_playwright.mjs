@@ -613,7 +613,15 @@ export async function readPreviewDetails(page, inventory, paths, budgetMs = 65_0
         canvas.getContext("2d").drawImage(photo, 0, 0, canvas.width, canvas.height);
         for (const quality of [0.75, 0.55, 0.35]) {
           const preview = canvas.toDataURL("image/jpeg", quality);
-          if (preview.length <= 48000 && preview.startsWith("data:image/jpeg;base64,")) return { preview };
+          if (preview.length <= 48000 && preview.startsWith("data:image/jpeg;base64,")) {
+            // Scope to the approved picture and its editorial text, not the dashboard shell.
+            const figure = photo.closest("figure");
+            const scope = figure.closest("article") || figure.parentElement;
+            const copy = scope.cloneNode(true);
+            for (const n of copy.querySelectorAll("script,style,nav,aside,footer,button,time,[hidden],[role=status]")) n.remove();
+            const content = copy.textContent.normalize("NFC").replace(/\s+/g," ").trim();
+            return {preview,content};
+          }
         }
         return { preview_status: "tamano" };
       }, { url, title: row.title || row.name }, { polling: 150, timeout: Math.max(1, Math.min(4200, deadline - Date.now())) });
@@ -621,9 +629,9 @@ export async function readPreviewDetails(page, inventory, paths, budgetMs = 65_0
       await handle.dispose();
       if (page.url() !== url) break;
       // Keep only a digest of visible editorial text, never export the page.
-      const content = await page.locator("main").innerText({timeout:1500});
-      if (content.trim() && page.url() === url)
-        row.content_hash = createHash("sha256").update(content.trim()).digest("hex");
+      const {content} = result;
+      delete result.content;
+      if (content) row.content_hash = createHash("sha256").update(content).digest("hex");
       Object.assign(row, result);
       if (row.preview) delete row.preview_status;
     } catch (error) {
