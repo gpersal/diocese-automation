@@ -1,65 +1,28 @@
-name: Dios Hoy - Alarma editorial (solo resumen)
-
-on:
-  workflow_dispatch:
-  workflow_call:
-    secrets:
-      CLOUDFLARE_ACCOUNT_ID:
-        required: true
-      CLOUDFLARE_BROWSER_RUN_TOKEN:
-        required: true
-      DIOCESIS_USERNAME:
-        required: true
-      DIOCESIS_PASSWORD:
-        required: true
-
+name: Dios Hoy - Inspeccionar formulario sin escritura
+on: workflow_dispatch
 permissions:
   contents: read
-
-concurrency:
-  group: diocesis-alarma-editorial
-  cancel-in-progress: false
-
 jobs:
-  solo-resumen:
+  miniaturas:
+    if: >-
+      github.repository == 'gpersal/diocese-automation' &&
+      github.ref == 'refs/heads/codex/lectura-22-Fc9QO7LjH1' &&
+      github.actor_id == vars.ORDO_ACTOR_ID && github.run_attempt == 1
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 7
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '22'
-          cache: npm
-      - name: Leer el Ordo en Cloudflare Browser Run
-        timeout-minutes: 4
-        continue-on-error: true
+      - run: npm ci --no-audit --no-fund && npx playwright install chromium
+      - name: Comprobar casos locales
+        run: node --test tests/panel_miniaturas.test.mjs
+      - name: Comprobar controles visibles sin valores ni escritura
         env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_BROWSER_RUN_TOKEN: ${{ secrets.CLOUDFLARE_BROWSER_RUN_TOKEN }}
-        run: python3 scripts/alarma_lanzar.py --output "$RUNNER_TEMP/ordo-web.json"
-      - name: Preparar Chromium del panel en el runner de GitHub
-        id: browser
-        timeout-minutes: 4
-        continue-on-error: true
-        run: |
-          npm ci --no-audit --no-fund
-          npx playwright install chromium
-          node --input-type=module -e 'import { chromium } from "playwright"; const browser = await chromium.launch(); await browser.close()'
-      - name: Revisar santoral, catálogo y asignaciones en GitHub (solo lectura)
-        if: ${{ !cancelled() }}
-        env:
-          ALARMA_BROWSER_READY: ${{ steps.browser.outcome == 'success' && '1' || '0' }}
           DIOCESIS_AUTHOR_NAME: ${{ vars.DIOCESIS_AUTHOR_NAME }}
-          DIOCESIS_USERNAME: ${{ steps.browser.outcome == 'success' && secrets.DIOCESIS_USERNAME || '' }}
-          DIOCESIS_PASSWORD: ${{ steps.browser.outcome == 'success' && secrets.DIOCESIS_PASSWORD || '' }}
-        run: |
-          set -o pipefail
-          if [[ -n "$DIOCESIS_USERNAME" && -n "$DIOCESIS_PASSWORD" ]]; then
-            echo 'Ambos secrets del panel están disponibles.' >> "$GITHUB_STEP_SUMMARY"
-          fi
-          bash scripts/alarma_solo_resumen.sh | tee -a "$GITHUB_STEP_SUMMARY"
+          DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
+          DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
+        run: node scripts/piloto_armado.mjs
