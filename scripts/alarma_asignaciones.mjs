@@ -166,7 +166,7 @@ async function assigned(page, type, labels, empty, catalogue = []) {
   throw error;
 }
 
-export async function readDay(page, date, catalogue = [], { reuseCalendar = false, evidence } = {}) {
+export async function readDay(page, date, catalogue = [], { reuseCalendar = false, evidence, calendarOnly = false } = {}) {
   if (!reuseCalendar || page.url() !== origin + base) await navigate(page, origin + base);
   const stamp = new Date(date + "T12:00:00Z");
   const monthName = new Intl.DateTimeFormat("es-CO", { month: "long", timeZone: "UTC" }).format(stamp);
@@ -207,6 +207,7 @@ export async function readDay(page, date, catalogue = [], { reuseCalendar = fals
   const editId = edit && editPath.exec(edit.pathname)[1];
   const relationId = gospelUrl && relationLink.exec(gospelUrl.pathname)[1];
   if (editId && relationId && editId !== relationId) return { status: "ambiguo" };
+  if (calendarOnly) return { status: "presente" };
   if (evidence && editId && relationId) evidence.edit = edit.href;
   const relations = base + "/" + (editId || relationId) + "/evangelios-y-santo";
   let gospel = [];

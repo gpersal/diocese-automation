@@ -19,8 +19,16 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   comparar fotos. Pasaron 5 pruebas del armado y 14 de interfaz y turnos.
 - [ ] Publicar tras revisión y validar la siguiente alta autorizada. No repetir
   la orden del martes. Ver [procedimiento](runbook/ENTREGA_ORDO_CLOUDFLARE.md#comprobar-una-orden).
-- [ ] [Logo](branding/IMAGENES_GENERACION.md#auditoría-futura-del-logo): confirmar
-  referencia vigente y reunir ejemplos antiguos. Aviso privado no bloqueante.
+- [x] [Escudo vigente confirmado](branding/IMAGENES_GENERACION.md#auditoría-futura-del-logo):
+  revisión humana con miniaturas y enlace al detalle. Se descarta el detector.
+- [x] El editor descarta haber creado el martes. Autoría desconocida. Cambio
+  local: informar «Ya existe · sin cambios» antes del catálogo y volver a leer
+  cada fecha libre antes del formulario. 24 pruebas locales aprobadas.
+- [x] [Sondeo sin conexión](https://github.com/gpersal/diocese-automation/actions/runs/50839382715):
+  no hubo autenticación; no demuestra que falte una fecha ni la causa del fallo anterior.
+- [x] [Relectura del 22 al 24](https://github.com/gpersal/diocese-automation/actions/runs/50839626027):
+  las tres fechas ya existen con un Evangelio y un santo cada una. Solo el 22
+  tuvo comparación literal previa. No solicitar otra alta para estas fechas.
 
 - [x] [Domingo 20](https://github.com/gpersal/diocese-automation/actions/runs/50619465224)
   y [lunes 21](https://github.com/gpersal/diocese-automation/actions/runs/50791088133):

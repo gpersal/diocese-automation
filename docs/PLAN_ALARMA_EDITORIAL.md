@@ -70,9 +70,9 @@ incluidos espacios y sufijo; el de un santo, su nombre literal en el panel. Las 
 normalizadas sirven para buscar, no sustituyen esos identificadores. Buscar por pasaje
 no basta para escoger entre [variantes de ilustración](specs/revision_anticipada_dios_hoy.spec.md#citas-y-variantes-editoriales).
 La [vista privada](runbook/REVISION_PRIVADA.md) reutiliza las imágenes actuales y registra
-la decisión por fecha sin publicar. El sufijo de la cita identifica la edición del tiempo
-litúrgico cuando existe. La [auditoría del logo](branding/IMAGENES_GENERACION.md#auditoría-futura-del-logo)
-queda pendiente y no bloquea la revisión.
+la decisión por fecha. Solo «Confirmar y crear» solicita el alta. El sufijo de la
+cita identifica la edición del tiempo litúrgico cuando existe. La [revisión del
+logo](branding/IMAGENES_GENERACION.md#auditoría-futura-del-logo) es visual.
 
 ### Fase 2.0: armado desde el correo
 
@@ -82,10 +82,8 @@ La [bandeja diaria](runbook/REVISION_PRIVADA.md#producción) usa ese mismo acces
 sin heredar datos ni decisiones de los ensayos. El primer envío ordinario con el
 botón se comprobará el 19. La entrega y la vinculación al destinatario se firman
 por separado. Si cualquiera falla, se mantiene el aviso normal sin enlace.
-Priorizar el armado con las fichas
-e imágenes existentes antes de detectar el logo. Mostrar las miniaturas y permitir
-dejar una fecha fuera del grupo. Una futura advertencia de logo antiguo no impedirá
-crear el día. Una variante sin resolver sí requiere selección.
+Mostrar las miniaturas y permitir dejar una fecha fuera del grupo. No automatizar
+la detección del escudo. Una variante sin resolver sí requiere selección.
 
 El destinatario autenticado abre la revisión desde el correo y confirma de una vez
 las fechas que elija. Cada una conserva su [aprobación y validación propias](specs/revision_anticipada_dios_hoy.spec.md#armado-con-fichas-existentes).

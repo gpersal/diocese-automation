@@ -376,6 +376,7 @@ test("el lector del panel confirma alta disponible, asociación y vacío sin evi
       assert.notEqual(content, null, path);
       return route.fulfill({ contentType: "text/html; charset=utf-8", body: '<main>' + content + '</main>' });
     });
+    assert.deepEqual(await readDay(page, "2026-12-12", [], {calendarOnly:true}), {status:"presente"});
     assert.deepEqual(await readDay(page, "2026-12-12"), {
       status: "presente", gospel: ["Mateo 5,13-16"], saint: ["San Juan de la Cruz"],
     });

@@ -1,6 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createDay, unchanged, validatePost, preflight } from "../scripts/armado_confirmado.mjs";
+import { createDay, unchanged, validatePost, preflight, filterFreeDates } from "../scripts/armado_confirmado.mjs";
+
+test("solo pasan fechas libres; fecha ocupada durante el cotejo no abre formulario", async () => {
+  const results = [];
+  const days = ["presente","ambiguo","error","faltante"].map(date => ({date}));
+  const free = await filterFreeDates(null, days, (d,r) => results.push(r), async (_,date) => {
+    if (date === "error") throw Error();
+    return {status:date};
+  });
+  assert.deepEqual(results,["existente","no_verificado","no_verificado"]);
+  assert.deepEqual(free,[days[3]]);
+});
 
 test("permite comprobar el formulario tras espera transitoria, nunca ante rechazo", async () => {
   for (const [stage, status, retry, allowed] of [["conexion",0,true,true],["http",403,false,false],

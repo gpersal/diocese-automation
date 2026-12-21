@@ -141,12 +141,23 @@ export async function verify(page, day) {
   check((await page.locator("main form .ql-editor:visible").innerText()).trim() === day.reflection);
 }
 
+export async function filterFreeDates(page, days, report, read = readDay) {
+  const free = [];
+  for (const day of days) {
+    const status = await read(page, day.date, [], { calendarOnly:true })
+      .then(result => result.status).catch(() => "sin_verificar");
+    if (status === "faltante") free.push(day);
+    else await report(day, status === "presente" ? "existente" : "no_verificado");
+  }
+  return free;
+}
+
 export async function createDay(page, day, base, inventory, ops = { readDay, fill, submit, verify }) {
   const state = { sent:false, ack:false };
   let stage = "fecha";
   try {
     check(base === today());
-    const before = await ops.readDay(page, day.date, [day.saint.name]);
+    const before = await ops.readDay(page, day.date, [], { calendarOnly:true });
     if (before.status === "presente") return "existente";
     check(before.status === "faltante" && !before.gospel.length && !before.saint.length);
     stage = "catalogo";
@@ -199,12 +210,18 @@ async function run() {
     stage = "acceso";
     await loginPanelReadonly(page, () => {}, 2);
     phase = "read";
+    stage = "calendario";
+    const free = await filterFreeDates(page, days, report);
+    if (!free.length) {
+      check(results.every(r => r === "existente"));
+      return;
+    }
     stage = "catalogo";
     const inventory = await readPanelIndex(page, { maxItems:10000, readAttempts:2 });
     stage = "miniaturas";
-    await readPreviewDetails(page, inventory, days.flatMap(d => [d.gospel.detail, d.saint.detail]));
+    await readPreviewDetails(page, inventory, free.flatMap(d => [d.gospel.detail, d.saint.detail]));
     stage = "orden";
-    for (const day of days) {
+    for (const day of free) {
       const result = await createDay(page, day, base, inventory);
       await report(day, result);
       if (result === "guardado_no_confirmado") break;

@@ -1,6 +1,6 @@
 # Revisión privada de Dios Hoy
 
-**Fase 2, hito B.** Se implementó la revisión, no la publicación. La interfaz no tiene
+**Fase 2.** En producción, «Confirmar y crear» solicita el armado a GitHub. La interfaz no tiene
 credenciales del panel, acceso a Browser Run, envío de Gmail ni cron. Se puede probar sin
 cuenta de Cloudflare en el emulador. Desde el 18/12/2026 está habilitada la
 [entrega diaria](#producción) a una bandeja distinta de las de ensayo.
@@ -30,15 +30,17 @@ cuenta de Cloudflare en el emulador. Desde el 18/12/2026 está habilitada la
    **Volver** no aprueba. **Confirmar N fechas** registra una decisión por fecha con
    identidad, hora, versión y huellas de las fichas. Si una fecha cambió o está repetida,
    no se acepta ninguna de esa solicitud; recargar y revisar antes de volver a intentar.
-   El panel no se modifica, ni siquiera tras confirmar.
+   En el piloto sin publicación esto no modifica el panel. En producción,
+   **Confirmar y crear** autoriza una orden para las fechas elegidas. Si durante
+   la revisión alguien creó una, «Ya existe · sin cambios» significa que se
+   omitió sin editarla. No certifica que las fichas coincidan con la propuesta.
 5. Una fecha confirmada no se puede volver a confirmar en esa versión. Una versión posterior
    invalida la anterior, incluso en pestañas abiertas. A medianoche de Bogotá caduca la
    revisión y se programa el borrado del lote y las decisiones temporales. No hay historial
    editorial permanente. No reutilizar aprobaciones de esta prueba para publicar en el futuro.
 
-Antes de construir el escritor se necesitará una relectura del calendario y de las dos
-fichas, comprobar la versión de los campos aprobados, consumir la aprobación una sola vez y
-comprobar el resultado tras guardar. Nunca afirmar «día creado» con la sola confirmación.
+El escritor consume una aprobación una sola vez. Revisa el calendario, las fichas
+y el resultado tras guardar. Nunca afirmar «día creado» con la sola confirmación.
 
 ## Qué se conserva y qué se publica
 

@@ -6,29 +6,17 @@ Las especificaciones de generación se aplican a las imágenes nuevas de la fase
 
 ## Auditoría futura del logo
 
-**Pendiente, independiente de la alarma.** El objetivo es preparar una lista privada
-de imágenes por actualizar en ambos catálogos, no sustituirlas automáticamente.
+**Decisión editorial del 21/12/2026: revisión visual, sin detector automático.**
+El editor confirmó como única referencia vigente el escudo de la Diócesis de
+Neiva entregado ese día. Los archivos locales original y transparente son dos
+presentaciones de la misma marca. Se admiten diferencias leves de tamaño,
+resolución y ubicación (dos posiciones habituales en santos y otras dos en
+evangelios). No considerar vigente otra versión del escudo.
 
-**Revisión técnica del 21/12/2026.** Hay dos PNG locales de 1509 x 1600
-(original y derivado transparente), no dos generaciones del logo. Confirmar
-que representan el vigente y registrar permisos antes de distribuirlos. La
-miniatura JPEG de detalle mide como máximo 320 x 200. Comparar en el navegador
-de GitHub sobre la foto ya cargada antes de reducirla, no sobre la cabecera.
-Usar varias escalas y una máscara de transparencia. Calibrar con ejemplos
-etiquetados de ambos catálogos y medir falsos positivos y negativos en imágenes
-distintas a las de calibración. No confundir escudo histórico con ausencia
-sin una referencia histórica. Solo mostrar una advertencia privada; no
-añadir consultas al Ordo ni bloquear el armado.
-
-1. Obtener el escudo vigente aprobado por la Diócesis y ejemplos de versiones anteriores.
-   Probar con imágenes conocidas con y sin escudo, a distintos tamaños, posiciones y niveles
-   de compresión. Incluir recortes y fondos que dificulten el reconocimiento.
-2. Comparar cada imagen con esas referencias. Registrar «vigente», «anterior» o
-   «no detectado». Si no se pudo leer la imagen o la coincidencia es dudosa, usar
-   «sin verificar». No detectar el logo no demuestra que esté ausente.
-3. Reutilizar el resultado por huella de la imagen y versión de las referencias.
-   Volver a evaluar si cambia cualquiera de ellas. Mostrar las fichas afectadas para
-   revisión humana, sin modificar el panel.
+Revisar la miniatura y, si no se distingue, abrir «Ver ficha en el panel».
+No bloquear el armado por una imagen antigua, no inferir ausencia si la foto
+no carga, ni solicitar consultas adicionales para clasificarla. La confirmación
+de la referencia visual no constituye permiso para publicar los PNG originales.
 
 El logo no valida la identidad del santo, el pasaje ni la ilustración que corresponde
 al tiempo litúrgico. Ver las [reglas de variantes](../specs/revision_anticipada_dios_hoy.spec.md#citas-y-variantes-editoriales).
