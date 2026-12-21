@@ -19,7 +19,7 @@ const enabled = env => env.ARMADO_HABILITADO === "1" && !!env.ARMADO &&
   /^[a-f0-9]{64}$/.test(env.REVISION_WRITE_KEY) && env.REVISION_WRITE_KEY !== env.REVISION_DELIVERY_KEY &&
   env.REVISION_WRITE_KEY !== env.REVISION_SESSION_KEY;
 const eligible = day => ready(day) && !!day.saint.detail && day.options.every(o => o.detail);
-const outcomes = ["creado_verificado", "existente", "no_verificado", "guardado_no_confirmado"];
+const outcomes = ["creado_verificado", "existente", "no_verificado", "guardado_no_confirmado","ficha_no_coincide"];
 
 // Only the pilot keeps a previously uploaded demonstration beside the live review.
 function inbox(env, run) {
@@ -99,7 +99,12 @@ export class Bandeja extends DurableObject {
       if (path === "/api/resultado") {
         const row = group.find(r => r.date === input.date);
         if (row?.result !== "procesando" || !outcomes.includes(input.result)) return { status: 409 };
-        this.save([{ ...row, result: input.result }]);
+        const observed = input.observed ?? {};
+        if (typeof observed !== "object" || Array.isArray(observed) ||
+            !Object.entries(observed).every(([k,v]) => input.result === "existente" &&
+              ["title","color","gospel","saint","author","reflection"].includes(k) &&
+              typeof v === "string" && v.length <= (k === "reflection" ? 3020 : 320))) return { status:400 };
+        this.save([{ ...row, result: input.result, observed }]);
         return { status: 200, body: "{}" };
       }
       if (group.some(row => row.result !== "en_cola" || now - Date.parse(row.at) > 15 * 60000))
@@ -127,7 +132,7 @@ export class Bandeja extends DurableObject {
           const saved = decisions[day.date];
           return { ...day, ready: publish ? eligible(day) : ready(day), saved: saved && {
             result: active(saved) && now - Date.parse(saved.at) > 20 * 60000 ? "incierto" : saved.result,
-            state: saved.state, choice: saved.choice, at: saved.at,
+            state: saved.state, choice: saved.choice, at: saved.at, observed: saved.observed,
           }};
         }),
       }) };
@@ -198,7 +203,7 @@ export default {
     if (post) {
       if (request.headers.get("Content-Type") !== "application/json") return result(415);
       const length = Number(request.headers.get("Content-Length"));
-      if (!length || length > (pathname === "/api/semana" ? 900000 : 2048)) return result(413);
+      if (!length || length > (pathname === "/api/semana" ? 900000 : internal ? 16384 : 2048)) return result(413);
       const body = await request.arrayBuffer();
       if (body.byteLength !== length) return result(400);
       const signer = internal ? { REVISION_ORIGIN: origin, REVISION_DELIVERY_KEY: env.REVISION_WRITE_KEY,

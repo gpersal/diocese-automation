@@ -17,6 +17,7 @@ const saintLabel = day => day.date.endsWith("-12-25") ? "Plantilla de Navidad" :
 const stages = {
   en_cola: "En cola", procesando: "Verificando en el panel",
   creado_verificado: "Creado y verificado", existente: "Ya existe · sin cambios",
+  ficha_no_coincide: "Sin crear · ficha diferente o sin verificar",
   no_verificado: "Sin envío desde esta orden · comprueba si el día ya existe en el panel", sin_entrega: "Orden sin acuse · revisar",
   guardado_no_confirmado: "Guardado sin confirmar · comprueba el panel",
   incierto: "Sin resultado · comprueba el panel",
@@ -148,6 +149,28 @@ function render(day) {
   const pair = el("div", null, "pair");
   pair.append(el("span", "Panel · " + (day.saved?.result ? label(day) : observed)), el("span", day.season || "Tiempo sin verificar", "small"));
   detail.replaceChildren(pair);
+  if (day.saved?.result === "existente") {
+    const actual = day.saved.observed || {};
+    const proposed = day.options.find(o => o.key === day.saved.choice);
+    detail.append(el("h3", "En el panel al confirmar"), el("p",
+      "El día ya estaba creado. No se sustituyó ninguna ficha ni se editó la reflexión."));
+    const comparison = el("dl", null, "comparison");
+    for (const [key, title, expected] of [
+      ["title","Título",day.title], ["color","Color",day.color],
+      ["gospel","Evangelio",proposed?.reference], ["saint",saintLabel(day),day.saint?.name],
+      ["author","Autor",day.author], ["reflection","Reflexión",day.reflection]
+    ]) {
+      const value = actual[key];
+      const box = el("div", null, key === "reflection" ? "wide" : "");
+      box.append(el("dt", title), el("dd", value === undefined ? "Sin verificar" : value || "Sin contenido"));
+      if (value !== undefined && value !== expected)
+        box.append(el("p", "Propuesta: " + (expected || "Sin dato"), "small"));
+      comparison.append(box);
+    }
+    detail.append(comparison, el("h3", "Propuesta original"));
+  }
+  if (day.saved?.result === "ficha_no_coincide")
+    detail.append(el("p", "No se guardó esta fecha. La imagen, el texto o la identidad de una ficha cambió o no se pudo comprobar. Revisa las fichas en el panel y confirma solo desde una propuesta actualizada.", "warning"));
   if (calendar.day_observed) {
     detail.append(el("p", "Evangelio asignado: " + (calendar.gospel.join(" · ") || "No identificado")),
       el("p", saintLabel(day) + ": " + (calendar.saint.join(" · ") || "No identificado")));

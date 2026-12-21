@@ -42,6 +42,19 @@ cuenta de Cloudflare en el emulador. Desde el 18/12/2026 está habilitada la
 El escritor consume una aprobación una sola vez. Revisa el calendario, las fichas
 y el resultado tras guardar. Nunca afirmar «día creado» con la sola confirmación.
 
+## Comparar al confirmar (preparado, pendiente de despliegue)
+
+Si el día existe, la bandeja presenta el título, color, cita, santo o plantilla,
+autor y reflexión que se pudieron leer. «Sin verificar» no significa vacío.
+La reflexión se muestra como texto, con extracto señalado si supera 3000 caracteres.
+Estos datos solo viajan a la bandeja privada y caducan con ella. No se edita el día.
+
+Para fechas libres, comparar identidad, cita literal, nombre, título, miniatura
+y huella del texto visible de la ficha. Si cambian o falta evidencia, no guardar
+esa fecha ni reintentar la aprobación. Comprobar el detalle y esperar una propuesta
+actualizada. El hash detecta cambios de texto visible, no metadatos ocultos.
+La comparación de JPEG no certifica la identidad del archivo original.
+
 ## Qué se conserva y qué se publica
 
 - El [resumen de Actions](../../scripts/alarma_operativa.py) del repositorio público es el

@@ -80,6 +80,8 @@ test("una lectura por detalle seleccionado, sin logos, edición ni URL ajenas", 
     assert.deepEqual(visited, paths.slice(0,2).map(path => origin + path));
     assert.ok([gospel,saint].every(r=>r.preview?.startsWith("data:image/jpeg;base64,")));
     assert.notEqual(gospel.preview, saint.preview);
+    assert.match(gospel.content_hash, /^[0-9a-f]{64}$/);
+    assert.notEqual(gospel.content_hash, saint.content_hash);
     assert.ok(!other.preview);
   } finally {
     await browser.close();

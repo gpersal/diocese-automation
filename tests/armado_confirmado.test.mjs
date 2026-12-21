@@ -38,6 +38,23 @@ const inventory = {
   santos:[{ name:"San Ejemplo", detail_path:day.saint.detail, admin_id:"23", preview:"foto" }],
 };
 
+for (const [kind,card] of [["evangelios",day.gospel],["santos",day.saint]]) {
+  inventory[kind][0].content_hash = card.contentHash = "a".repeat(64);
+}
+
+test("una ficha cambiada o sin evidencia no autoriza el alta", async () => {
+  for (const kind of ["evangelios","santos"]) {
+    for (const diff of [{content_hash:"b".repeat(64)}, {content_hash:undefined}, {preview:"nueva"}, {preview:undefined}]) {
+      const input = structuredClone(inventory);
+      Object.assign(input[kind][0],diff);
+      const result = await createDay(null,day,base,input,{
+        readDay:async()=>({status:"faltante",gospel:[],saint:[]})
+      });
+      assert.equal(result,"ficha_no_coincide");
+    }
+  }
+});
+
 test("identidad literal, miniatura y cobertura antes de abrir el formulario", () => {
   assert.ok(unchanged(day,inventory));
   for (const diff of [{preview:"otra"},{admin_id:"45"},{reference:"Juan 1, 1-18"},{reference_literal:false}]) {

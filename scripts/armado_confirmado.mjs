@@ -28,7 +28,8 @@ export function unchanged(day, inventory) {
     return inventory.coverage[kind].complete && rows.length === 1 &&
       card.detail === "/espiritualidad/" + kind + "/" + row.admin_id && row.detail_path === card.detail &&
       (!gospel || (row.reference_literal && row.title === card.name)) &&
-      (!card.image || row.preview === card.image);
+      (row.preview || "") === card.image &&
+      !!card.contentHash && card.contentHash === row.content_hash;
   });
 }
 
@@ -121,24 +122,38 @@ async function submit(page, button, day, base, state) {
   } finally { await page.unroute("**/*", gate); }
 }
 
-export async function verify(page, day) {
+export async function observedDay(page, day) {
+  const actual = {};
   const evidence = {};
-  const after = await readDay(page, day.date, [day.saint.name], { evidence });
-  check(after.status === "presente" && evidence.edit && after.gospel.length === 1 &&
-    after.gospel[0] === day.gospel.reference && after.saint.length === 1 && after.saint[0] === day.saint.name);
-  await open(page, evidence.edit);
-  const form = page.locator("main form");
-  check(await form.locator("#dailyItemDate").inputValue() === day.date &&
-    await form.locator("#dailyItemTitle").inputValue() === day.title &&
-    (await form.locator('[class*="-singleValue"]').textContent()).trim() === day.color);
-  await open(page, evidence.edit.replace(/\/editar$/, "/evangelios-y-santo/evangelium"));
-  const section = page.getByText("Evangelios actuales", { exact:true }).locator("..");
-  const entry = section.getByRole("button", { name:day.gospel.reference, exact:true });
-  check((await entry.textContent()).trim() === day.gospel.reference);
-  await entry.click();
-  await page.getByText("Editar reflexión", { exact:true }).click();
-  check(await page.locator("main form #dailyItemReflectionAuthor").inputValue() === day.author);
-  check((await page.locator("main form .ql-editor:visible").innerText()).trim() === day.reflection);
+  const after = await readDay(page, day.date, [day.saint.name], { evidence })
+    .catch(error => error.evidence);
+  if (!after || !(after.status === "presente" || after.day_observed)) return actual;
+  if (after.status === "presente" || after.gospel.length) actual.gospel = after.gospel.join(" · ");
+  if (after.status === "presente") actual.saint = after.saint.join(" · ");
+  if (!evidence.edit) return actual;
+  try {
+    await open(page, evidence.edit);
+    const form = page.locator("main form");
+    check(await form.locator("#dailyItemDate").inputValue() === day.date);
+    actual.title = await form.locator("#dailyItemTitle").inputValue();
+    actual.color = (await form.locator('[class*="-singleValue"]').textContent()).trim();
+    if (after.gospel.length !== 1) return actual;
+    await open(page, evidence.edit.replace(/\/editar$/, "/evangelios-y-santo/evangelium"));
+    const section = page.getByText("Evangelios actuales", { exact:true }).locator("..");
+    const entry = section.getByRole("button", { name:actual.gospel, exact:true });
+    check((await entry.textContent()).trim() === actual.gospel);
+    await entry.click();
+    await page.getByText("Editar reflexión", { exact:true }).click();
+    actual.author = await page.locator("main form #dailyItemReflectionAuthor").inputValue();
+    actual.reflection = (await page.locator("main form .ql-editor:visible").innerText()).trim();
+  } catch { /* Missing fields are not evidence of empty fields. */ }
+  return actual;
+}
+
+export async function verify(page, day) {
+  const actual = await observedDay(page, day);
+  check(actual.gospel === day.gospel.reference && actual.saint === day.saint.name &&
+    ["title","color","author","reflection"].every(k => actual[k] === day[k]));
 }
 
 export async function filterFreeDates(page, days, report, read = readDay) {
@@ -161,7 +176,7 @@ export async function createDay(page, day, base, inventory, ops = { readDay, fil
     if (before.status === "presente") return "existente";
     check(before.status === "faltante" && !before.gospel.length && !before.saint.length);
     stage = "catalogo";
-    check(unchanged(day, inventory));
+    if (!unchanged(day, inventory)) return "ficha_no_coincide";
     stage = "formulario";
     const button = await ops.fill(page, day);
     stage = "validacion_envio";
@@ -188,9 +203,18 @@ async function run() {
       /^\d{4}-\d\d-\d\d$/.test(d.date) && Date.parse(d.date) - Date.parse(base) <= 7 * 86400000));
   const results = [];
   const pending = new Set(days);
+  let page;
   async function report(day, result) {
     pending.delete(day);
-    await control("resultado", { ticket, date:day.date, result });
+    const observed = {};
+    if (result === "existente") {
+      const actual = await observedDay(page, day).catch(() => ({}));
+      for (const [key, value] of Object.entries(actual)) {
+        if (value.length <= 320 || (key === "reflection" && value.length <= 3000)) observed[key] = value;
+        else if (key === "reflection") observed[key] = value.slice(0,3000) + "… [extracto]";
+      }
+    }
+    await control("resultado", { ticket, date:day.date, result, observed });
     results.push(result);
     console.log(day.date, result);
   }
@@ -205,7 +229,7 @@ async function run() {
     let phase = "login";
     await installReadonlyGuard(context, () => phase);
     await context.routeWebSocket("**/*", socket => socket.close());
-    const page = await context.newPage();
+    page = await context.newPage();
     page.setDefaultTimeout(12000);
     stage = "acceso";
     await loginPanelReadonly(page, () => {}, 2);
@@ -233,7 +257,7 @@ async function run() {
     await browser?.close().catch(() => {});
     for (const day of pending) await report(day, "no_verificado");
   }
-  check(results.every(r => ["creado_verificado","existente"].includes(r)));
+  check(results.every(r => ["creado_verificado","existente","ficha_no_coincide"].includes(r)));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

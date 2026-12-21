@@ -205,6 +205,12 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   assert.equal((await send("/api/resultado",reply)).status,200);
   assert.equal((await send("/api/resultado",reply)).status,409);
   assert.equal((await view()).days[0].saved.result,reply.result);
+  const existing = {date:days[1].date,result:"existente",observed:{
+    gospel:"Lucas 1, 46-56",saint:"Santa Clotilde",reflection:"Texto del panel"
+  }};
+  assert.equal((await send("/api/resultado",{...existing,observed:{ticket:"privado"}})).status,400);
+  assert.equal((await send("/api/resultado",existing)).status,200);
+  assert.deepEqual((await view()).days[4].saved.observed,existing.observed);
 });
 
 test("OAuth: identidad, origen, caducidad y retorno solo a la revisión solicitada", async t => {

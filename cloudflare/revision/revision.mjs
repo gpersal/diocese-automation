@@ -13,6 +13,7 @@ export function bogota(now) {
 }
 
 function validDay(d, date) {
+  const fingerprint = item => item.contentHash === undefined || key(item.contentHash);
   const list = values => Array.isArray(values) && values.every(text);
   return d?.date === date && [d.title, d.color, d.season, d.author, d.citation, d.passage, d.mass].every(text)
     && d.reflection === "Reflexión del día:" && typeof d.seasonal === "boolean"
@@ -21,8 +22,8 @@ function validDay(d, date) {
     && Array.isArray(d.saints) && d.saints.every(s => text(s?.name) && text(s.status))
     && (d.aci === undefined || (Array.isArray(d.aci) && d.aci.every(a => filled(a?.name) && text(a.path)
       && /^\/santo\/[0-9]+\/[a-zA-Z0-9_-]+\/?$/.test(a.path))))
-    && (!d.saint || (key(d.saint.key) && text(d.saint.name) && image(d.saint.image) && detail(d.saint.detail, "santos")))
-    && Array.isArray(d.options) && d.options.every(o => key(o?.key) && text(o.name)
+    && (!d.saint || (key(d.saint.key) && fingerprint(d.saint) && text(d.saint.name) && image(d.saint.image) && detail(d.saint.detail, "santos")))
+    && Array.isArray(d.options) && d.options.every(o => key(o?.key) && fingerprint(o) && text(o.name)
       && image(o.image) && text(o.reference) && typeof o.literal === "boolean" && detail(o.detail, "evangelios"));
 }
 

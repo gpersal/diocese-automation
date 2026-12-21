@@ -1,4 +1,6 @@
 * { box-sizing: border-box; }
+.comparison { background: var(--quiet); padding: 1rem; border-left: 4px solid var(--accent); }
+.comparison dd, .comparison .small { white-space: pre-wrap; overflow-wrap: anywhere; }
 :root {
   --ink: #183a34; --muted: #536660; --line: #dbdfd5; --paper: #fffef9;
   --accent: #115949; --gold: #855414; --quiet: #f0f1e8;

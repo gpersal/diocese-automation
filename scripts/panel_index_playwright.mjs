@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { createHash } from "node:crypto";
 
 import { chromium } from "playwright";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
@@ -582,7 +583,7 @@ export async function readPreviewDetails(page, inventory, paths, budgetMs = 65_0
   }
   for (const path of new Set(paths.slice(0, 21))) {
     const row = records.get(path);
-    if (!row || row.preview) continue;
+    if (!row || row.content_hash) continue;
     if (Date.now() >= deadline || page.isClosed()) break;
     const url = ADMIN_ORIGIN + path;
     try {
@@ -619,6 +620,10 @@ export async function readPreviewDetails(page, inventory, paths, budgetMs = 65_0
       const result = await handle.jsonValue();
       await handle.dispose();
       if (page.url() !== url) break;
+      // Keep only a digest of visible editorial text, never export the page.
+      const content = await page.locator("main").innerText({timeout:1500});
+      if (content.trim() && page.url() === url)
+        row.content_hash = createHash("sha256").update(content.trim()).digest("hex");
       Object.assign(row, result);
       if (row.preview) delete row.preview_status;
     } catch (error) {

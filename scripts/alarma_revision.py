@@ -26,6 +26,8 @@ def card(row, gospel=False):
     data = {"name": row.get("title" if gospel else "name", ""), "reference": reference,
             "image": image, "literal": row.get("reference_literal", True) is True}
     kind = "evangelios" if gospel else "santos"
+    if re.fullmatch(r"[0-9a-f]{64}", row.get("content_hash") or ""):
+        data["contentHash"] = row["content_hash"]
     identifier = str(row["admin_id"])
     path = f"/espiritualidad/{kind}/{identifier}"
     if (row.get("detail_path") == path and
@@ -97,7 +99,7 @@ def preview_paths(days):
     paths = {}
     for day in sorted(days, key=lambda d: len(d["options"]) <= 1):
         for item in [*day["options"], day["saint"]]:
-            if item and not item["image"] and item.get("detail"):
+            if item and not item.get("contentHash") and item.get("detail"):
                 paths[item["detail"]] = None
     return list(paths)[:21]
 

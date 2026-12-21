@@ -4,6 +4,15 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 
 ## 2026-12-21: cobertura real y creación con aprobación expresa
 
+- [x] Preparado en local: si ya existe, mostrar en la revisión privada el
+  título, color, cita, santo, autor y reflexión observados frente a la propuesta.
+  No tratar un campo no leído como vacío. Si la fecha está libre, exigir que
+  coincidan la ficha, el texto visible y la miniatura antes de abrir el alta.
+- [ ] Validar en privado el detalle con una fecha existente y la estabilidad
+  de las huellas de texto en dos lecturas reales antes de habilitar el cambio.
+  Publicar primero el receptor compatible, después productor y escritor.
+  No usar propuestas previas sin huella para altas.
+
 - [x] El editor confirmó recepción del correo de las 10:27. Solo consta una
   [orden para el martes 22](https://github.com/gpersal/diocese-automation/actions/runs/50835221491),
   a las 10:33. Resultado no_verificado, sin alta enviada desde ese proceso.
