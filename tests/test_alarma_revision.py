@@ -295,8 +295,11 @@ class PrivateReview(unittest.TestCase):
         args[3]["santos"][1]["preview_status"] = "texto privado"
         with redirect_stdout(io.StringIO()) as summary:
             preview_summary(days, args[3])
-        self.assertEqual(summary.getvalue().splitlines(), [
+        self.assertEqual(summary.getvalue().splitlines()[::2], [
             "Miniaturas de evangelios: 0/1 (espera: 1)", "Miniaturas de santos: 0/1 (sin_miniatura: 1)"])
+        for line in summary.getvalue().splitlines()[1::2]:
+            self.assertIn("0/7. Sin ficha seleccionada: 2026-12-21", line)
+            self.assertIn("Con ficha sin imagen: 2026-12-20", line)
         for output in (message(report), github_summary(report), json.dumps(email_week(report))):
             self.assertNotIn(gospel, output)
             self.assertNotIn(sunday, output)

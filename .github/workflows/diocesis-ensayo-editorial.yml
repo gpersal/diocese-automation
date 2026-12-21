@@ -1,0 +1,116 @@
+name: Dios Hoy - Ensayo editorial autorizado
+on:
+  workflow_dispatch:
+    inputs:
+      source:
+        type: string
+        required: true
+      snapshot:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: diocesis-alarma-editorial
+  cancel-in-progress: false
+
+jobs:
+  ensayo:
+    if: >-
+      github.repository == 'gpersal/diocese-automation' && github.ref == 'refs/heads/main' &&
+      github.actor_id == vars.ORDO_ACTOR_ID && github.run_attempt == 1 &&
+      vars.REVISION_ENSAYO != '' && inputs.source == vars.REVISION_ENSAYO
+    runs-on: ubuntu-24.04
+    environment: alarma-correo
+    timeout-minutes: 24
+    env:
+      SOURCE: ${{ inputs.source }}
+      REVISION_ORIGIN: ${{ vars.REVISION_ORIGIN }}
+      ALARMA_REVISION_PRIVADA: '1'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1
+        with:
+          python-version: '3.11'
+      - name: Validar siete lecturas del Ordo sin solicitar navegador remoto
+        env:
+          SNAPSHOT: ${{ inputs.snapshot }}
+          EXPECTED: ${{ vars.REVISION_ENSAYO_HASH }}
+        run: |
+          PYTHONPATH=scripts python3 - <<'PY'
+          import hashlib, json, os
+          from datetime import datetime, timezone
+          from pathlib import Path
+          from alarma_lanzar import BOGOTA, prepare, week
+          now = datetime.now(timezone.utc)
+          raw = os.environ["SNAPSHOT"]
+          if hashlib.sha256(raw.encode()).hexdigest() != os.environ["EXPECTED"]:
+              raise SystemExit("Lecturas no autorizadas")
+          packet = json.loads(raw)
+          if [row["date"] for row in packet["items"]] != week(now):
+              raise SystemExit("Ventana incorrecta")
+          data = prepare(packet, now)
+          for row in data["items"]:
+              if not row.get("citation"):
+                  raise SystemExit("Lectura no verificada")
+              row["acquisition"] = "ordo_local"
+          data["browser_attempts"] = 0
+          (Path(os.environ["RUNNER_TEMP"]) / "ordo-web.json").write_text(json.dumps(data))
+          with open(os.environ["GITHUB_ENV"], "a") as file:
+              print("ALARMA_AS_OF=" + now.astimezone(BOGOTA).date().isoformat(), file=file)
+          PY
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund && npx playwright install chromium
+      - name: Contrastar ACI, panel y miniaturas en lectura
+        id: revisar
+        env:
+          ALARMA_PREPARAR_AVISO: '1'
+          DIOCESIS_AUTHOR_NAME: ${{ vars.DIOCESIS_AUTHOR_NAME }}
+          DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
+          DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
+        run: bash scripts/alarma_solo_resumen.sh
+      - name: Comprobar las fichas y los formularios sin enviar cambios
+        env:
+          DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
+          DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
+        run: node scripts/armado_ensayo.mjs
+      - name: Sustituir solo la revisión autorizada y vincular al destinatario
+        env:
+          REVISION_DELIVERY_KEY: ${{ secrets.REVISION_DELIVERY_KEY }}
+          ALARMA_EMAIL_TO: ${{ secrets.ALARMA_EMAIL_TO }}
+          AVISO: ${{ steps.revisar.outputs.aviso }}
+        run: |
+          PYTHONPATH=scripts python3 - <<'PY'
+          import json,os
+          from pathlib import Path
+          from alarma_revision import send
+          from alarma_revision_enlace import bind_recipient
+          if len(json.loads(os.environ["AVISO"])["verified"]) != 7:
+              raise SystemExit("Faltan fechas verificadas")
+          path = Path(os.environ["RUNNER_TEMP"]) / "revision-privada.json"
+          data = json.loads(path.read_bytes())
+          path.unlink()
+          data["replaces"] = os.environ["SOURCE"]
+          send(json.dumps(data, ensure_ascii=False).encode(),os.environ)
+          bind_recipient(os.environ)
+          PY
+      - name: Enviar una prueba de correo
+        env:
+          AVISO: ${{ steps.revisar.outputs.aviso }}
+          RESULTADO: success
+          ALARMA_GMAIL_CLIENT_ID: ${{ vars.ALARMA_GMAIL_CLIENT_ID }}
+          ALARMA_GMAIL_CLIENT_SECRET: ${{ secrets.ALARMA_GMAIL_CLIENT_SECRET }}
+          ALARMA_GMAIL_REFRESH_TOKEN: ${{ secrets.ALARMA_GMAIL_REFRESH_TOKEN }}
+          ALARMA_EMAIL_FROM: ${{ secrets.ALARMA_EMAIL_FROM }}
+          ALARMA_EMAIL_TO: ${{ secrets.ALARMA_EMAIL_TO }}
+        run: |
+          export FECHA_REVISION="$ALARMA_AS_OF"
+          export ORDO_REVALIDAR="ordo-$ALARMA_AS_OF-ensayo-$SOURCE"
+          export ORDO_CORREO="$ORDO_REVALIDAR"
+          python3 scripts/alarma_correo_entrega.py

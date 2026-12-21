@@ -55,6 +55,16 @@ export function calendarReader() {
   function gospelFromMisa(text, date) {
     // Never compare lengths across Masses. Only the labelled daytime block is in scope.
     const christmas = date === "2026-12-25";
+    const blocks = text.split(/^\s*Ad libitum\s*:/im);
+    if (blocks.length > 1) {
+      if (christmas || blocks.length !== 2) return null;
+      const main = gospelFromMisa(blocks[0], date);
+      const alternative = gospelFromMisa(blocks[1], date);
+      // Alternate first readings may be followed by the same Gospel twice.
+      if (!main || !alternative || main.citation !== alternative.citation ||
+          main.summary_citation !== alternative.summary_citation) return null;
+      return main;
+    }
     if (christmas) {
       const blocks = text.split(/^\s*Del d[ií]a\s*;/im);
       if (blocks.length !== 2 || !/^\s*De la aurora\s*;/im.test(blocks[0])) return null;

@@ -53,6 +53,8 @@ def saint_observance(metadata):
         return "sin_verificar"
     if re.search(r"\b(?:aniversario|nota|parroquia|arquidiocesis|diocesis|vicariato|patrono de la ciudad)\b", value):
         return "sin_verificar"
+    if value == "los santos inocentes martires" and re.match(r"^28 (?:de )?diciembre ", rank):
+        return "verificado"
     saint = r"(?:san|santo|santa|beato|beata|nuestra senora|bienaventurada virgen maria|virgen)"
     if "/" in title or ";" in title or re.search(rf"\b(?:santos|santas|beatos|beatas|o|y {saint})\b", value):
         return "ambiguo"

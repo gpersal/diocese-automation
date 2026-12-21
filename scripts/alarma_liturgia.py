@@ -133,7 +133,14 @@ def _names(day, season):
         if day.month == 12 and day.day in (24, 25):
             return ["Navidad del Señor"]
         if day.month == 12 and day.day >= 26:
-            return [weekday + " de la Octava de Navidad", "Sagrada Familia"]
+            names = [weekday + " de la Octava de Navidad", "Sagrada Familia"]
+            if day.weekday() == 6:
+                names.append("La Sagrada Familia de Jesús, María y José")
+            elif day.day == 26:
+                names.append("San Esteban, protomártir")
+            elif day.day == 28:
+                names.append("Los Santos Inocentes, mártires")
+            return names
         if (day.month, day.day) == (1, 1):
             return ["Santa María, Madre de Dios"]
         if day.month == 1:
@@ -266,7 +273,8 @@ def template_for(target, info):
     if (source == "plantilla_navidad" and info.get("season") == CHRISTMAS
             and info.get("title") == "Navidad del Señor" and not info.get("reason")):
         label = "Navidad del Señor"
-        aliases = ("Navidad", label, "Natividad del Señor", "Natividad de Nuestro Señor Jesucristo")
+        aliases = ("Navidad", label, "Natividad del Señor", "Natividad de Nuestro Señor Jesucristo",
+                   "Natividad de Nuestro Señor Jesús")
         return label, {saint_key(name): saint_key(label) for name in aliases}
     return "", {}
 
@@ -293,6 +301,9 @@ def sunday_template(info):
             aliases = [label, "Domingo " + season_label(season)]
             if season not in ORDINARY:
                 aliases.extend(["Domingo del tiempo de " + season_label(season), "Domingo " + season])
+    elif season == CHRISTMAS and title in {"Sagrada Familia", "La Sagrada Familia de Jesús, María y José"}:
+        label = "La Sagrada Familia"
+        aliases = [label, "Sagrada Familia", "Fiesta de la Sagrada Familia", title]
     elif title.startswith("Domingo "):
         label, aliases = title, [title]
     elif season == ADVENT:
@@ -322,11 +333,12 @@ def liturgy(target, row) -> dict:
         headings = row.get("season_headings")
         if isinstance(headings, list) and headings and _text(headings[-1]).casefold() != heading.casefold():
             raise _Blocked("liturgia_listado_en_conflicto")
+        # The agreed heading can verify a color independently of the title.
+        result["color"], result["reason"] = _color(colors, unknown)
         week, rank, name = _describe(day, season, parts)
         result["rank"] = rank
         name = _celebration(day, row, rank, name, week)
         result["celebration"] = name or rank
-        result["color"], result["reason"] = _color(colors, unknown)
         week, source, anchor = _confirm_week(day, row, week, required=not name)
         result.update(week=week, week_source=source, week_anchor=anchor)
         result["title"] = _title(day, season, name, week)

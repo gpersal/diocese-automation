@@ -16,7 +16,8 @@
       "workers_dev": true,
       "preview_urls": false,
       "triggers": { "crons": [] },
-      "vars": { "REVISION_DIARIA": "1" },
+      "vars": { "REVISION_DIARIA": "1", "ARMADO_HABILITADO": "1" },
+      "services": [{ "binding": "ARMADO", "service": "diocesis-ordo-entrega", "entrypoint": "Armado" }],
       "durable_objects": {
         "bindings": [{ "name": "BANDEJA", "class_name": "Bandeja" }]
       }

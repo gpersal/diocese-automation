@@ -84,7 +84,7 @@ async function read(browser, dates) {
   }
 }
 
-function github(token) {
+export function github(token) {
   return { redirect: "error", signal: AbortSignal.timeout(15000),
     headers: { Authorization: "Bearer " + token, "User-Agent": "diocesis-ordo-entrega",
       "X-GitHub-Api-Version": "2026-03-10", Accept: "application/vnd.github+json", "Content-Type": "application/json" } };

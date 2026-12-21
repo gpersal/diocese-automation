@@ -116,8 +116,8 @@ def render(week, base, link, complete, verified=None, *, review=""):
         button = f"""
     <p><a href="{e(review)}" style="display:inline-block;background:{GREEN};color:#fff;
           border-radius:6px;padding:12px 18px;font-weight:bold;text-decoration:none">Revisar y seleccionar días</a></p>
-          <p style="font-size:14px;color:#536660">Solo revisión privada hasta medianoche de Bogotá.
-          Seleccionar fechas no crea días en el panel.</p>"""
+          <p style="font-size:14px;color:#536660">Revisión privada hasta medianoche de Bogotá.
+          Seleccionar fechas no crea días en el panel. Solo «Confirmar y crear» solicita la publicación.</p>"""
     span = (str((start + timedelta(days=1)).day) if (start + timedelta(days=1)).month ==
             (start + timedelta(days=7)).month else short(1))
     return f"""<!doctype html>

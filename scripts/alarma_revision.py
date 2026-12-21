@@ -118,6 +118,14 @@ def preview_summary(days, catalogue):
         counts = ", ".join(f"{key}: {n}" for key, n in sorted(missing.items()))
         total = len(cards)
         print(f"Miniaturas de {kind}: {total - sum(missing.values())}/{total}" + (f" ({counts})" if counts else ""))
+        if len(days) == 7:
+            groups = [(d["date"], d["options"] if kind == "evangelios" else
+                       ([d["saint"]] if d["saint"] else [])) for d in days]
+            absent = [date for date, group in groups if not group]
+            incomplete = [date for date, group in groups if group and not all(c["image"] for c in group)]
+            print(f"Fechas con imágenes de {kind}: {7-len(absent)-len(incomplete)}/7. "
+                  f"Sin ficha seleccionada: {', '.join(absent) or 'ninguna'}. "
+                  f"Con ficha sin imagen: {', '.join(incomplete) or 'ninguna'}.")
 
 
 def save(path, base, days, run, *, verified):

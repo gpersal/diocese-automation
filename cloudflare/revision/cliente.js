@@ -14,9 +14,16 @@ const choiceFor = day => day.saved?.choice || choices.get(day.date) || (day.opti
 const eligible = day => day.ready && day.saved?.state !== "confirmada" && !!choiceFor(day);
 const saintLabel = day => day.date.endsWith("-12-25") ? "Plantilla de Navidad" :
   new Date(day.date).getUTCDay() === 0 ? "Plantilla dominical" : "Santo del día";
-const label = day => day.saved?.state === "confirmada" ? "Confirmada" :
+const stages = {
+  en_cola: "En cola", procesando: "Verificando en el panel",
+  creado_verificado: "Creado y verificado", existente: "Ya existe · sin cambios",
+  no_verificado: "No se creó · revisar propuesta", sin_entrega: "Orden sin acuse · revisar",
+  guardado_no_confirmado: "Guardado sin confirmar · comprueba el panel",
+  incierto: "Sin resultado · comprueba el panel",
+};
+const label = day => stages[day.saved?.result] || (day.saved?.state === "confirmada" ? "Confirmada" :
   day.saved ? "Pendiente" : day.calendar.day_observed ? "Ya existe" :
-  !day.ready ? "Por revisar" : !choiceFor(day) ? "Elegir ficha" : "Lista para revisar";
+  !day.ready ? "Por revisar" : !choiceFor(day) ? "Elegir ficha" : "Lista para revisar");
 let week, current, pending = [], busy = false;
 const dialog = $("dialog");
 const confirm = $("#confirm");
@@ -91,12 +98,13 @@ function buttons() {
   confirm.hidden = count > 0;
   defer.disabled = busy || !current.ready || !!current.saved;
   $(".decision .actions").hidden = !current.ready || done;
-  $("#result").textContent = done ? "Aprobación registrada. El día no se ha creado." :
+  $("#result").textContent = current.saved?.result ? label(current) :
+    done ? "Aprobación registrada. El día no se ha creado." :
     current.saved ? "Pendiente. Puedes volver a revisar esta propuesta." :
     !current.ready ? "Esta fecha no admite confirmación." :
     !choiceFor(current) ? "Elige una ilustración para habilitar esta fecha." :
     selected.has(current.date) ? "Incluida en tu selección. Revisa el grupo antes de confirmar." :
-    "Solo se registrará tu decisión para esta fecha.";
+    week.publish ? "Revisa los datos antes de crear el día." : "Solo se registrará tu decisión para esta fecha.";
 }
 
 function render(day) {
@@ -138,7 +146,7 @@ function render(day) {
   const observed = calendar.day_observed ? "Día registrado" :
     calendar.status === "faltante" ? "Día sin registro" : "Día sin verificar";
   const pair = el("div", null, "pair");
-  pair.append(el("span", "Panel · " + observed), el("span", day.season || "Tiempo sin verificar", "small"));
+  pair.append(el("span", "Panel · " + (day.saved?.result ? label(day) : observed)), el("span", day.season || "Tiempo sin verificar", "small"));
   detail.replaceChildren(pair);
   if (calendar.day_observed) {
     detail.append(el("p", "Evangelio asignado: " + (calendar.gospel.join(" · ") || "No identificado")),
@@ -201,7 +209,9 @@ function fail(message) {
   $("#feedback").hidden = false;
 }
 
+let poll;
 async function load(selectedDate) {
+  clearTimeout(poll);
   if (!run || !/^[1-9]\d{0,19}$/.test(run)) return fail("Abre el enlace del último correo de Dios Hoy.");
   try {
     const response = await fetch("/api/revision?revision=" + run, { cache: "no-store", redirect: "error" });
@@ -210,6 +220,18 @@ async function load(selectedDate) {
     if (!response.ok) throw Error();
     week = await response.json();
     if (week.run !== run) throw Error();
+    if (week.publish) {
+      $("footer").textContent = "Hora de Bogotá · Solo se crean los días que confirmes. Nunca se reemplaza un registro.";
+      $("dialog .label").textContent = "Publicación en Dios Hoy";
+      $("dialog p:not(.label)").textContent = "Al confirmar se solicitará la creación en el panel. Se volverá a comprobar cada fecha y sus fichas. El resultado aparecerá aquí.";
+    }
+    if (week.days.some(d => ["en_cola","procesando"].includes(d.saved?.result))) {
+      const refresh = () => {
+        if (!busy && !dialog.open && !document.hidden) load(current.date);
+        else poll = setTimeout(refresh, 15000);
+      };
+      poll = setTimeout(refresh, 15000);
+    }
     for (const d of week.days) if (!eligible(d)) selected.delete(d.date);
     $("#range").textContent = date(week.days[0].date, {day:"numeric",month:"short"}) + " al " + full(week.days.at(-1).date);
     $("#feedback").hidden = true;
@@ -232,7 +254,7 @@ async function save(state, items) {
   try {
     const response = await fetch("/api/decision", {
       method: "POST", redirect: "error", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ run, state, items }),
+      body: JSON.stringify({ run, state, items, publish: state === "confirmada" && !!week.publish }),
     });
     if (response.status === 409) return fail("La propuesta cambió o ya tiene una decisión. Recarga antes de continuar.");
     if (response.status === 403) return fail("Sesión no válida. Recarga la página y vuelve a entrar con GitHub.");
@@ -241,7 +263,8 @@ async function save(state, items) {
     for (const item of items) selected.delete(item.date);
     await load(current.date);
     if (state === "confirmada" && !$(".layout").hidden) {
-      $("#feedback").textContent = (items.length === 1 ? "1 fecha confirmada" : items.length + " fechas confirmadas") +
+      $("#feedback").textContent = week.publish ? "Consulta el estado de cada fecha. No repitas la solicitud." :
+        (items.length === 1 ? "1 fecha confirmada" : items.length + " fechas confirmadas") +
         " en la revisión. No se modificó el panel.";
       $("#feedback").hidden = false;
     }
@@ -272,6 +295,7 @@ function preview(days) {
     $("#selection").append(row);
   }
   $("#approve").textContent = days.length === 1 ? "Confirmar 1 fecha" : "Confirmar " + days.length + " fechas";
+  if (week.publish) $("#approve").textContent = "Confirmar y crear " + (days.length === 1 ? "1 día" : days.length + " días");
   dialog.showModal();
   dialog.scrollTop = 0;
 }

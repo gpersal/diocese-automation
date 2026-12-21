@@ -4,7 +4,9 @@ from copy import deepcopy
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from alarma_liturgia import liturgy
+from alarma_liturgia import liturgy, template_for
+from alarma_ordo import saint_observance
+from panel_catalog_match import saint_key
 
 
 ADVENT = [
@@ -28,6 +30,27 @@ def advent(day):
 
 
 class AdventTest(unittest.TestCase):
+    def test_octava_titulos_y_plantillas_del_catalogo(self):
+        sunday = "27 de diciembre, domingo. LA SAGRADA FAMILIA DE JESÚS, MARÍA Y JOSÉ,  Fiesta ,  Blanco"
+        for d, heading, celebration, color in [
+                (26, "26 diciembre, sábado. Fiesta, Rojo", "San Esteban, protomártir", "Rojo"),
+                (27, sunday, "", "Blanco"),
+                (28, "28 diciembre, lunes. Memoria obligatoria, Rojo", "Los Santos Inocentes, mártires", "Rojo")]:
+            target = f"2026-12-{d}"
+            row = fixture(target, "Tiempo de Navidad", heading, celebration,
+                          [sunday, heading] if d == 28 else [])
+            info = liturgy(target, row)
+            self.assertEqual((info["reason"], info["color"]), ("", color))
+            if d == 27:
+                self.assertIn("la sagrada familia", template_for(target, info)[1])
+            else:
+                self.assertEqual(info["title"], celebration)
+                self.assertEqual(saint_observance(row), "verificado")
+        self.assertEqual(saint_observance(dict(row, celebration="Los Santos Inocentes, mártires / San Juan")), "ambiguo")
+        _, aliases = template_for("2026-12-25", {"season":"Tiempo de Navidad", "title":"Navidad del Señor"})
+        self.assertIn(saint_key("Natividad de Nuestro Señor Jesús"), aliases)
+        self.assertNotIn(saint_key("Natividad de la Virgen María"), aliases)
+
     def test_seven_days_and_exact_sunday_evidence(self):
         cases = [
             (15, "Martes de la III semana de Adviento", None),

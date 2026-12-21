@@ -1,5 +1,21 @@
-import { DurableObject, WorkflowEntrypoint } from "cloudflare:workers";
-import { runWeek, scheduledId, week } from "./entrega.mjs";
+import { DurableObject, WorkerEntrypoint, WorkflowEntrypoint } from "cloudflare:workers";
+import { github, runWeek, scheduledId, week } from "./entrega.mjs";
+
+// Private RPC only. Neither method starts a workflow in Cloudflare or opens a browser.
+export class Armado extends WorkerEntrypoint {
+  async iniciar(ticket) {
+    if (!/^[a-f0-9-]{36}$/.test(ticket)) throw Error("orden");
+    const response = await fetch("https://api.github.com/repos/gpersal/diocese-automation/actions/workflows/diocesis-armar.yml/dispatches", {
+      ...github(this.env.GITHUB_DISPATCH_TOKEN), method: "POST",
+      body: JSON.stringify({ ref: "main", inputs: { ticket } }),
+    });
+    if (!response.ok) throw Error("entrega");
+    const id = (await response.json()).workflow_run_id;
+    if (!Number.isSafeInteger(id) || id <= 0) throw Error("sin_acuse");
+    return String(id);
+  }
+
+}
 
 // One object per Bogotá date, only public Ordo rows and delivery checkpoints.
 export class LecturasDiarias extends DurableObject {

@@ -230,6 +230,8 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
                 issue("ordo", target, {}, "plantilla_tiempo_sin_verificar")
         elif observance == "verificado":
             name = provenance["celebration"]
+            if target.endswith("-12-28") and saint_key(name) == "los santos inocentes martires":
+                aliases = {saint_key("Santos Inocentes, mártires"): saint_key(name)}
             names = {saint_key(name): name}
         elif observance == "sin_santo_aplicable":
             names = aci_names
@@ -445,6 +447,8 @@ def github_summary(report):
             evidence += " · archivo autorizado"
         if p.get("acquisition") == "browser_run" and ordo["citation"]:
             evidence += " · Browser Run " + escape(p["extracted_at"])
+        if p.get("acquisition") == "ordo_local" and ordo["citation"]:
+            evidence += " · Ordo en navegador local " + escape(p["extracted_at"])
         if p.get("reading_view") and ordo["citation"]:
             evidence += " · [Lecturas del día](" + p["reading_view"] + ")"
             if p.get("summary_citation"):
@@ -510,7 +514,7 @@ def panel_inputs_verified(report, panel, diagnostics):
     )
 
 
-def verified_dates(report, panel):
+def verified_dates(report, panel, *, acquisition="browser_run"):
     """Technical coverage, independent of whether an editor has created a day."""
     if (panel.get("source") != "panel-readonly-playwright" or
             any(not stage["observed"] or stage["coverage"] not in RECONCILED_INVENTORY
@@ -518,7 +522,7 @@ def verified_dates(report, panel):
         return []
     return [day["date"] for day in report["days"] if (
         day["ordo"]["status"] == "verificado" and day["ordo"]["citation"]
-        and day["ordo"]["provenance"].get("acquisition") == "browser_run"
+        and day["ordo"]["provenance"].get("acquisition") == acquisition
         and day["saint_selection"]["status"] != "sin_verificar"
         and day["assignment"]["status"] in {"presente", "faltante", "ambiguo"}
         and all(item["status"] != "sin_verificar" or item.get("reason") in
@@ -571,7 +575,11 @@ def main():
         (args.directory / "preliminary.json").write_text(json.dumps(preliminary), encoding="utf-8")
     else:
         if args.check_remote:
-            report["verified_dates"] = verified_dates(report, inputs[2])
+            rehearsal = (os.environ.get("GITHUB_WORKFLOW") == "Dios Hoy - Ensayo editorial autorizado"
+                         and os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+                         and os.environ.get("GITHUB_REF") == "refs/heads/main")
+            report["verified_dates"] = verified_dates(report, inputs[2],
+                acquisition="ordo_local" if rehearsal else "browser_run")
         (args.directory / "report.json").write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
         print(github_summary(report), end="", flush=True)
         if args.check_remote:

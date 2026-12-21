@@ -55,7 +55,7 @@ def deliver(env, today, transport=send_email):
     review = review_url(env)
     if review:
         body += ("\n\nRevisar y seleccionar días: " + review +
-                 "\nSolo revisión privada hasta medianoche de Bogotá. No se crearán días.")
+                 "\nRevisión privada hasta medianoche de Bogotá. Solo «Confirmar y crear» solicita la publicación.")
     options = {}
     if week:
         try:

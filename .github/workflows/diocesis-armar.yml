@@ -1,0 +1,41 @@
+name: Dios Hoy - Crear fechas confirmadas
+on:
+  workflow_dispatch:
+    inputs:
+      ticket:
+        required: true
+        type: string
+        description: Orden de la bandeja privada, de un solo uso
+
+permissions:
+  contents: read
+
+jobs:
+  crear:
+    if: >-
+      github.repository == 'gpersal/diocese-automation' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor_id == vars.ORDO_ACTOR_ID && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    environment: alarma-correo
+    timeout-minutes: 18
+    env:
+      REVISION_ORIGIN: ${{ vars.REVISION_ORIGIN }}
+      ORDO_ACTOR_ID: ${{ vars.ORDO_ACTOR_ID }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund && npx playwright install chromium
+      - name: Comprobar autorización y volver a leer cada día
+        env:
+          ARMADO_TICKET: ${{ inputs.ticket }}
+          REVISION_WRITE_KEY: ${{ secrets.REVISION_WRITE_KEY }}
+          ALARMA_REVISION_PRIVADA: '1'
+          DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
+          DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
+          DIOCESIS_AUTHOR_NAME: ${{ vars.DIOCESIS_AUTHOR_NAME }}
+        run: node scripts/armado_confirmado.mjs

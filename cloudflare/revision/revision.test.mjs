@@ -55,7 +55,7 @@ test("el cambio de fecha de Bogotá invalida el lote y las decisiones", () => {
   assert.equal(accept(data, null, before), 400);
 });
 
-async function harness(t, extraBindings = {}) {
+async function harness(t, extraBindings = {}, mockOrders = false) {
   const dir = mkdtempSync(join(tmpdir(), "revision-prueba-"));
   t.after(() => rmSync(dir, {recursive:true, force:true}));
   execFileSync("node_modules/.bin/wrangler", ["deploy", "--env=", "--dry-run", "--outdir", dir], {
@@ -68,7 +68,12 @@ async function harness(t, extraBindings = {}) {
   const options = bindings => convertV4MiniflareOptions({
     name:"revision",
     compatibilityDate:"2026-12-01", modulesRoot: dir,
-    modules: [{type:"ESModule", path: join(dir,"worker.js")},
+    modules: [...(mockOrders ? [{type:"ESModule", path:join(dir,"test.js"), contents:
+      'import app, {Bandeja as Real} from "./worker.js";' +
+      'const ARMADO={iniciar:async ticket=>(await fetch("https://orden.test/"+ticket)).text(),lecturas:async()=>[]};' +
+      'export class Bandeja extends Real {constructor(ctx, env){super(ctx,{...env,ARMADO});}}' +
+      'export default {fetch:(req,env)=>app.fetch(req,{...env,ARMADO})};'}] : []),
+      {type:"ESModule", path: join(dir,"worker.js")},
       ...readdirSync(dir).filter(f => /-(?:cliente.js|index.html|revision.css)$/.test(f))
         .map(f => ({type:"Text", path:join(dir, f)}))],
     durableObjects:{ BANDEJA:{ className:"Bandeja", useSQLite:true } },
@@ -77,6 +82,7 @@ async function harness(t, extraBindings = {}) {
       REVISION_SESSION_KEY:sessionKey, REVISION_DELIVERY_KEY:deliveryKey, ...bindings},
     async outboundService(request) {
       github.calls.push(request.url);
+      if (mockOrders && request.url.startsWith("https://orden.test/")) return new Response("987");
       if (request.url === "https://github.com/login/oauth/access_token") {
         const grant = new URLSearchParams(await request.text());
         assert.equal(request.method, "POST");
@@ -98,8 +104,8 @@ async function harness(t, extraBindings = {}) {
   const dispatch = (path, init) => emulator.dispatchFetch(origin + path, {...init, redirect:"manual"});
   const auth = token => token && token !== machine ? {cookie:token} : {};
   const get = (path, token) => dispatch(path, {headers:auth(token)});
-  function signature(path, body, time = Math.floor(Date.now()/1000)) {
-    return {"X-Revision-Time":String(time), "X-Revision-Signature":createHmac("sha256",deliveryKey)
+  function signature(path, body, time = Math.floor(Date.now()/1000), key = deliveryKey) {
+    return {"X-Revision-Time":String(time), "X-Revision-Signature":createHmac("sha256",key)
       .update(time + "\n" + origin + path + "\n" + body).digest("hex")};
   }
   function post(path, token, data, from = origin) {
@@ -161,6 +167,44 @@ test("OAuth: tolerar espacios exteriores sin aceptar credenciales vacías ni par
       assert.equal(configured({...env,[key]:value}),false);
     }
   }
+});
+
+test("armado: confirmación nueva, una orden por lote y un solo consumo firmado", async t => {
+  const key = "d".repeat(64);
+  const {get,post,editor,github,machine,dispatch,signature} = await harness(t,
+    { REVISION_WRITE_KEY:key, ARMADO_HABILITADO:"1" },true);
+  const data = sample(new Date());
+  for (const d of data.days) {
+    if (d.saint) d.saint.detail = "/espiritualidad/santos/42";
+    for (const o of d.options) o.detail = "/espiritualidad/evangelios/43";
+  }
+  const run = data.run;
+  const days = [data.days[0], data.days[4]];
+  const items = days.map(d => ({ date:d.date, choice:d.options[0].key, previous:"" }));
+  const body = {run, items, state:"confirmada"};
+  assert.equal((await post("/api/semana",machine,data)).status,201);
+  assert.equal((await post("/api/destinatario",machine,recipient(run))).status,201);
+  assert.equal((await post("/api/decision",editor,body)).status,409);
+  const submit = () => post("/api/decision",editor,{...body,publish:true});
+  assert.deepEqual((await Promise.all([submit(),submit()])).map(r=>r.status).sort(),[200,409]);
+  const calls = github.calls.filter(url => url.startsWith("https://orden.test/"));
+  assert.equal(calls.length,1);
+  const ticket = calls[0].split("/").at(-1);
+  const send = (path, args={}) => {
+    const body = JSON.stringify({ticket,run:"987",...args});
+    return dispatch(path,{method:"POST",body,headers:{"Content-Type":"application/json",
+      ...signature(path,body,undefined,key)}});
+  };
+  const view = async () => (await (await get(review(run),editor)).json());
+  assert.equal(JSON.stringify(await view()).includes(ticket),false);
+  assert.equal((await post("/api/tomar",machine,{ticket,run:"987"})).status,403);
+  assert.equal((await send("/api/tomar",{run:"988"})).status,409);
+  assert.deepEqual((await (await send("/api/tomar")).json()).days.map(d=>d.date),days.map(d=>d.date));
+  assert.equal((await send("/api/tomar")).status,409);
+  const reply = {date:days[0].date,result:"creado_verificado"};
+  assert.equal((await send("/api/resultado",reply)).status,200);
+  assert.equal((await send("/api/resultado",reply)).status,409);
+  assert.equal((await view()).days[0].saved.result,reply.result);
 });
 
 test("OAuth: identidad, origen, caducidad y retorno solo a la revisión solicitada", async t => {

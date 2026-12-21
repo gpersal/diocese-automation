@@ -2,6 +2,17 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { chromium } from "playwright";
 import { calendarReader, citationFromMisa, collect, edition, scriptFor } from "../scripts/alarma_ordo_calendario.mjs";
+
+test("Sagrada Familia: comparar ambos bloques, sin mezclar evangelios distintos", () => {
+  const { gospelFromMisa } = calendarReader();
+  const form = "Lc 2,22-40 (forma larga) o Lc 2,22.39-40 (forma breve).";
+  const first = "Sir 3 / Sal 128 / Col 3 /\n" + form + "\n\nAd libitum: Gn 15 / Sal 105 / Hb 11 /\n";
+  const result = gospelFromMisa(first + form, "2026-12-27");
+  assert.equal(result.citation, "Lc 2,22-40");
+  assert.equal(result.reading_form, "larga");
+  assert.equal(gospelFromMisa(first + "Mt 1,1-18.", "2026-12-27"), null);
+  assert.equal(gospelFromMisa(first + form.replace("22-40", "22-35"), "2026-12-27"), null);
+});
 import { readAssignments, readDay, readWithRetry } from "../scripts/alarma_asignaciones.mjs";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

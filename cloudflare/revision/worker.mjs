@@ -14,6 +14,12 @@ const result = (status, body = "", type = "text/plain") => new Response(body, {
   status, headers: { ...headers, "content-type": type + "; charset=utf-8" },
 });
 const validRun = run => typeof run === "string" && /^[1-9]\d{0,19}$/.test(run);
+const active = row => ["en_cola", "procesando"].includes(row.result);
+const enabled = env => env.ARMADO_HABILITADO === "1" && !!env.ARMADO &&
+  /^[a-f0-9]{64}$/.test(env.REVISION_WRITE_KEY) && env.REVISION_WRITE_KEY !== env.REVISION_DELIVERY_KEY &&
+  env.REVISION_WRITE_KEY !== env.REVISION_SESSION_KEY;
+const eligible = day => ready(day) && !!day.saint.detail && day.options.every(o => o.detail);
+const outcomes = ["creado_verificado", "existente", "no_verificado", "guardado_no_confirmado"];
 
 // Only the pilot keeps a previously uploaded demonstration beside the live review.
 function inbox(env, run) {
@@ -49,37 +55,78 @@ export class Bandeja extends DurableObject {
     return this.handle("/api/semana", data, null, null);
   }
 
+  save(records) {
+    this.ctx.storage.transactionSync(() => {
+      for (const record of records) {
+        this.sql.exec("INSERT OR REPLACE INTO decisions VALUES(?,?)", record.date, JSON.stringify(record));
+      }
+    });
+  }
+
   // No await between checking the unique run/date and writing its decision.
   async handle(path, input, actor, recipient) {
     const now = new Date();
     const previous = this.sql.exec("SELECT payload FROM current_week WHERE id=1").toArray()[0];
     const batch = previous && JSON.parse(previous.payload);
+    const decisions = Object.fromEntries(this.sql.exec("SELECT day, payload FROM decisions")
+      .toArray().map(row => [row.day, JSON.parse(row.payload)]));
+    const rows = Object.values(decisions);
     if (path === "/api/semana") {
+      // An explicit rehearsal may replace its source only once, never tomorrow's inbox.
+      if (input?.replaces && (!enabled(this.env) || !batch?.recipient ||
+          batch.base !== input.base || batch.run !== input.replaces)) return { status: 409 };
       const status = accept(input, batch, now);
       if (status === 201) {
+        if (batch?.base === input.base && rows.some(row => active(row) &&
+          now - Date.parse(row.at) < 20 * 60000)) return { status: 409 };
         this.ctx.storage.transactionSync(() => {
           this.sql.exec("DELETE FROM decisions");
           const { base, run, days } = input;
-          this.sql.exec("INSERT OR REPLACE INTO current_week VALUES(1,?)", JSON.stringify({ base, run, days }));
+          const publish = enabled(this.env);
+          this.sql.exec("INSERT OR REPLACE INTO current_week VALUES(1,?)", JSON.stringify({ base, run, days, publish }));
         });
         await this.ctx.storage.setAlarm(Date.parse(input.base + "T00:00:00-05:00") + 86400000);
       }
       return { status, body: status === 201 ? "recibida" : "" };
     }
-    if (!batch || batch.base !== bogota(now) || batch.run !== input?.run) return { status: 410 };
+    if (!batch || batch.base !== bogota(now)) return { status: 410 };
+    const publish = !!batch.publish && enabled(this.env);
+    if (path === "/api/tomar" || path === "/api/resultado") {
+      if (!publish || !batch.recipient || !validRun(input.run) || typeof input.ticket !== "string")
+        return { status: 403 };
+      const group = rows.filter(row => row.ticket === input.ticket && row.job === input.run);
+      if (!group.length) return { status: 409 };
+      if (path === "/api/resultado") {
+        const row = group.find(r => r.date === input.date);
+        if (row?.result !== "procesando" || !outcomes.includes(input.result)) return { status: 409 };
+        this.save([{ ...row, result: input.result }]);
+        return { status: 200, body: "{}" };
+      }
+      if (group.some(row => row.result !== "en_cola" || now - Date.parse(row.at) > 15 * 60000))
+        return { status: 409 };
+      const days = group.map(row => {
+        const day = batch.days.find(d => d.date === row.date);
+        const gospel = day?.options.find(o => o.key === row.choice);
+        if (!day || !gospel || !eligible(day) || row.saint !== day.saint.key) throw Error("orden");
+        return { date: day.date, title: day.title, color: day.color, author: day.author,
+          reflection: day.reflection, gospel, saint: day.saint };
+      });
+      this.save(group.map(row => ({ ...row, result: "procesando" })));
+      return { status: 200, body: JSON.stringify({ base: batch.base, days }) };
+    }
+    if (batch.run !== input?.run) return { status: 410 };
     if (path === "/api/destinatario") {
       if (batch.recipient) return { status: 409 };
       this.sql.exec("UPDATE current_week SET payload=? WHERE id=1", JSON.stringify({ ...batch, recipient }));
       return { status: 201, body: "vinculado" };
     }
     if (!recipient || batch.recipient !== recipient) return { status: 403 };
-    const decisions = Object.fromEntries(this.sql.exec("SELECT day, payload FROM decisions")
-      .toArray().map(row => [row.day, JSON.parse(row.payload)]));
     if (path === "/api/revision") {
       return { status: 200, body: JSON.stringify({
-        base: batch.base, run: batch.run, days: batch.days.map(day => {
+        base: batch.base, run: batch.run, publish, days: batch.days.map(day => {
           const saved = decisions[day.date];
-          return { ...day, ready: ready(day), saved: saved && {
+          return { ...day, ready: publish ? eligible(day) : ready(day), saved: saved && {
+            result: active(saved) && now - Date.parse(saved.at) > 20 * 60000 ? "incierto" : saved.result,
             state: saved.state, choice: saved.choice, at: saved.at,
           }};
         }),
@@ -87,12 +134,19 @@ export class Bandeja extends DurableObject {
     }
     const records = decisionsFor(batch, input, decisions, actor, now);
     if (!records) return { status: 409 };
-    // Validate the entire selection before recording any approval.
-    this.ctx.storage.transactionSync(() => {
-      for (const record of records) {
-        this.sql.exec("INSERT OR REPLACE INTO decisions VALUES(?,?)", record.date, JSON.stringify(record));
-      }
-    });
+    if (input.state === "confirmada" && (input.publish === true) !== publish) return { status: 409 };
+    if (!publish || input.state !== "confirmada") {
+      this.save(records);
+      return { status: 200 };
+    }
+    if (!records.every(r => eligible(batch.days.find(d => d.date === r.date)))) return { status: 409 };
+    const ticket = crypto.randomUUID();
+    const order = records.map(r => ({ ...r, ticket, result: "en_cola" }));
+    this.save(order);
+    let job;
+    try { job = await this.env.ARMADO.iniciar(ticket); } catch { /* No automatic replay. */ }
+    if (batch.base !== bogota(new Date())) return { status: 410 };
+    this.save(order.map(r => validRun(job) ? { ...r, job } : { ...r, result: "sin_entrega" }));
     return { status: 200 };
   }
 
@@ -110,7 +164,8 @@ export default {
     const { origin, pathname, searchParams } = new URL(request.url);
     const method = request.method;
     if (origin !== env.REVISION_ORIGIN) return result(403);
-    const delivery = pathname === "/api/semana" || pathname === "/api/destinatario";
+    const internal = ["/api/tomar", "/api/resultado"].includes(pathname);
+    const delivery = internal || pathname === "/api/semana" || pathname === "/api/destinatario";
     const post = delivery || pathname === "/api/decision" || pathname === "/auth/logout";
     if (method !== (post ? "POST" : "GET")) return result(405);
     if (post && !delivery && request.headers.get("Origin") !== origin) return result(403);
@@ -146,7 +201,9 @@ export default {
       if (!length || length > (pathname === "/api/semana" ? 900000 : 2048)) return result(413);
       const body = await request.arrayBuffer();
       if (body.byteLength !== length) return result(400);
-      if (delivery && !await validDelivery(request, env, body)) return result(403);
+      const signer = internal ? { REVISION_ORIGIN: origin, REVISION_DELIVERY_KEY: env.REVISION_WRITE_KEY,
+        REVISION_SESSION_KEY: env.REVISION_SESSION_KEY } : env;
+      if ((internal && !enabled(env)) || (delivery && !await validDelivery(request, signer, body))) return result(403);
       if (pathname === "/api/semana") {
         const accepted = await inbox(env, null).receive(body);
         return result(accepted.status, accepted.body);
@@ -159,7 +216,7 @@ export default {
       const allowed = editor(env);
       if (!allowed || data.recipient !== await recipientKey(data.run, allowed.email)) return result(403);
       recipient = data.recipient;
-    } else if (actor.email) {
+    } else if (actor?.email) {
       recipient = await recipientKey(data.run, actor.email);
     }
     const store = inbox(env, data.run);
