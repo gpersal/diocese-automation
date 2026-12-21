@@ -25,21 +25,20 @@ await page.goto(root+"/agregar?date="+day.date);await page.waitForLoadState("net
 for(let i=0;i<2;i++){
 const box=page.locator("main form").getByRole("combobox").nth(i);await box.click();
 const opts=page.getByRole("option");await opts.first().waitFor();
-const values=await opts.allTextContents();
-const check=values.filter(v=>i?/inocente|familia|domingo.*navidad|navidad|esteban|natividad/i.test(v):/^Lucas 2,\s*22/.test(v)).map(s=>s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^ a-z,0-9-]/g,"").split(" ").map(t=>/^(?:los|san|santo|santa|santos|inocentes|martires|protomartir|esteban|la|sagrada|familia|jesus|maria|y|jose|de|del|domingo|senor|el|navidad|natividad|tiempo|fiesta|solemnidad|lucas|[\d,-]+),?$/.test(t)?t:"_").join(" "));
+const values=await opts.allTextContents();console.log("INFO natividad",values.some(x=>/^natividad de nuestro se[ñn]or jes[uú]s$/i.test(x.trim())));
+const check=values.filter(v=>i?/inocente|familia|domingo.*navidad|navidad|esteban|natividad/i.test(v):/^Lucas 2,\s*22/.test(v)).map(s=>s.normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().replace(/[^ a-z,0-9-]/g,"").split(" ").map(t=>/^(?:los|san|santo|santa|santos|inocentes|martires|protomartir|esteban|la|sagrada|familia|jesus|maria|y|jose|de|del|domingo|nuestro|senor|el|navidad|natividad|tiempo|fiesta|solemnidad|lucas|[\d,-]+),?$/.test(t)?t:"_").join(" "));
 console.log("INFO opciones",i,JSON.stringify(check));await box.press("Escape");}
-stage="fill";
-const btn=await fill(page,day);
-stage="sin red";await ctx.setOffline(true);
-let ok=false;
-await page.route("**/*",async route=>{
- const req=route.request();
- try{if(req.method()==="POST"){
- const fd=await new Response(req.postDataBuffer(),{headers:{"content-type":req.headers()["content-type"]}}).formData();
- day.gospel.detail="/"+fd.get("1_gospelId");day.saint.detail="/"+fd.get("1_saintId");
- await validatePost(req,day);
- ok=true;console.log("INFO validado, sin red");
- }}catch(e){console.log("INFO solicitud rechazada",e.name)}finally{await route.abort();}
-});
-await btn.click({timeout:4500,noWaitAfter:true}).catch(()=>{});await page.waitForTimeout(800);if(!ok)throw Error();
+
+stage="historial";
+for (const date of ["2026-12-21"]) {
+ const ev={};const before=await readDay(page,date,[],{evidence:ev});
+ if(!ev.edit||before.status!=="presente")continue;
+ await page.goto(ev.edit); await page.waitForLoadState("networkidle");
+ const title=await page.locator("main form #dailyItemTitle").inputValue();
+ const color=await page.locator('main form [class*="-singleValue"]').textContent();
+ const {verify}=await import('./armado_confirmado.mjs');
+ console.log("INFO disponible",before.gospel.length,before.saint.length,!!color);
+ const testday={date,title,color,saint:{name:before.saint[0]},gospel:{reference:before.gospel[0]},reflection:day.reflection,author:process.env.DIOCESIS_AUTHOR_NAME?.trim()};
+ await verify(page,testday);console.log("INFO relectura exacta");
+}
 } catch(e){console.log("INFO fallo",stage,e.name);process.exitCode=1;}finally{await browser.close();}

@@ -22,6 +22,7 @@ jobs:
         run: node --test tests/panel_miniaturas.test.mjs
       - name: Comprobar controles visibles sin valores ni escritura
         env:
+          DIOCESIS_AUTHOR_NAME: ${{ vars.DIOCESIS_AUTHOR_NAME }}
           DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
           DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
         run: node scripts/piloto_armado.mjs

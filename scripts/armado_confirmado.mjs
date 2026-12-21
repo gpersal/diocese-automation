@@ -158,7 +158,7 @@ async function run() {
   const { base, days } = await control("tomar", { ticket });
   check(base === today() && days.length > 0 && days.length <= 7 &&
     new Set(days.map(d => d.date)).size === days.length && days.every(d =>
-      d.author && d.author === process.env.DIOCESIS_AUTHOR_NAME && d.date > base &&
+      d.author && d.author === process.env.DIOCESIS_AUTHOR_NAME?.trim() && d.date > base &&
       /^\d{4}-\d\d-\d\d$/.test(d.date) && Date.parse(d.date) - Date.parse(base) <= 7 * 86400000));
   const results = [];
   const pending = new Set(days);
