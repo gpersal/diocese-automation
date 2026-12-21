@@ -55,6 +55,13 @@ test("una ficha cambiada o sin evidencia no autoriza el alta", async () => {
   }
 });
 
+test("verificar no abre el alta aunque todo coincida", async () => {
+  const result = await createDay(null,{...day,verifyOnly:true},base,inventory,{
+    readDay:async()=>({status:"faltante",gospel:[],saint:[]})
+  });
+  assert.equal(result,"sin_cambios");
+});
+
 test("identidad literal, miniatura y cobertura antes de abrir el formulario", () => {
   assert.ok(unchanged(day,inventory));
   for (const diff of [{preview:"otra"},{admin_id:"45"},{reference:"Juan 1, 1-18"},{reference_literal:false}]) {

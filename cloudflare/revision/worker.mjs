@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { configured, currentEditor, editor, finishLogin, logout, recipientKey, startLogin, validDelivery } from "./auth.mjs";
-import { accept, bogota, decisionsFor, ready } from "./revision.mjs";
+import { accept, bogota, decisionsFor, ready, revisedDay, validUpdate } from "./revision.mjs";
 import html from "./index.html";
 import css from "./revision.css";
 import client from "./cliente.js";
@@ -19,7 +19,7 @@ const enabled = env => env.ARMADO_HABILITADO === "1" && !!env.ARMADO &&
   /^[a-f0-9]{64}$/.test(env.REVISION_WRITE_KEY) && env.REVISION_WRITE_KEY !== env.REVISION_DELIVERY_KEY &&
   env.REVISION_WRITE_KEY !== env.REVISION_SESSION_KEY;
 const eligible = day => ready(day) && !!day.saint.detail && day.options.every(o => o.detail);
-const outcomes = ["creado_verificado", "existente", "no_verificado", "guardado_no_confirmado","ficha_no_coincide"];
+const outcomes = ["creado_verificado", "existente", "no_verificado", "guardado_no_confirmado","ficha_no_coincide","sin_cambios"];
 
 // Only the pilot keeps a previously uploaded demonstration beside the live review.
 function inbox(env, run) {
@@ -104,16 +104,28 @@ export class Bandeja extends DurableObject {
             !Object.entries(observed).every(([k,v]) => input.result === "existente" &&
               ["title","color","gospel","saint","author","reflection"].includes(k) &&
               typeof v === "string" && v.length <= (k === "reflection" ? 3020 : 320))) return { status:400 };
-        this.save([{ ...row, result: input.result, observed }]);
+        if (input.update != null && (input.result !== "ficha_no_coincide" || !validUpdate(input.update)))
+          return {status:400};
+        if (input.result === "sin_cambios" && row.state !== "verificar") return {status:409};
+        if (row.state === "verificar" && ["creado_verificado","guardado_no_confirmado"].includes(input.result))
+          return {status:409};
+        const next = {...row, result:input.result, observed};
+        if (["ficha_no_coincide","sin_cambios","no_verificado"].includes(input.result)) {
+          next.state = input.update || input.result === "sin_cambios" ? "revisar" : "reintentar";
+          next.version = crypto.randomUUID();
+          if (input.update) next.update = input.update;
+        } else next.state = "confirmada";
+        this.save([next]);
         return { status: 200, body: "{}" };
       }
       if (group.some(row => row.result !== "en_cola" || now - Date.parse(row.at) > 15 * 60000))
         return { status: 409 };
+      if (group.some(r => r.state === "verificar") && input.protocol !== 2) return {status:409};
       const days = group.map(row => {
-        const day = batch.days.find(d => d.date === row.date);
+        const day = revisedDay(batch.days.find(d => d.date === row.date),row);
         const gospel = day?.options.find(o => o.key === row.choice);
         if (!day || !gospel || !eligible(day) || row.saint !== day.saint.key) throw Error("orden");
-        return { date: day.date, title: day.title, color: day.color, author: day.author,
+        return { verifyOnly:row.state === "verificar", date: day.date, title: day.title, color: day.color, author: day.author,
           reflection: day.reflection, gospel, saint: day.saint };
       });
       this.save(group.map(row => ({ ...row, result: "procesando" })));
@@ -130,7 +142,11 @@ export class Bandeja extends DurableObject {
       return { status: 200, body: JSON.stringify({
         base: batch.base, run: batch.run, publish, days: batch.days.map(day => {
           const saved = decisions[day.date];
-          return { ...day, ready: publish ? eligible(day) : ready(day), saved: saved && {
+          const latest = revisedDay(day,saved);
+          return { ...latest, ready: publish ? eligible(latest) : ready(latest),
+            original:saved?.update && {gospel:day.options.find(o=>o.key===saved.choice),saint:day.saint},
+            saved: saved && {
+            version:saved.version,
             result: active(saved) && now - Date.parse(saved.at) > 20 * 60000 ? "incierto" : saved.result,
             state: saved.state, choice: saved.choice, at: saved.at, observed: saved.observed,
           }};
@@ -140,7 +156,8 @@ export class Bandeja extends DurableObject {
     const records = decisionsFor(batch, input, decisions, actor, now);
     if (!records) return { status: 409 };
     if (input.state === "confirmada" && (input.publish === true) !== publish) return { status: 409 };
-    if (!publish || input.state !== "confirmada") {
+    if (input.state === "verificar" && (!publish || input.publish !== false)) return {status:409};
+    if (!publish || input.state === "pendiente") {
       this.save(records);
       return { status: 200 };
     }
@@ -203,7 +220,8 @@ export default {
     if (post) {
       if (request.headers.get("Content-Type") !== "application/json") return result(415);
       const length = Number(request.headers.get("Content-Length"));
-      if (!length || length > (pathname === "/api/semana" ? 900000 : internal ? 16384 : 2048)) return result(413);
+      if (!length || length > (pathname === "/api/semana" ? 900000 :
+          pathname === "/api/resultado" ? 110000 : 2048)) return result(413);
       const body = await request.arrayBuffer();
       if (body.byteLength !== length) return result(400);
       const signer = internal ? { REVISION_ORIGIN: origin, REVISION_DELIVERY_KEY: env.REVISION_WRITE_KEY,

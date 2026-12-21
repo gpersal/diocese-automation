@@ -171,7 +171,7 @@ test("OAuth: tolerar espacios exteriores sin aceptar credenciales vacías ni par
 
 test("armado: confirmación nueva, una orden por lote y un solo consumo firmado", async t => {
   const key = "d".repeat(64);
-  const {get,post,editor,github,machine,dispatch,signature} = await harness(t,
+  const {get,post,editor,github,machine,dispatch,signature,connect,origin} = await harness(t,
     { REVISION_WRITE_KEY:key, ARMADO_HABILITADO:"1" },true);
   const data = sample(new Date());
   for (const d of data.days) {
@@ -211,6 +211,49 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   assert.equal((await send("/api/resultado",{...existing,observed:{ticket:"privado"}})).status,400);
   assert.equal((await send("/api/resultado",existing)).status,200);
   assert.deepEqual((await view()).days[4].saved.observed,existing.observed);
+  const target = data.days[5];
+  const item = {date:target.date,choice:target.options[0].key,previous:""};
+  const decide = (state,fields={}) => post("/api/decision",editor,{
+    run,state,publish:state==="confirmada",items:[{...item,...fields}]
+  });
+  const latest = () => github.calls.filter(url=>url.startsWith("https://orden.test/")).at(-1).split("/").at(-1);
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({viewport:{width:390,height:844}});
+  page.setDefaultTimeout(4500);
+  await connect(page);
+  await page.goto(origin + "/?revision=" + run);
+  await page.locator("nav button").nth(5).click();
+  await page.click("#refresh");
+  await page.locator("#result").getByText("En cola").waitFor();
+  const checkTicket = latest();
+  assert.equal((await send("/api/tomar",{ticket:checkTicket})).status,409);
+  const checked = await (await send("/api/tomar",{ticket:checkTicket,protocol:2})).json();
+  assert.equal(checked.days[0].verifyOnly,true);
+  const card = {image:"data:image/jpeg;base64,QUJD", contentHash:"a".repeat(64)};
+  const update = {gospel:{...card,name:"Nuevo",reference:"Lucas 1, 26-38"},
+    saint:{...card,name:"Nombre actualizado",reference:""}};
+  assert.equal((await send("/api/resultado",{ticket:checkTicket,date:item.date,
+    result:"ficha_no_coincide",update})).status,200);
+  const refreshed = (await view()).days[5];
+  assert.equal(refreshed.original.gospel.name,target.options[0].name);
+  assert.equal(refreshed.options[0].image,card.image);
+  assert.equal(refreshed.saved.state,"revisar");
+  await page.reload();
+  await page.locator("nav button").nth(5).click();
+  await page.getByText("Comparación con el correo").waitFor();
+  assert.match(await page.locator("#detail").innerText(),/miniatura/);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  await page.click("#confirm");
+  assert.match(await page.locator("#selection").innerText(),/Nombre actualizado/);
+  assert.equal((await decide("confirmada",{previous:"revisar",version:"anterior"})).status,409);
+  const accepted = page.waitForResponse(r=>r.url().endsWith("/api/decision"));
+  await page.click("#approve");
+  assert.equal((await accepted).status(),200);
+  const confirmed = await (await send("/api/tomar",{ticket:latest(),protocol:2})).json();
+  assert.equal(confirmed.days[0].verifyOnly,false);
+  assert.equal(confirmed.days[0].saint.name,update.saint.name);
+  assert.equal(confirmed.days[0].gospel.image,card.image);
 });
 
 test("OAuth: identidad, origen, caducidad y retorno solo a la revisión solicitada", async t => {

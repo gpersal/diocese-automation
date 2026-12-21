@@ -11,13 +11,15 @@ const run = new URLSearchParams(location.search).get("revision");
 const choices = new Map();
 const selected = new Set();
 const choiceFor = day => day.saved?.choice || choices.get(day.date) || (day.options.length === 1 ? day.options[0].key : "");
-const eligible = day => day.ready && day.saved?.state !== "confirmada" && !!choiceFor(day);
+const canCheck = day => day.ready && !["confirmada","verificar"].includes(day.saved?.state) && !!choiceFor(day);
+const eligible = day => canCheck(day) && day.saved?.state !== "reintentar";
 const saintLabel = day => day.date.endsWith("-12-25") ? "Plantilla de Navidad" :
   new Date(day.date).getUTCDay() === 0 ? "Plantilla dominical" : "Santo del día";
 const stages = {
   en_cola: "En cola", procesando: "Verificando en el panel",
   creado_verificado: "Creado y verificado", existente: "Ya existe · sin cambios",
-  ficha_no_coincide: "Sin crear · ficha diferente o sin verificar",
+  ficha_no_coincide: "Revisión necesaria · sin crear",
+  sin_cambios: "Verificado · sin cambios desde la última revisión",
   no_verificado: "Sin envío desde esta orden · comprueba si el día ya existe en el panel", sin_entrega: "Orden sin acuse · revisar",
   guardado_no_confirmado: "Guardado sin confirmar · comprueba el panel",
   incierto: "Sin resultado · comprueba el panel",
@@ -74,7 +76,9 @@ function picture(item, selectable = false) {
 }
 
 function buttons() {
-  const done = current.saved?.state === "confirmada";
+  const done = ["confirmada","verificar"].includes(current.saved?.state);
+  $("#refresh").hidden = !week.publish;
+  $("#refresh").disabled = busy || !canCheck(current);
   const count = selected.size;
   const all = $("#all");
   const available = week.days.filter(d => eligible(d) && !d.saved);
@@ -169,8 +173,24 @@ function render(day) {
     }
     detail.append(comparison, el("h3", "Propuesta original"));
   }
-  if (day.saved?.result === "ficha_no_coincide")
-    detail.append(el("p", "No se guardó esta fecha. La imagen, el texto o la identidad de una ficha cambió o no se pudo comprobar. Revisa las fichas en el panel y confirma solo desde una propuesta actualizada.", "warning"));
+  if (day.saved?.state === "reintentar")
+    detail.append(el("p", "No se pudo comprobar la fecha o identificar las fichas. Verifica de nuevo antes de confirmar.", "warning"));
+  if (day.original) {
+    const changes = changesFor(day);
+    detail.append(el("h3","Comparación con el correo"));
+    for (const change of changes) {
+      detail.append(el("p",change.label,"warning"));
+      const pair = el("div",null,"comparison");
+      for (const [caption,item] of [["En el correo",change.before],["En el panel",change.now]]) {
+        const card = picture(item);
+        card.prepend(el("span",caption,"caption"));
+        pair.append(card);
+      }
+      detail.append(pair);
+    }
+    if (!changes.length) detail.append(el("p","Las fichas vuelven a coincidir con el correo."));
+    if (day.saved.state === "revisar") detail.append(el("p","Revisa la versión actual. Solo se creará el día si vuelves a confirmar."));
+  }
   if (calendar.day_observed) {
     detail.append(el("p", "Evangelio asignado: " + (calendar.gospel.join(" · ") || "No identificado")),
       el("p", saintLabel(day) + ": " + (calendar.saint.join(" · ") || "No identificado")));
@@ -196,8 +216,8 @@ function render(day) {
   const multi = day.options.length > 1;
   const options = el("div", null, multi ? "options" : "");
   for (const item of day.options) {
-    if (day.saved?.state === "confirmada" && item.key !== choiceFor(day)) continue;
-    options.append(picture(item, multi && day.ready && day.saved?.state !== "confirmada"));
+    if (day.saved?.choice && item.key !== choiceFor(day)) continue;
+    options.append(picture(item, multi && day.ready && !day.saved?.choice));
   }
   gospel.append(options);
   if (!day.options.length) gospel.append(link("Abrir catálogo de evangelios", panel + "/espiritualidad/evangelios"));
@@ -241,7 +261,12 @@ async function load(selectedDate) {
     if (response.status === 410) return fail("Esta revisión ya no está vigente. Abre el último correo de Dios Hoy.");
     if (response.status === 403) return fail("Vuelve a abrir el enlace e ingresa con la cuenta de GitHub autorizada.");
     if (!response.ok) throw Error();
+    const previous = week;
     week = await response.json();
+    for (const d of week.days) {
+      if (previous?.days.find(old => old.date === d.date)?.saved?.version !== d.saved?.version)
+        selected.delete(d.date);
+    }
     if (week.run !== run) throw Error();
     if (week.publish) {
       $("footer").textContent = "Hora de Bogotá · Solo se crean los días que confirmes. Nunca se reemplaza un registro.";
@@ -266,8 +291,25 @@ async function load(selectedDate) {
   }
 }
 
+function changesFor(day) {
+  if (!day.original) return [];
+  const changes = [];
+  for (const [kind,name,now] of [["gospel","Evangelio",day.options.find(o=>o.key===choiceFor(day))],
+    ["saint",saintLabel(day),day.saint]]) {
+    const before = day.original[kind];
+    const fields = [];
+    if (before.name !== now.name) fields.push(kind === "gospel" ? "título" : "nombre");
+    if (before.reference !== now.reference) fields.push("cita");
+    if (before.image !== now.image) fields.push("miniatura");
+    if (before.contentHash !== now.contentHash) fields.push(before.contentHash ? "texto visible" : "texto sin comparación previa");
+    if (fields.length) changes.push({label:name + ": " + fields.join(", "),before,now});
+  }
+  return changes;
+}
+
 function itemFor(day, state) {
-  return { date: day.date, previous: day.saved?.state || "", choice: state === "confirmada" ? choiceFor(day) : "" };
+  return { date: day.date, previous: day.saved?.state || "", version:day.saved?.version,
+    choice: state !== "pendiente" ? choiceFor(day) : "" };
 }
 
 async function save(state, items) {
@@ -310,6 +352,7 @@ function preview(days) {
     row.append(el("strong", full(day.date) + " · " + day.title), el("p", day.color + " · " + day.author, "small"),
       el("p", day.reflection, "small"));
     const cards = el("div", null, "comparison");
+    for (const change of changesFor(day)) row.append(el("p",change.label,"warning"));
     const reading = picture(gospel), saint = picture(day.saint);
     reading.prepend(el("span", "Evangelio", "caption"));
     saint.prepend(el("span", saintLabel(day), "caption"));
@@ -335,6 +378,9 @@ $("#all").addEventListener("change", event => {
 $("#clear").addEventListener("click", () => { selected.clear(); buttons(); });
 $("#review").addEventListener("click", () => preview(week.days.filter(d => selected.has(d.date))));
 confirm.addEventListener("click", () => preview([current]));
+$("#refresh").addEventListener("click", () => {
+  if (canCheck(current)) save("verificar",[itemFor(current,"verificar")]);
+});
 $("#back").addEventListener("click", () => dialog.close());
 dialog.addEventListener("close", () => {
   if (dialog.open) return;

@@ -102,6 +102,10 @@ dialog p { margin:.9rem 0; }
 .caption { display:block; padding:.4rem .7rem; color:var(--gold); font-weight:600; font-size:.84rem; }
 .comparison .placeholder { font-size:.8rem; text-align:center; padding:.25rem; }
 .comparison .ref { font-size:.95rem; }
+#detail .comparison .card { min-width:0; overflow-wrap:anywhere; }
+@media (max-width:540px) {
+  #detail .comparison { grid-template-columns:1fr; }
+}
 @media (max-width: 760px) {
   .layout { grid-template-columns:minmax(0,1fr); gap:.85rem; }
   .mast > span { display:none; }

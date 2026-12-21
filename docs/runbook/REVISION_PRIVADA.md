@@ -49,10 +49,20 @@ autor y reflexión que se pudieron leer. «Sin verificar» no significa vacío.
 La reflexión se muestra como texto, con extracto señalado si supera 3000 caracteres.
 Estos datos solo viajan a la bandeja privada y caducan con ella. No se edita el día.
 
-Para fechas libres, comparar identidad, cita literal, nombre, título, miniatura
-y huella del texto visible de la ficha. Si cambian o falta evidencia, no guardar
-esa fecha ni reintentar la aprobación. Comprobar el detalle y esperar una propuesta
-actualizada. El hash detecta cambios de texto visible, no metadatos ocultos.
+Para una fecha libre, elegir primero la variante y pulsar **Verificar de nuevo**.
+Se consulta el panel en GitHub sin solicitar alta ni repetir el Ordo. Comprobar
+no equivale a confirmar. También se vuelve a cotejar al confirmar directamente.
+
+Si se identifica la misma ficha con cambios, la bandeja muestra la versión
+del correo y la actual, con categorías (cita, título, nombre, miniatura, texto
+visible). El enlace abre la ficha actual, no una copia histórica. Revisar el
+texto allí. Se conserva la elección de variante. Volver a confirmar expresamente
+la nueva versión en la misma bandeja, sin esperar otro correo. Si vuelve a cambiar,
+se pide otra aprobación. Una pestaña desactualizada no puede aprobar esa versión.
+
+Si no se acredita identidad, unicidad, imagen o contenido, verificar de nuevo;
+no sustituir por otra ficha. Si se eliminó la ficha, hace falta otra propuesta.
+El hash detecta cambios de texto visible, no metadatos ocultos.
 La comparación de JPEG no certifica la identidad del archivo original.
 
 ## Qué se conserva y qué se publica

@@ -4,6 +4,14 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 
 ## 2026-12-21: cobertura real y creación con aprobación expresa
 
+- [x] Local: «Verificar de nuevo» por fecha, comparación con el correo y nueva
+  autorización por versión si cambian las fichas. No publicar desde una verificación.
+  Prueba móvil simulada: cambio de miniatura y datos, rechazo de versión anterior
+  y segunda confirmación. Ver [guía](runbook/REVISION_PRIVADA.md).
+- [ ] Antes del despliegue comprobar con datos reales la estabilidad de las
+  huellas y el tamaño y CPU del informe con ambas versiones. El receptor exige
+  protocolo 2 para entregar verificaciones al ejecutor. No reutilizar órdenes.
+
 - [x] Preparado en local: si ya existe, mostrar en la revisión privada el
   título, color, cita, santo, autor y reflexión observados frente a la propuesta.
   No tratar un campo no leído como vacío. Si la fecha está libre, exigir que
@@ -11,7 +19,7 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 - [ ] Validar en privado el detalle con una fecha existente y la estabilidad
   de las huellas de texto en dos lecturas reales antes de habilitar el cambio.
   Publicar primero el receptor compatible, después productor y escritor.
-  No usar propuestas previas sin huella para altas.
+  Actualizar propuestas previas sin huella y volver a confirmar antes del alta.
 
 - [x] El editor confirmó recepción del correo de las 10:27. Solo consta una
   [orden para el martes 22](https://github.com/gpersal/diocese-automation/actions/runs/50835221491),

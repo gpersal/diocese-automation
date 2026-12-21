@@ -50,11 +50,32 @@ export function decision(batch, action, previous, actor, now) {
   const day = batch?.days.find(item => item.date === action?.date);
   if (!day || !actor || batch.base !== bogota(now) || batch.run !== action.run ||
       (previous?.state ?? "") !== action.previous || previous?.state === "confirmada") return null;
-  if (!ready(day) || !["confirmada", "pendiente"].includes(action.state)) return null;
+  if (previous?.version && previous.version !== action.version) return null;
+  if (previous?.state === "verificar" || (previous?.state === "reintentar" && action.state !== "verificar")) return null;
+  if (!ready(day) || !["confirmada", "pendiente","verificar"].includes(action.state)) return null;
   if (action.state === "pendiente" && (previous || action.choice)) return null;
-  if (action.state === "confirmada" && !day.options.some(o => o.key === action.choice)) return null;
+  if (action.state !== "pendiente" && !day.options.some(o => o.key === action.choice)) return null;
+  if (previous?.version && previous.choice !== action.choice) return null;
   return { run: batch.run, date: day.date, state: action.state, choice: action.choice || "",
+    ...(previous?.update ? {update:previous.update} : {}),
     saint: day.saint.key, actor, at: now.toISOString() };
+}
+
+export function revisedDay(day, row) {
+  if (!row?.update) return day;
+  const {gospel, saint} = row.update;
+  return {...day, saint:{...day.saint,...saint}, options:day.options.map(o =>
+    o.key === row.choice ? {...o,...gospel} : o)};
+}
+
+export function validUpdate(value) {
+  if (!value || Object.keys(value).sort().join() !== "gospel,saint") return false;
+  return ["gospel","saint"].every(kind => {
+    const item = value[kind];
+    return item && Object.keys(item).sort().join() === "contentHash,image,name,reference" &&
+      filled(item.name) && key(item.contentHash) && !!item.image && image(item.image) &&
+      (kind === "gospel" ? filled(item.reference) : item.reference === "");
+  });
 }
 
 export function decisionsFor(batch, request, saved, actor, now) {

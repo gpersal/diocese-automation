@@ -19,18 +19,30 @@ export async function preflight(probe = probeLogin) {
   return access.ok || (access.retry && access.stage !== "desafio");
 }
 
-export function unchanged(day, inventory) {
-  return ["evangelios","santos"].every(kind => {
+export function refreshCards(day, inventory) {
+  const update = {};
+  for (const kind of ["evangelios","santos"]) {
     const gospel = kind === "evangelios";
     const card = gospel ? day.gospel : day.saint;
-    const rows = inventory[kind].filter(r => gospel ? r.reference === card.reference : r.name === card.name);
+    const rows = inventory[kind].filter(r => r.detail_path === card.detail);
     const row = rows[0];
-    return inventory.coverage[kind].complete && rows.length === 1 &&
-      card.detail === "/espiritualidad/" + kind + "/" + row.admin_id && row.detail_path === card.detail &&
-      (!gospel || (row.reference_literal && row.title === card.name)) &&
-      (row.preview || "") === card.image &&
-      !!card.contentHash && card.contentHash === row.content_hash;
-  });
+    if (!inventory.coverage[kind].complete || rows.length !== 1 ||
+        card.detail !== "/espiritualidad/" + kind + "/" + row.admin_id ||
+        !row.content_hash || !row.preview || !(gospel ? row.reference_literal && row.reference && row.title : row.name) ||
+        inventory[kind].filter(r => gospel ? r.reference === row.reference : r.name === row.name).length !== 1)
+      return null;
+    update[gospel ? "gospel" : "saint"] = {
+      name:gospel ? row.title : row.name, reference:gospel ? row.reference : "",
+      image:row.preview, contentHash:row.content_hash
+    };
+  }
+  return update;
+}
+
+export function unchanged(day, inventory) {
+  const update = refreshCards(day, inventory);
+  return !!update && ["gospel","saint"].every(kind =>
+    Object.entries(update[kind]).every(([k,v]) => (day[kind][k] ?? "") === v));
 }
 
 async function open(page, url) {
@@ -177,6 +189,7 @@ export async function createDay(page, day, base, inventory, ops = { readDay, fil
     check(before.status === "faltante" && !before.gospel.length && !before.saint.length);
     stage = "catalogo";
     if (!unchanged(day, inventory)) return "ficha_no_coincide";
+    if (day.verifyOnly) return "sin_cambios";
     stage = "formulario";
     const button = await ops.fill(page, day);
     stage = "validacion_envio";
@@ -196,14 +209,14 @@ export async function createDay(page, day, base, inventory, ops = { readDay, fil
 async function run() {
   const ticket = process.env.ARMADO_TICKET;
   check(/^[a-f0-9-]{36}$/.test(ticket));
-  const { base, days } = await control("tomar", { ticket });
+  const { base, days } = await control("tomar", { ticket, protocol:2 });
   check(base === today() && days.length > 0 && days.length <= 7 &&
     new Set(days.map(d => d.date)).size === days.length && days.every(d =>
       d.author && d.author === process.env.DIOCESIS_AUTHOR_NAME?.trim() && d.date > base &&
       /^\d{4}-\d\d-\d\d$/.test(d.date) && Date.parse(d.date) - Date.parse(base) <= 7 * 86400000));
   const results = [];
   const pending = new Set(days);
-  let page;
+  let page, inventory;
   async function report(day, result) {
     pending.delete(day);
     const observed = {};
@@ -214,7 +227,8 @@ async function run() {
         else if (key === "reflection") observed[key] = value.slice(0,3000) + "… [extracto]";
       }
     }
-    await control("resultado", { ticket, date:day.date, result, observed });
+    const update = result === "ficha_no_coincide" ? refreshCards(day, inventory) : undefined;
+    await control("resultado", { ticket, date:day.date, result, observed, update });
     results.push(result);
     console.log(day.date, result);
   }
@@ -241,7 +255,7 @@ async function run() {
       return;
     }
     stage = "catalogo";
-    const inventory = await readPanelIndex(page, { maxItems:10000, readAttempts:2 });
+    inventory = await readPanelIndex(page, { maxItems:10000, readAttempts:2 });
     stage = "miniaturas";
     await readPreviewDetails(page, inventory, free.flatMap(d => [d.gospel.detail, d.saint.detail]));
     stage = "orden";
@@ -257,7 +271,7 @@ async function run() {
     await browser?.close().catch(() => {});
     for (const day of pending) await report(day, "no_verificado");
   }
-  check(results.every(r => ["creado_verificado","existente","ficha_no_coincide"].includes(r)));
+  check(results.every(r => ["creado_verificado","existente","ficha_no_coincide","sin_cambios"].includes(r)));
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
