@@ -56,6 +56,7 @@ test("una lectura por detalle seleccionado, sin logos, edición ni URL ajenas", 
     const origin = "https://admin.diocesisdeneiva.org";
     const paths = ["/espiritualidad/evangelios/1", "/espiritualidad/santos/2", "/espiritualidad/santos/3"];
     const visited = [];
+    let paragraph = "Contenido editorial inicial";
     await page.route("**/*", route => {
       const url = route.request().url();
       if (url === origin + "/lista") {
@@ -68,7 +69,9 @@ test("una lectura por detalle seleccionado, sin logos, edición ni URL ajenas", 
       const image = photo(index ? "green" : "blue", 'alt="' + title + '"');
       return route.fulfill({contentType:"text/html",body:`<main>
         <header><figure>${photo("red",'alt="' + title + '"')}</figure></header>
-        <div><h3>${title}</h3><figure>${image}</figure></div></main>`});
+        <nav>Actividad ${visited.length}</nav>
+        <div><h3>${title}</h3><figure>${image}</figure><p>${paragraph}</p>
+          <button>Actividad ${visited.length}</button></div></main>`});
     });
     await page.goto(origin + "/lista");
     const inventory = {};
@@ -82,6 +85,16 @@ test("una lectura por detalle seleccionado, sin logos, edición ni URL ajenas", 
     assert.notEqual(gospel.preview, saint.preview);
     assert.match(gospel.content_hash, /^[0-9a-f]{64}$/);
     assert.notEqual(gospel.content_hash, saint.content_hash);
+    const reread = async () => {
+      const row = { ...gospel, content_hash:undefined, preview:undefined };
+      await readPreviewDetails(page,{evangelios:[row],santos:[]},[paths[0]]);
+      assert.ok(!JSON.stringify(row).includes(paragraph));
+      assert.equal(row.preview,gospel.preview);
+      return row.content_hash;
+    };
+    assert.equal(await reread(),gospel.content_hash);
+    paragraph = "Contenido editorial actualizado";
+    assert.notEqual(await reread(),gospel.content_hash);
     assert.ok(!other.preview);
   } finally {
     await browser.close();

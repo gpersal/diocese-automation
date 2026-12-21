@@ -640,6 +640,41 @@ print(json.dumps(dict(html=transport.call_args.kwargs["html"], text=transport.ca
   assert.deepEqual(errors, []);
 });
 
+test("comparar siete actualizaciones con 19 JPEG iniciales sin autorizar altas", async t => {
+  const key = "d".repeat(64);
+  const {get,post,editor,github,machine,dispatch,signature} = await harness(t,
+    {REVISION_WRITE_KEY:key,ARMADO_HABILITADO:"1"},true);
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const batch = await loadWeek(await browser.newPage());
+  const items = batch.days.map((d,i)=>{
+    d.saint.detail = "/espiritualidad/santos/" + (i+1);
+    d.options.forEach((o,j)=>{o.detail="/espiritualidad/evangelios/"+(2*i+j+1);});
+    for (const o of [d.saint,...d.options]) o.contentHash="a".repeat(64);
+    return {date:d.date,previous:"",choice:d.options[0].key};
+  });
+  assert.equal((await post("/api/semana",machine,batch)).status,201);
+  assert.equal((await post("/api/destinatario",machine,recipient(batch.run))).status,201);
+  assert.equal((await post("/api/decision",editor,{run:batch.run,state:"verificar",items,publish:false})).status,200);
+  const ticket = github.calls.find(url=>url.startsWith("https://orden.test/")).split("/").at(-1);
+  const send = (path, fields) => {
+    const body = JSON.stringify({ticket,run:"987",...fields});
+    return dispatch(path,{method:"POST",body,headers:{"Content-Type":"application/json",
+      ...signature(path,body,undefined,key)}});
+  };
+  const taken = await (await send("/api/tomar",{protocol:2})).json();
+  assert.equal(taken.days.length,7);
+  for (const d of taken.days) {
+    assert.equal(d.verifyOnly,true);
+    const card = (o,image) => ({image,contentHash:"b".repeat(64),name:o.name,reference:o.reference||""});
+    assert.equal((await send("/api/resultado",{date:d.date,result:"ficha_no_coincide",
+      update:{gospel:card(d.gospel,d.saint.image),saint:card(d.saint,d.gospel.image)}})).status,200);
+  }
+  const body = await (await get(review(batch.run),editor)).text();
+  t.diagnostic("Comparación privada: "+Buffer.byteLength(body)+" bytes");
+  assert.ok(JSON.parse(body).days.every(d=>d.saved.state==="revisar" && d.original.saint.image!==d.saint.image));
+});
+
 test("carga de prueba: 19 JPEG, selección y relectura de siete fechas", async t => {
   const {post, connect, machine, origin} = await harness(t);
   const browser = await chromium.launch();
