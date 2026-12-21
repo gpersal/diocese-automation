@@ -32,9 +32,10 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   identifica las fichas por ID y texto literal y exige fecha libre. Si el envío
   resulta incierto se detiene el grupo: comprobar manualmente, no repetir.
   Para pausar nuevas órdenes, deshabilitar ARMADO_HABILITADO en la interfaz.
-- [ ] [Ensayo con las mismas fechas del 21](https://github.com/gpersal/diocese-automation/actions/runs/50833444039):
-  verificar cobertura de ambas imágenes por fecha, formularios desconectados,
-  entrega privada y aceptación de Gmail. Permisos temporales retirados al iniciar.
+- [x] [Ensayo del 21](https://github.com/gpersal/diocese-automation/actions/runs/50833444039):
+  22 al 28 aptos, 7/7 fechas con ambas imágenes (8/8 evangelios y 7/7 santos o
+  plantillas). Ocho formularios desconectados validados, entrega privada y un
+  correo aceptado por Gmail a las 10:27:31. Permisos temporales retirados.
 - [ ] Primera creación real solo tras confirmación del editor; verificar en la
   bandeja y en el panel. El ensayo no prueba la persistencia de una escritura.
 - [ ] Video del 21: el editor confirma que el día no existía durante las cuatro
