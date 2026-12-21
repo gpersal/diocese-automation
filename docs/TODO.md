@@ -2,6 +2,44 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-21: cobertura real y creación con aprobación expresa
+
+- [x] [Domingo 20](https://github.com/gpersal/diocese-automation/actions/runs/50619465224)
+  y [lunes 21](https://github.com/gpersal/diocese-automation/actions/runs/50791088133):
+  Gmail aceptó un aviso cada día; ambos respaldos de cada mañana se detuvieron.
+  Ordo: 22,701 s y 19,914 s respectivamente, cierre confirmado. Cobertura técnica
+  anterior: 6/7 en ambos informes. Los días libres no son fallos de conexión.
+- [x] El contador anterior solo medía fichas seleccionadas. El lunes hubo 7
+  imágenes de Evangelio en 6 fechas (dos de Juan el 25) y 4 de santo/plantilla
+  en 4 fechas. **No era el 100 % de la semana.** Ahora se informan por tipo
+  las fechas cubiertas, las que no tienen selección y las fichas sin imagen.
+- [x] [Correcciones y armado](https://github.com/gpersal/diocese-automation/commit/ea3479f):
+  el 25 incluir «Natividad de Nuestro Señor Jesús» y conservar las dos fichas
+  de Juan para elección literal. El 26 el Ordo sí nombraba a San Esteban,
+  protomártir; faltaba aceptar el título. El 27 los dos bloques de lecturas
+  coinciden en Lc 2,22-40 (larga); no combinar si difieren. Plantilla «La Sagrada
+  Familia», no San Juan. El 28 «Los Santos Inocentes, mártires» es una única
+  celebración y la ficha es «Santos Inocentes, mártires». No suponer que todo
+  plural es una alternativa ni quitar artículos indistintamente.
+- [x] [Alta desconectada](https://github.com/gpersal/diocese-automation/actions/runs/50831784084)
+  y [relectura de un registro existente](https://github.com/gpersal/diocese-automation/actions/runs/50832292822).
+  Sin mutaciones del panel. 216 pruebas Python aprobadas y 3 omitidas; 54 Node y
+  14 de interfaz y programación aprobadas. Lectura local del Ordo del 22 al 28
+  con 7 citas, títulos y colores, sin Browser Run.
+- [x] Cloudflare: lector 7723862e, interfaz e324127d. Mismos horarios, sin cambios
+  de video. Solo «Confirmar y crear» en una revisión nueva y vigente solicita
+  una orden. No se migran aprobaciones. GitHub comprueba de nuevo el catálogo,
+  identifica las fichas por ID y texto literal y exige fecha libre. Si el envío
+  resulta incierto se detiene el grupo: comprobar manualmente, no repetir.
+  Para pausar nuevas órdenes, deshabilitar ARMADO_HABILITADO en la interfaz.
+- [ ] [Ensayo con las mismas fechas del 21](https://github.com/gpersal/diocese-automation/actions/runs/50833444039):
+  verificar cobertura de ambas imágenes por fecha, formularios desconectados,
+  entrega privada y aceptación de Gmail. Permisos temporales retirados al iniciar.
+- [ ] Primera creación real solo tras confirmación del editor; verificar en la
+  bandeja y en el panel. El ensayo no prueba la persistencia de una escritura.
+- [ ] Video del 21: el editor confirma que el día no existía durante las cuatro
+  comprobaciones del supervisor. Sin ejecución en GitHub; no se intervino el video.
+
 ## 2026-12-19: primer correo diario con revisión privada
 
 - [x] [Alarma de las 06:30](https://github.com/gpersal/diocese-automation/actions/runs/50482045168):
@@ -15,9 +53,9 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   Una vez hecho el cotejo completo, San Viator fue la única ficha disponible.
   La regresión local reproduce ese orden y verifica que, al seleccionar las fotos
   después de la búsqueda, el JPEG llega al lote privado. Sin nueva lectura real.
-- [ ] Publicar la corrección de miniaturas y verificarla en una corrida ordinaria
-  posterior. No repetir la alarma ni regenerar el correo del 19 por una imagen.
-- [ ] **Armado pendiente.** Confirmar hoy solo registra una decisión temporal
+- [x] Corrección de miniaturas publicada en 2b73357. Véase arriba la diferencia
+  entre recuperar imágenes de las fichas y cubrir las siete fechas.
+- [x] **Estado anterior al despliegue del 21.** Confirmar solo registraba una decisión temporal
   en Cloudflare. No ejecuta ni encola escrituras y la decisión caduca a medianoche
   de Bogotá. Para habilitar el guardado, revalidar fecha libre, Evangelio y santo
   seleccionados, evitar duplicados y volver a leer el registro antes de indicar
