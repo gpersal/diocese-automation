@@ -61,7 +61,10 @@ async function assigned(page, type, labels, empty, catalogue = []) {
       if (options.type === "gospel"
           && !element.closest("form")
           && element.matches('button, [role="button"], a, h3, h4')
-          && /^(?:(?:San\s+)?(?:Mateo|Marcos|Lucas|Juan)|Mt|Mc|Lc|Jn)\s*,?\s*\d+\s*,/i.test(value)) rows.push(value);
+          && /^(?:(?:San\s+)?(?:Mateo|Marcos|Lucas|Juan)|Mt|Mc|Lc|Jn)\s*,?\s*\d+\s*,/i.test(value)) {
+        const literal = element.textContent.trim();
+        rows.push(literal.replace(/\s+/g, " ") === value ? literal : value);
+      }
       if (options.type === "saint" && element.matches("a, h3, h4, p, span") &&
           (!element.closest("form") || element.matches("h3, h4, p") &&
             !element.closest('button, [role="button"], label, select, [role="combobox"]')) &&
