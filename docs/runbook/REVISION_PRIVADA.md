@@ -42,7 +42,7 @@ cuenta de Cloudflare en el emulador. Desde el 18/12/2026 está habilitada la
 El escritor consume una aprobación una sola vez. Revisa el calendario, las fichas
 y el resultado tras guardar. Nunca afirmar «día creado» con la sola confirmación.
 
-## Comparar al confirmar (preparado, pendiente de despliegue)
+## Comparar al confirmar (activo desde el 21/12/2026)
 
 Si el día existe, la bandeja presenta el título, color, cita, santo o plantilla,
 autor y reflexión que se pudieron leer. «Sin verificar» no significa vacío.
@@ -62,7 +62,12 @@ se pide otra aprobación. Una pestaña desactualizada no puede aprobar esa versi
 
 Si no se acredita identidad, unicidad, imagen o contenido, verificar de nuevo;
 no sustituir por otra ficha. Si se eliminó la ficha, hace falta otra propuesta.
-El hash detecta cambios de texto visible, no metadatos ocultos.
+La huella se obtiene del texto del artículo o contenedor de la ilustración,
+sin navegación, botones, horas ni indicadores de estado. No usar todo el
+contenido de la pantalla: en la prueba del 21/12 varió en tres de seis fichas
+sin cambios en las miniaturas. Al modificar el lector, releer cada ficha dos
+veces y comprobar que cambia la huella si se edita el texto, no si cambia el
+entorno. No incluir texto de fichas en informes públicos.
 La comparación de JPEG no certifica la identidad del archivo original.
 
 ## Qué se conserva y qué se publica
@@ -80,8 +85,8 @@ La comparación de JPEG no certifica la identidad del archivo original.
   tiene modo 0600, se elimina tras la entrega y no se sube como artefacto.
 - [El lector](../../scripts/panel_index_playwright.mjs) reutiliza el listado y la
   sesión de solo lectura. Seleccionar las fichas después de terminar la búsqueda
-  dirigida: esta puede resolver cuál santo es elegible. Si falta la foto, abrir el
-  enlace de detalle de cada ficha
+  dirigida: esta puede resolver cuál santo es elegible. Para obtener la huella
+  aunque ya haya foto en el listado, abrir el enlace de detalle de cada ficha
   seleccionada una sola vez, con prioridad para variantes, máximo 21 rutas y 65 s
   en total. Exige la ruta exacta, una ilustración visible en una figura del contenido
   principal y concordancia con el título. No abre edición ni busca enlaces de medios.

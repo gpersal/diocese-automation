@@ -43,15 +43,17 @@ El [ensayo Ordo–CEC del 17 al 19 de diciembre](../fuentes/LECTURAS_OFICIALES_A
 
 ### Hito B: armado con fichas existentes
 
-**Fase 2.0, revisión diaria sin publicación.** El destinatario autenticado entra desde
+**Fase 2.0, revisión diaria sin publicación automática.** El destinatario autenticado entra desde
 el aviso y puede [confirmar varias fechas](../specs/revision_anticipada_dios_hoy.spec.md#armado-con-fichas-existentes)
 en una sola acción. La vista valida el grupo y registra una decisión por fecha.
-El guardado y su comprobante en el siguiente correo diario quedan pendientes.
+La orden de creación es independiente del horario. El resultado se consulta
+en la bandeja; el comprobante en el siguiente correo diario queda pendiente.
 
 **Confirmación obligatoria.** La [interfaz privada](../runbook/REVISION_PRIVADA.md) está
 conectada al aviso diario desde el 18/12/2026, con inicio de sesión directo en GitHub.
 Solo se incluye el enlace si la semana fue entregada y vinculada al destinatario.
-No hay escritor conectado al panel.
+La alarma y «Verificar de nuevo» no autorizan el alta. Solo «Confirmar y crear»
+solicita la escritura a GitHub. Si la fecha ya existe se omite sin sobrescribirla.
 La persona responsable debe ver
 qué existe en el panel y los valores propuestos a continuación. Solo su confirmación
 explícita para esa fecha y esa propuesta permite pasar al guardado, si la escritura
@@ -59,7 +61,7 @@ está habilitada. Si algo cambia se requiere revisar de nuevo. Ver el
 [procedimiento de aprobación](../specs/revision_anticipada_dios_hoy.spec.md#armado-con-fichas-existentes).
 
 El diseño aprobado muestra las imágenes existentes junto a las fichas, las alternativas
-cuando las haya y las acciones «Confirmar N fechas» y «Dejar pendiente». Un logo anterior
+cuando las haya y las acciones «Confirmar y crear» y «Dejar pendiente». Un logo anterior
 no bloquea la propuesta. Si falta identificar la variante de ilustración, resolver la
 selección antes de habilitar la confirmación.
 
@@ -84,4 +86,4 @@ selección antes de habilitar la confirmación.
 
 El informe de fase 2 entrega identidades y solo ausencias confirmadas; no genera contenido. La fase 3 debe obtener el texto completo del Evangelio de «Lecturas del día» del Ordo o, cuando no aparezca, de un texto litúrgico aprobado y cotejado con la misma cita y variante. El archivo de la CEC es un candidato comprobado para recuperar pasajes, no una autorización general de reutilización. Para el santo se mantiene ACI Prensa, con verificación de identidad y citas editoriales. Si falta texto o imagen aprobada, no se publica la ficha. La creación de «Dios Hoy» reutiliza lo que ya existe, no duplica registros y nunca modifica el video.
 
-Ver [entrega desde Cloudflare](../runbook/ENTREGA_ORDO_CLOUDFLARE.md) y [estado y resultados por fecha](../TODO.md). La ruta híbrida B es la arquitectura de lectura, no el permiso de escritura del hito B. El armado solo se prueba con datos simulados.
+Ver [entrega desde Cloudflare](../runbook/ENTREGA_ORDO_CLOUDFLARE.md) y [estado y resultados por fecha](../TODO.md). La ruta híbrida B es la arquitectura de lectura, no el permiso de escritura del hito B. Las pruebas de lectura no prueban la persistencia de un alta.

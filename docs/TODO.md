@@ -4,22 +4,30 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 
 ## 2026-12-21: cobertura real y creación con aprobación expresa
 
-- [x] Local: «Verificar de nuevo» por fecha, comparación con el correo y nueva
+- [x] Publicado en [main](https://github.com/gpersal/diocese-automation/commit/6403fc3)
+  y Worker privado ec264e26-61ba-412f-bbaa-04841f9f1ce1 al 100 %. Acceso
+  sin sesión rechazado (403). No se modificaron horarios, video ni lector del Ordo.
+- [x] «Verificar de nuevo» por fecha, comparación con el correo y nueva
   autorización por versión si cambian las fichas. No publicar desde una verificación.
   Prueba móvil simulada: cambio de miniatura y datos, rechazo de versión anterior
   y segunda confirmación. Ver [guía](runbook/REVISION_PRIVADA.md).
-- [ ] Antes del despliegue comprobar con datos reales la estabilidad de las
-  huellas y el tamaño y CPU del informe con ambas versiones. El receptor exige
+- [x] 279 pruebas: 202 de Python, 59 de Node y 15 del emulador; las tres
+  [restantes de Python](https://github.com/gpersal/diocese-automation/actions/runs/50846964009)
+  pasaron en Linux. Comparación simulada de siete actualizaciones con 19 JPEG
+  iniciales: 1 556 660 bytes. No se midió CPU de producción con ese lote.
+- [ ] Medir CPU de una comparación real autorizada. El receptor exige
   protocolo 2 para entregar verificaciones al ejecutor. No reutilizar órdenes.
 
-- [x] Preparado en local: si ya existe, mostrar en la revisión privada el
+- [x] Si ya existe, mostrar en la revisión privada el
   título, color, cita, santo, autor y reflexión observados frente a la propuesta.
   No tratar un campo no leído como vacío. Si la fecha está libre, exigir que
   coincidan la ficha, el texto visible y la miniatura antes de abrir el alta.
-- [ ] Validar en privado el detalle con una fecha existente y la estabilidad
-  de las huellas de texto en dos lecturas reales antes de habilitar el cambio.
-  Publicar primero el receptor compatible, después productor y escritor.
-  Actualizar propuestas previas sin huella y volver a confirmar antes del alta.
+- [x] [Prueba corregida 22–24](https://github.com/gpersal/diocese-automation/actions/runs/50846825068):
+  tres días existentes, seis campos leídos por fecha, autor esperado y
+  reflexión visible. Una ficha por tipo y fecha. Las seis miniaturas y las seis
+  huellas coinciden en dos lecturas; no se tomó solo el título. No se solicitó
+  alta ni correo, no se consumió Browser Run. Las propuestas sin huella deben
+  actualizarse y confirmarse de nuevo. No recuperar órdenes anteriores.
 
 - [x] El editor confirmó recepción del correo de las 10:27. Solo consta una
   [orden para el martes 22](https://github.com/gpersal/diocese-automation/actions/runs/50835221491),
@@ -34,7 +42,7 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 - [x] Corrección local: mensaje sin inferir ausencia, diagnóstico por etapa,
   acceso protegido tras fallo transitorio del sondeo y fecha existente antes de
   comparar fotos. Pasaron 5 pruebas del armado y 14 de interfaz y turnos.
-- [ ] Publicar tras revisión y validar la siguiente alta autorizada. No repetir
+- [ ] Validar la siguiente alta autorizada sobre una fecha libre. No repetir
   la orden del martes. Ver [procedimiento](runbook/ENTREGA_ORDO_CLOUDFLARE.md#comprobar-una-orden).
 - [x] [Escudo vigente confirmado](branding/IMAGENES_GENERACION.md#auditoría-futura-del-logo):
   revisión humana con miniaturas y enlace al detalle. Se descarta el detector.

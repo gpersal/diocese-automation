@@ -15,6 +15,16 @@ Un estado de la orden no es un estado actual del calendario ni una prueba de
 autoría. Conservar el bloqueo y releer antes de cualquier nueva acción.
 Ver [evidencia](../TODO.md#2026-12-21-cobertura-real-y-creación-con-aprobación-expresa).
 
+## Verificación antes de publicar (21/12)
+
+El [primer ejecutor](https://github.com/gpersal/diocese-automation/actions/runs/50845735109)
+no pudo acceder. En [la siguiente lectura](https://github.com/gpersal/diocese-automation/actions/runs/50846213632)
+los tres registros tenían los seis campos y sus seis imágenes coincidían, pero
+variaron tres huellas de texto calculadas sobre toda la página. Acotar el texto
+al bloque editorial y probar ambos casos: interfaz dinámica sin cambio editorial
+y cambio editorial con la misma foto. Una coincidencia de imagen no sustituye
+la comprobación del texto. El calendario ya ocupado no debe llegar al alta.
+
 ## El caso en un minuto
 
 Necesitábamos saber con una semana de anticipación qué evangelios, santos y días estaban

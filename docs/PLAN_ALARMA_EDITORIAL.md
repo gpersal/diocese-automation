@@ -60,8 +60,8 @@ Mantener los tiempos y reintentos actuales; el posible tope de 15 minutos se ree
 
 El [piloto A](runbook/PILOTO_ALARMA_EDITORIAL.md) se conserva en reserva; solo A pide un token
 de Browser Run en GitHub. No se depende de un ordenador personal ni de una tabla preparada.
-La [fase 2](fases/FASE_2_ALARMA_EDITORIAL.md) incluye el armado con fichas existentes, por ahora
-exclusivamente simulado. La fase 3 crea fichas faltantes. En ambas fases, mostrar el estado
+La [fase 2](fases/FASE_2_ALARMA_EDITORIAL.md) incluye el armado con fichas existentes
+por orden del editor. La fase 3 crea fichas faltantes. En ambas fases, mostrar el estado
 existente y la propuesta antes de crear el día. Exigir [confirmación humana por fecha](specs/revision_anticipada_dios_hoy.spec.md#armado-con-fichas-existentes).
 El permiso para el ensayo con un aviso piloto ya se utilizó; no habilita envío diario, escritura ni programación.
 
@@ -76,18 +76,18 @@ logo](branding/IMAGENES_GENERACION.md#auditoría-futura-del-logo) es visual.
 
 ### Fase 2.0: armado desde el correo
 
-**Revisión diaria habilitada el 18 de diciembre, aún sin escritura.** El enlace del
+**Revisión diaria habilitada el 18 de diciembre; armado separado desde el 21.** El enlace del
 correo se probó en el emulador; la cuenta autorizada entró al piloto con GitHub.
 La [bandeja diaria](runbook/REVISION_PRIVADA.md#producción) usa ese mismo acceso,
 sin heredar datos ni decisiones de los ensayos. El primer envío ordinario con el
-botón se comprobará el 19. La entrega y la vinculación al destinatario se firman
+botón se comprobó el 19. La entrega y la vinculación al destinatario se firman
 por separado. Si cualquiera falla, se mantiene el aviso normal sin enlace.
 Mostrar las miniaturas y permitir dejar una fecha fuera del grupo. No automatizar
 la detección del escudo. Una variante sin resolver sí requiere selección.
 
 El destinatario autenticado abre la revisión desde el correo y confirma de una vez
 las fechas que elija. Cada una conserva su [aprobación y validación propias](specs/revision_anticipada_dios_hoy.spec.md#armado-con-fichas-existentes).
-En el futuro, solicitar el guardado al confirmar, no en el cron siguiente. Distinguir «En cola»,
+Solicitar el guardado al confirmar, no en el cron siguiente. Distinguir «En cola»,
 «En proceso» y el resultado comprobado. No prometer creación instantánea ni exigir
 que la persona mantenga abierta la página. Probar primero un día y después un grupo.
 
