@@ -5,6 +5,16 @@ credenciales del panel, acceso a Browser Run, envío de Gmail ni cron. Se puede 
 cuenta de Cloudflare en el emulador. Desde el 18/12/2026 está habilitada la
 [entrega diaria](#producción) a una bandeja distinta de las de ensayo.
 
+## Guardado sin confirmar
+
+No repetir el trabajo en Actions. Abrir la revisión vigente, pulsar «Verificar
+de nuevo» y esperar. Se envía una orden de lectura, nunca una orden de alta.
+Si existe se muestra lo observado; si falta se contrasta el catálogo actual.
+Si no se acredita la ficha o la fecha, mantener el bloqueo. Para crear se
+requiere siempre una nueva aprobación explícita y otro control de fecha libre.
+En los domingos de Navidad revisar la plantilla en la miniatura. Una nueva
+ficha se presenta como diferencia, no hereda la autorización de la anterior.
+
 ## Si la comparación aparece sin botones
 
 La verificación actualiza solo la ficha elegida y la del santo o plantilla.

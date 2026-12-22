@@ -2,6 +2,19 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-22: guardado incierto y revisión de Navidad
+
+- [x] [Consulta en Azure](https://github.com/gpersal/diocese-automation/actions/runs/51135433027):
+  a las 13:25 Bogotá, dos lecturas por fecha mostraron libres 25, 26 y 27.
+  No existen asociaciones que cotejar en esas lecturas. No repetir altas.
+- [x] [Catálogo](https://github.com/gpersal/diocese-automation/actions/runs/51135989840):
+  Mateo 2, 13-15. 19-23 no equivale a Mateo 2, 13-18. Contrastar la
+  plantilla de la Sagrada Familia y exigir nueva aprobación ante otro ID.
+- [x] Permitir solo reconsulta desde guardado incierto, incluso para órdenes
+  anteriores; separar respuesta HTTP, relectura y campos distintos.
+- [ ] En la siguiente orden autorizada comprobar el acuse y el resultado de la
+  lectura independiente. No se ha demostrado la causa del fallo de escritura.
+
 ## 2026-12-22: revisión del 25 tras el relevo
 
 - [x] Separar el [fallo de conexión de ambas máquinas](https://github.com/gpersal/diocese-automation/actions/runs/51125704259)

@@ -20,7 +20,7 @@ const stages = {
   ficha_no_coincide: "Revisión necesaria · sin crear",
   sin_cambios: "Verificado · sin cambios desde la última revisión",
   no_verificado: "Verificación incompleta · no se envió el alta", sin_entrega: "Orden sin acuse · revisar",
-  guardado_no_confirmado: "Guardado sin confirmar · comprueba el panel",
+  guardado_no_confirmado: "Guardado sin confirmar · vuelve a verificar",
   incierto: "Sin resultado · comprueba el panel",
 };
 const failures = {
@@ -43,6 +43,12 @@ const failures = {
 };
 function label(day) {
   const {state,result,backup} = day.saved || {};
+  if (result === "guardado_no_confirmado") {
+    const reason = {sin_respuesta:"sin respuesta",respuesta_http:"respuesta no válida",ausente:"día no encontrado",
+      lectura:"lectura incompleta",sin_acuse:"sin acuse",gospel:"evangelio",saint:"santo o plantilla",
+      title:"título",color:"color",author:"autor",reflection:"reflexión"}[day.saved.phase];
+    return reason ? "Guardado sin confirmar · " + reason : stages[result];
+  }
   const task = state === "verificar" ? "verificar" : "crear";
   if (result === "en_cola") return "En cola para " + task;
   if (result === "relevo") return "Sin conexión · en cola para " + task + " con el respaldo";
@@ -160,7 +166,9 @@ function buttons() {
 
 function render(day) {
   current = day;
-  $("#counter").textContent = week.days.filter(d => d.saved?.state === "confirmada").length + " de 7 fechas confirmadas";
+  $("#counter").textContent = week.publish
+    ? week.days.filter(d => d.saved?.result === "creado_verificado").length + " de 7 fechas creadas y verificadas"
+    : week.days.filter(d => d.saved?.state === "confirmada").length + " de 7 fechas confirmadas";
   const nav = $("nav");
   nav.replaceChildren();
   for (const d of week.days) {
@@ -222,7 +230,9 @@ function render(day) {
     }
     detail.append(comparison, el("h3", "Propuesta original"));
   }
-  if (day.saved?.state === "reintentar")
+  if (day.saved?.result === "guardado_no_confirmado")
+    detail.append(el("p","La orden pudo llegar al panel. Verificar de nuevo consulta la fecha sin repetir el envío.","warning"));
+  else if (day.saved?.state === "reintentar")
     detail.append(el("p", "Usa Verificar de nuevo antes de confirmar. La comprobación no crea ni modifica el día.", "warning"));
   if (day.original) {
     const changes = changesFor(day);
@@ -361,6 +371,7 @@ function changesFor(day) {
     ["saint",saintLabel(day),day.saint]]) {
     const before = day.original[kind];
     const fields = [];
+    if (before.detail !== now.detail) fields.push("otra ficha del catálogo");
     if (before.name !== now.name) fields.push(kind === "gospel" ? "título" : "nombre");
     if (before.reference !== now.reference) fields.push("cita");
     if (before.image !== now.image) fields.push("miniatura");

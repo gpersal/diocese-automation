@@ -5,6 +5,22 @@ Este documento explica las decisiones. El [plan de la alarma](../PLAN_ALARMA_EDI
 fija los límites y el [ToDo](../TODO.md) registra el estado operativo. Ningún escenario
 descrito aquí autoriza una ejecución, un cambio de permisos ni una publicación.
 
+## 22 de diciembre: intentar guardar no significa haber creado
+
+Las órdenes posteriores del [25](https://github.com/gpersal/diocese-automation/actions/runs/51132762150)
+y [26](https://github.com/gpersal/diocese-automation/actions/runs/51132788711)
+llegaron al intento de envío. El HTTP 200 inicial era del acceso, no del alta.
+El registro antiguo no distinguía falta de acuse, rechazo o fallo de relectura.
+Dos consultas posteriores por fecha mostraron ambas libres. No inferir que
+la red falló ni que bastaría con repetir el POST. Registrar el estado HTTP y
+la categoría del fallo sin exponer la respuesta. Verificar en una pestaña
+limpia para no competir con la navegación del formulario.
+
+El 27 mostró otro riesgo: la ficha elegida puede cambiar de uso mientras
+aparece una variante nueva. Volver a buscar el pasaje completo, conservar los
+espacios en el identificador literal y comparar el enlace además de los textos
+e imágenes. Una coincidencia por nombre no acredita el diseño de la imagen.
+
 ## 22 de diciembre: no verificado no significa existente
 
 Las órdenes del 25 y el 26 llegaron a GitHub. Los sondeos agotaron 15 003

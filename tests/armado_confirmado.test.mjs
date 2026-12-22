@@ -4,6 +4,16 @@ import { createDay, unchanged, validatePost, preflight, filterFreeDates, run, ca
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { mismatch } from "../scripts/armado_confirmado.mjs";
+
+test("relectura distingue un día ausente, datos incompletos y discrepancia literal",()=>{
+  const actual = {...day,gospel:day.gospel.reference,saint:day.saint.name};
+  assert.equal(mismatch(actual,day),"");
+  assert.equal(mismatch({absent:true},day),"ausente");
+  assert.equal(mismatch({},day),"lectura");
+  assert.equal(mismatch({...actual,gospel:"Juan 1, 1-18"},day),"gospel");
+  assert.equal(mismatch({...actual,reflection:"otra"},day),"reflection");
+});
 
 test("solo pasan fechas libres; fecha ocupada durante el cotejo no abre formulario", async () => {
   const results = [];
@@ -140,4 +150,25 @@ test("solo acepta el formulario de alta exacto, con las dos fichas y sin campos 
   await validatePost(await request(),day);
   for (const diff of [{"1_dailyItemDate":"otro"},{"1_saintId":"22"},{"1_gospelId":"11"},{extra:"1"},
     {"1_dailyItemReflectionText":"{}"}]) await assert.rejects(validatePost(await request(diff),day));
+});
+
+test("otra ficha de Navidad requiere revisión antes de usar su identificador", async()=>{
+  const d = {...day,date:"2026-12-27",season:"Tiempo de Navidad",title:"Sagrada Familia",
+    originalReference:"Mateo 2, 13-15.19-23"};
+  const data = structuredClone(inventory);
+  const row = data.evangelios[0];
+  row.reference = d.originalReference+" - Tiempo Ordinario";
+  data.santos[0].name = "Domingo del Tiempo Ordinario";
+  const variant = {...row,admin_id:"45",detail_path:"/espiritualidad/evangelios/45",
+    reference:"Mateo 2,13-15.19-23 - Navidad"};
+  data.evangelios.push(variant);
+  data.santos.push({...data.santos[0],name:"La Sagrada Familia",admin_id:"24",detail_path:"/espiritualidad/santos/24"});
+  const {refreshCards} = await import("../scripts/armado_confirmado.mjs");
+  const update = refreshCards(d,data);
+  assert.equal(update.gospel.detail,variant.detail_path);
+  assert.equal(update.saint.name,"La Sagrada Familia");
+  assert.equal(unchanged(d,data),false);
+  assert.equal(unchanged({...d,...update},data),true);
+  data.evangelios.push({...variant,admin_id:"46",detail_path:"/espiritualidad/evangelios/46",reference:d.originalReference+" - Navidad"});
+  assert.equal(refreshCards(d,data),null);
 });

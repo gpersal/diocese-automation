@@ -18,7 +18,8 @@ const active = row => ["en_cola", "relevo", "procesando"].includes(row.result);
 const internalPaths = ["/api/tomar", "/api/relevo", "/api/resultado"];
 const phases = ["conexion","sondeo","navegador","acceso","abrir_formulario","esperar_formulario",
   "enviar_formulario","esperar_sesion","desafio","calendario","catalogo","miniaturas","orden",
-  "fecha","formulario","validacion_envio"];
+  "fecha","formulario","validacion_envio","sin_respuesta","respuesta_http","ausente",
+  "lectura","gospel","saint","title","color","author","reflection","sin_acuse"];
 const enabled = env => env.ARMADO_HABILITADO === "1" && !!env.ARMADO &&
   /^[a-f0-9]{64}$/.test(env.REVISION_WRITE_KEY) && env.REVISION_WRITE_KEY !== env.REVISION_DELIVERY_KEY &&
   env.REVISION_WRITE_KEY !== env.REVISION_SESSION_KEY;
@@ -73,7 +74,15 @@ export class Bandeja extends DurableObject {
     const previous = this.sql.exec("SELECT payload FROM current_week WHERE id=1").toArray()[0];
     const batch = previous && JSON.parse(previous.payload);
     const decisions = Object.fromEntries(this.sql.exec("SELECT day, payload FROM decisions")
-      .toArray().map(row => [row.day, JSON.parse(row.payload)]));
+      .toArray().map(row => {
+        const saved = JSON.parse(row.payload);
+        // Migrate uncertain orders in place on their next read-only action.
+        if (saved.result === "guardado_no_confirmado") {
+          saved.state = "reintentar";
+          saved.version ||= "check:" + saved.at;
+        }
+        return [row.day, saved];
+      }));
     const rows = Object.values(decisions);
     if (path === "/api/semana") {
       // An explicit rehearsal may replace its source only once, never tomorrow's inbox.
@@ -121,7 +130,7 @@ export class Bandeja extends DurableObject {
         if (row.state === "verificar" && ["creado_verificado","guardado_no_confirmado"].includes(input.result))
           return {status:409};
         const next = {...row, result:input.result, observed};
-        if (input.result === "no_verificado" && phases.includes(input.phase)) next.phase = input.phase;
+        if (["no_verificado","guardado_no_confirmado"].includes(input.result) && phases.includes(input.phase)) next.phase = input.phase;
         if (["ficha_no_coincide","sin_cambios","no_verificado"].includes(input.result)) {
           next.state = input.update || input.result === "sin_cambios" ? "revisar" : "reintentar";
           next.version = crypto.randomUUID();
@@ -134,10 +143,12 @@ export class Bandeja extends DurableObject {
         return { status: 409 };
       if (group.some(r => r.state === "verificar") && input.protocol !== 2) return {status:409};
       const days = group.map(row => {
-        const day = revisedDay(batch.days.find(d => d.date === row.date),row);
+        const source = batch.days.find(d => d.date === row.date);
+        const day = revisedDay(source,row);
         const gospel = day?.options.find(o => o.key === row.choice);
         if (!day || !gospel || !eligible(day) || row.saint !== day.saint.key) throw Error("orden");
         return { verifyOnly:row.state === "verificar", date: day.date, title: day.title, color: day.color, author: day.author,
+          season:day.season, originalReference:source.options.find(o=>o.key===row.choice).reference,
           reflection: day.reflection, gospel, saint: day.saint };
       });
       this.save(group.map(row => ({ ...row, backup, result: "procesando" })));

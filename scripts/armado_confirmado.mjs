@@ -21,21 +21,55 @@ export async function preflight(probe = probeLogin, backup = false) {
   return access.ok || (access.retry && access.stage !== "desafio");
 }
 
+const norm = s => (s || "").normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().trim();
+const period = s => norm(s).match(/\b(navidad|ordinario|adviento|cuaresma|pascua)\b/)?.[1];
+const passage = s => norm(s).replace(/^san\s+/,"").replace(/\s+[-–]\s+(?:tiempo (?:de )?)?(navidad|ordinario|adviento|cuaresma|pascua)$/,"")
+  .replace(/[–—]/g,"-").replace(/\s/g,"").replace(/^mateo/,"mt").replace(/^lucas/,"lc").replace(/^juan/,"jn").replace(/^marcos/,"mc");
+
+export function currentRows(day, inventory) {
+  const season = period(day.season);
+  const reference = passage(day.originalReference || day.gospel.reference);
+  const sunday = new Date(day.date+"T12:00:00Z").getUTCDay() === 0;
+  const selected = {};
+  for (const kind of ["evangelios","santos"]) {
+    const gospel = kind === "evangelios";
+    const path = (gospel ? day.gospel : day.saint).detail;
+    const rows = inventory[kind];
+    const original = rows.filter(r => r.detail_path === path);
+    if (!inventory.coverage[kind].complete || original.length !== 1) return null;
+    let row = original[0];
+    if (gospel && season) {
+      const same = rows.filter(r => r.reference_literal && passage(r.reference) === reference);
+      const tagged = same.filter(r => period(r.reference) === season);
+      if (tagged.length > 1) return null;
+      if (tagged.length === 1) row = tagged[0];
+      else if (!same.includes(row) || period(row.reference) && period(row.reference)!==season) return null;
+    } else if (!gospel && sunday && season==="navidad") {
+      const family = rows.filter(r=>/^(?:fiesta de )?(?:la )?sagrada familia(?: de jesus, maria y jose)?$/.test(norm(r.name)));
+      const christmas = rows.filter(r=>/^domingo (?:del tiempo de |de |del tiempo |)navidad$/.test(norm(r.name)));
+      const preferred = /sagrada familia/.test(norm(day.title)) && family.length ? family : christmas;
+      if (preferred.length !== 1) return null;
+      row = preferred[0];
+    }
+    if (!row.detail_path || row.detail_path !== "/espiritualidad/"+kind+"/"+row.admin_id) return null;
+    selected[kind] = row;
+  }
+  return selected;
+}
+
 export function refreshCards(day, inventory) {
+  const selected = currentRows(day,inventory);
+  if (!selected) return null;
   const update = {};
   for (const kind of ["evangelios","santos"]) {
     const gospel = kind === "evangelios";
-    const card = gospel ? day.gospel : day.saint;
-    const rows = inventory[kind].filter(r => r.detail_path === card.detail);
-    const row = rows[0];
-    if (!inventory.coverage[kind].complete || rows.length !== 1 ||
-        card.detail !== "/espiritualidad/" + kind + "/" + row.admin_id ||
-        !row.content_hash || !row.preview || !(gospel ? row.reference_literal && row.reference && row.title : row.name) ||
+    const row = selected[kind];
+    if (!row.content_hash || !row.preview || !(gospel ? row.reference_literal && row.reference && row.title : row.name) ||
         inventory[kind].filter(r => gospel ? r.reference === row.reference : r.name === row.name).length !== 1)
       return null;
     update[gospel ? "gospel" : "saint"] = {
       name:gospel ? row.title : row.name, reference:gospel ? row.reference : "",
-      image:row.preview, contentHash:row.content_hash
+      image:row.preview, contentHash:row.content_hash, detail:row.detail_path
     };
   }
   return update;
@@ -121,6 +155,8 @@ async function submit(page, button, day, base, state) {
     state.sent = true;
     const response = await route.fetch({ maxRedirects:0, maxRetries:0, timeout:20000 }).catch(() => null);
     if (!response) return route.abort();
+    state.http = response.status();
+    state.ack = response.ok() || state.http === 303;
     try {
       if ([307,308].includes(response.status())) return await route.abort();
       return await route.fulfill({ response });
@@ -131,8 +167,7 @@ async function submit(page, button, day, base, state) {
     const completed = page.waitForResponse(r => r.url() === url && r.request().method() === "POST",
       { timeout:25000 }).catch(() => null);
     await button.click({ timeout:5000, noWaitAfter:true });
-    const response = await completed;
-    state.ack = response && (response.ok() || response.status() === 303);
+    await completed;
   } finally { await page.unroute("**/*", gate); }
 }
 
@@ -141,6 +176,7 @@ export async function observedDay(page, day) {
   const evidence = {};
   const after = await readDay(page, day.date, [day.saint.name], { evidence })
     .catch(error => error.evidence);
+  if (after?.status === "faltante") return {absent:true};
   if (!after || !(after.status === "presente" || after.day_observed)) return actual;
   if (after.status === "presente" || after.gospel.length) actual.gospel = after.gospel.join(" · ");
   if (after.status === "presente") actual.saint = after.saint.join(" · ");
@@ -164,10 +200,30 @@ export async function observedDay(page, day) {
   return actual;
 }
 
+export function mismatch(actual, day) {
+  if (actual.absent) return "ausente";
+  const expected = {...day,gospel:day.gospel.reference,saint:day.saint.name};
+  for (const k of ["gospel","saint","title","color","author","reflection"]) {
+    if (typeof actual[k] !== "string") return "lectura";
+    if (actual[k].trim() !== expected[k].trim()) return k;
+  }
+  return "";
+}
+
 export async function verify(page, day) {
-  const actual = await observedDay(page, day);
-  check(actual.gospel === day.gospel.reference && actual.saint === day.saint.name &&
-    ["title","color","author","reflection"].every(k => actual[k] === day[k]));
+  // Avoid racing the redirect from the form. Only GETs in the same guarded session.
+  let reason = "lectura";
+  for (const delay of [0, 2000]) {
+    if (delay) await new Promise(resolve=>setTimeout(resolve,delay));
+    const fresh = await page.context().newPage();
+    try {
+      fresh.setDefaultTimeout(12000);
+      reason = mismatch(await observedDay(fresh,day),day);
+      if (!reason) return;
+    } catch { reason = "lectura"; }
+    finally { await fresh.close().catch(()=>{}); }
+  }
+  throw Object.assign(Error("verificacion_incompleta"),{reason});
 }
 
 export async function filterFreeDates(page, days, report, read = readDay) {
@@ -202,10 +258,13 @@ export async function createDay(page, day, base, inventory, ops = { readDay, fil
     onFailure(stage);
     return "no_verificado";
   }
+  let reason = "sin_acuse";
   try {
     await ops.verify(page, day);
     if (state.ack) return "creado_verificado";
-  } catch { /* A successful POST alone is insufficient. */ }
+  } catch (error) { reason = error.reason || "lectura"; }
+  console.log(day.date,"acuse HTTP",state.http || 0,"relectura",reason);
+  onFailure(!state.ack && reason !== "sin_acuse" ? (state.http ? "respuesta_http" : "sin_respuesta") : reason);
   return "guardado_no_confirmado";
 }
 
@@ -235,13 +294,14 @@ export async function run({ api = control, probe = probeLogin, output = process.
     if (result === "existente") {
       const actual = await observedDay(page, day).catch(() => ({}));
       for (const [key, value] of Object.entries(actual)) {
+        if (typeof value !== "string") continue;
         if (value.length <= 320 || (key === "reflection" && value.length <= 3000)) observed[key] = value;
         else if (key === "reflection") observed[key] = value.slice(0,3000) + "… [extracto]";
       }
     }
     const update = result === "ficha_no_coincide" ? refreshCards(day, inventory) : undefined;
     await api("resultado", { ticket, date:day.date, result, observed, update, backup,
-      phase:result === "no_verificado" ? stage : undefined });
+      phase:["no_verificado","guardado_no_confirmado"].includes(result) ? stage : undefined });
     results.push(result);
     console.log(day.date, result);
   }
@@ -287,7 +347,8 @@ export async function run({ api = control, probe = probeLogin, output = process.
     stage = "catalogo";
     inventory = await readPanelIndex(page, { maxItems:10000, readAttempts:2 });
     stage = "miniaturas";
-    await readPreviewDetails(page, inventory, free.flatMap(d => [d.gospel.detail, d.saint.detail]));
+    await readPreviewDetails(page, inventory, free.flatMap(d =>
+      Object.values(currentRows(d,inventory) || {}).map(row=>row.detail_path)));
     stage = "orden";
     for (const day of free) {
       stage = "orden";

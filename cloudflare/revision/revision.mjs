@@ -73,7 +73,8 @@ export function validUpdate(value) {
   if (!value || Object.keys(value).sort().join() !== "gospel,saint") return false;
   return ["gospel","saint"].every(kind => {
     const item = value[kind];
-    return item && Object.keys(item).sort().join() === "contentHash,image,name,reference" &&
+    return item && Object.keys(item).filter(k=>k!=="detail").sort().join() === "contentHash,image,name,reference" &&
+      detail(item.detail,kind==="gospel"?"evangelios":"santos") &&
       filled(item.name) && key(item.contentHash) && !!item.image && image(item.image) &&
       (kind === "gospel" ? filled(item.reference) : item.reference === "");
   });
