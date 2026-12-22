@@ -11,17 +11,16 @@ try {
   const page = await ctx.newPage();
   await loginPanelReadonly(page,()=>{},1);
   phase="read";
-  for (const date of ["2026-12-25","2026-12-26","2026-12-27"]) {
-    const read = () => readDay(page,date,[],{calendarOnly:true});
-    const a = await read();
-    const b = await read();
-    console.log(date,a.status,b.status);
-  }
   const index = await readPanelIndex(page,{maxItems:10000,readAttempts:2});
-  const rows = index.evangelios.filter(o=>/^(?:san )?(?:mateo|mt)\.?\s*2,\s*13\s*[-–]\s*15/i.test(o.reference));
   console.log("Cobertura",index.coverage.evangelios.complete,index.coverage.santos.complete);
-  console.log("Mt 2,13-15…", rows.map(o=>[ /navidad/i.test(o.reference), /ordinario/i.test(o.reference),
-    /navidad/i.test(o.title),/ordinario/i.test(o.title),/19\s*[-–]\s*23/.test(o.reference)]));
-  console.log("Plantillas familia",index.santos.filter(o=>/sagrada familia/i.test(o.name)).length);
+  for (const [type, rows] of [["g",index.evangelios],["s",index.santos]]) {
+    for (const row of rows) {
+      const label = type==="g" ? row.reference : row.name;
+      if (!(type==="g" ? /(?:mateo|mt)\D*2\D+13\b/i : /doming.*(?:navid|ordinario)|navid.*doming|sagrada familia|familia.*jes/i).test(label)) continue;
+      const text = label+" "+(row.title||"");
+      console.log("Clase",type,/navid/i.test(text)?"navidad":/ordinario/i.test(text)?"ordinario":"sin-tiempo",
+        /sagrada familia/i.test(text)?"familia":"otra",type==="g"?label.replace(/[^0-9.,;–\- ]/g,"").trim():"");
+    }
+  }
 } catch(e) {console.log("Consulta incompleta",e.name);process.exitCode=1;}
 finally {await browser.close();}
