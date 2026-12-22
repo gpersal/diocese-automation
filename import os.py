@@ -1007,7 +1007,10 @@ def reflection(driver, wait, day, logger):
         raise RuntimeError("Registro de fecha no confirmado")
     safe_get(driver, url, logger, "evangelio_del_registro")
     selector = "//*[normalize-space()='Evangelios actuales' and not(*)]/../descendant::button"
-    entries = wait.until(lambda d: [b for b in d.find_elements(By.XPATH, selector) if b.is_displayed()])
+    reference = re.compile(r"^(?:San\s+)?(?:Mateo|Marcos|Lucas|Juan|Mt|Mc|Lc|Jn)\s*,?\s*\d+\s*,", re.I)
+    entries = wait.until(lambda d: [b for b in d.find_elements(By.XPATH, selector)
+                                    if b.is_displayed() and reference.match(b.text.strip())])
+    logger.info("citas_actuales=%s ruta_confirmada=%s", len(entries), driver.current_url == url)
     if len(entries) != 1 or not entries[0].text.strip() or driver.current_url != url:
         raise RuntimeError("Evangelio actual no inequívoco")
     identity = (url, entries[0].text.strip())
