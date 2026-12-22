@@ -2,6 +2,19 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-22: pendientes en pausa
+
+- [ ] **Fase 2B, prioridad al retomar:** el editor intentó crear dos días y
+  recibió «Sin envío desde esta orden · comprueba si el día ya existe en el panel».
+  Comprobó manualmente que ninguno existía. Fechas y causa por confirmar.
+  Rastrear cada orden en Cloudflare y GitHub, distinguir falta de envío de
+  registro existente y mostrar el motivo real. No reenviar órdenes anteriores.
+  Validar primero un alta autorizada y después un lote, reabriendo cada fecha.
+- [ ] **Imágenes:** revisar en Canva los diseños de santos y evangelios,
+  las plantillas, el escudo vigente y las opciones de reutilización y exportación.
+- [ ] Unificar la numeración del plan maestro y del plan operativo y separar
+  pendientes vigentes del historial sin perder las lecciones aprendidas.
+
 ## 2026-12-22: Octava y comprobación de publicación
 
 - [x] Reproducir el [fallo del 29](https://github.com/gpersal/diocese-automation/actions/runs/51046424954).
