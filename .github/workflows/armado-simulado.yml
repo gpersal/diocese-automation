@@ -1,0 +1,46 @@
+name: Armado simulado sin credenciales
+on:
+  push:
+    branches: [codex/armado-azure]
+    paths: ['tests/armado*.mjs', '.github/workflows/armado-simulado.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  referencia:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    outputs:
+      jpeg: ${{ steps.base.outputs.jpeg }}
+    steps:
+      - &checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - &node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+      - &install
+        run: npm ci --no-audit --no-fund && npx playwright install chromium
+      - id: base
+        env:
+          ARMADO_JPEG_BASE: '1'
+        run: node --test tests/armado_windows.test.mjs
+  windows:
+    needs: referencia
+    strategy:
+      matrix:
+        maquina: [crear, respaldo]
+    runs-on: windows-2025
+    timeout-minutes: 8
+    steps:
+      - *checkout
+      - *node
+      - *install
+      - env:
+          ARMADO_MAQUINA: ${{ matrix.maquina }}
+          ARMADO_JPEG_CHECK: '1'
+          JPEG_LINUX: ${{ needs.referencia.outputs.jpeg }}
+        run: node --test tests/armado_confirmado.test.mjs tests/armado_windows.test.mjs
+      - run: node --test --test-name-pattern="la portada|una lectura por detalle" tests/panel_miniaturas.test.mjs
