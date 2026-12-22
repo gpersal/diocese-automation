@@ -5,6 +5,34 @@ credenciales del panel, acceso a Browser Run, envío de Gmail ni cron. Se puede 
 cuenta de Cloudflare en el emulador. Desde el 18/12/2026 está habilitada la
 [entrega diaria](#producción) a una bandeja distinta de las de ensayo.
 
+## Si la comparación aparece sin botones
+
+La verificación actualiza solo la ficha elegida y la del santo o plantilla.
+No comparar la unicidad de la referencia nueva contra variantes no actualizadas
+del correo: si solo cambia el espaciado puede haber una colisión aparente.
+Conservar la propuesta original para comparar, bloquear el identificador elegido y
+exigir la versión nueva. No quitar la comprobación de unicidad del catálogo vivo.
+Una comparación no equivale a una orden de creación.
+
+## Red del ejecutor
+
+El 22/12/2026 a las 12:40 y 12:41 de Bogotá, [principal y respaldo](https://github.com/gpersal/diocese-automation/actions/runs/51125704259)
+usaron AWS us-west-2. Ambos agotaron 15 s en conexión TCP después de DNS,
+antes de TLS, HTTP o credenciales. A las 12:48 [el mismo código en Azure](https://github.com/gpersal/diocese-automation/actions/runs/51127560601)
+recibió HTTP 200 en 251 ms. En 13 sondeos del 17 al 22 hubo 5 fallos de 6
+en AWS y 0 de 7 en Azure. [AWS también funcionó](https://github.com/gpersal/diocese-automation/actions/runs/50619465224).
+No demuestra bloqueo ni fallo de la VM. Correlacionar los horarios con el
+alojamiento; registrar tiempos por fase, familia IP y error sin datos privados.
+
+Según [GitHub](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners),
+Ubuntu estándar gratuito usa asignación automática entre nubes. Windows se aloja
+en Azure. [windows-2025 es estándar en repositorios públicos](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+Alternativa no aplicada: probar ambos trabajos de armado en Windows para usar
+solo Azure, o solo el respaldo para diversificar. Validar Node 22, PowerShell,
+Playwright, rutas, comparación de JPEG entre plataformas y relevo con datos
+locales simulados antes de migrar. No garantiza IP fija ni conectividad.
+No repetir automáticamente tras una escritura incierta.
+
 ## Si falla la conexión del armado
 
 En la misma ejecución de GitHub, el trabajo `crear` puede ceder una sola vez

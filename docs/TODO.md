@@ -2,6 +2,28 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-22: revisión del 25 tras el relevo
+
+- [x] Separar el [fallo de conexión de ambas máquinas](https://github.com/gpersal/diocese-automation/actions/runs/51125704259)
+  de la [verificación de solo lectura](https://github.com/gpersal/diocese-automation/actions/runs/51127560601):
+  esta sí llegó al catálogo y devolvió diferencias. No hubo alta.
+- [x] Reproducir localmente la colisión de la referencia actualizada con otra
+  variante antigua de Juan. Validar solo la opción elegida al actualizar.
+  Pruebas locales: 15/15, incluida la denegación de otra clave o versión.
+- [x] Publicado en main (eddd864) y Worker de revisión diaria
+  72cb89fc-9fba-4251-b334-1641488b2165. Firefox: casilla habilitada,
+  «Revisar esta fecha» y «Confirmar y crear 1 día». Se pulsó «Volver»;
+  sin orden, escritura en el panel ni Browser Run.
+- [ ] Al elegir una variante, volver a mostrar el santo o plantilla junto
+  al evangelio a tamaño normal en escritorio. Permitir cambiar la elección
+  antes de aprobar y mantener legible la vista móvil.
+- [ ] Diferenciar en la lista lateral las casillas deshabilitadas por estado
+  (ya existe, requiere revisión, error, en proceso, creado) con icono,
+  color y etiqueta accesible. No depender solo del color o la opacidad.
+- [ ] Evaluar Windows en Azure para el armado con datos de prueba y sin
+  credenciales antes de cambiar las máquinas. Ver [diagnóstico](runbook/REVISION_PRIVADA.md#red-del-ejecutor).
+- [ ] Correlacionar los fallos de conexión con los registros del alojamiento.
+
 ## 2026-12-22: fase 2B, relevo antes de iniciar sesión
 
 - [x] [25 de diciembre](https://github.com/gpersal/diocese-automation/actions/runs/51118379670)
