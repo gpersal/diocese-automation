@@ -1,6 +1,15 @@
 name: diocesis-dios-hoy
 on:
   workflow_dispatch:
+    inputs:
+      read_only:
+        description: "Comprobar el editor y la web sin guardar"
+        type: boolean
+        default: false
+
+concurrency:
+  group: diocesis-video
+  cancel-in-progress: false
 
 jobs:
   run-script:
@@ -10,6 +19,7 @@ jobs:
       contents: read
     env:
       TZ: America/Bogota
+      DIOCESIS_READ_ONLY: ${{ inputs.read_only || github.ref != 'refs/heads/main' }}
       DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
       DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
       DIOCESIS_LOG_DIR: ${{ github.workspace }}/logs

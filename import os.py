@@ -922,7 +922,7 @@ def format_inserted_video(driver, editor, video_id, width, height):
     const iframes = Array.from(editor.querySelectorAll("iframe.ql-video"));
     const target = iframes.find((node) => {
       const src = node.getAttribute("src") || "";
-      return !videoId || src.includes(videoId) || src.includes("youtube.com");
+        return new URL(src, location.href).pathname === "/embed/" + videoId;
     });
     if (!target) return false;
     target.setAttribute("width", String(width));
@@ -943,36 +943,116 @@ def format_inserted_video(driver, editor, video_id, width, height):
     """
     return driver.execute_script(script, editor, video_id, width, height)
 
-def normalize_existing_video(driver, editor, video_id, embed_url):
-    script = """
-    const editor = arguments[0];
-    const videoId = arguments[1];
-    const embedUrl = arguments[2];
-    const isYouTube = (src) => src.includes("youtube.com") || src.includes("youtu.be");
-    const iframes = Array.from(editor.querySelectorAll("iframe.ql-video"));
-    const matches = [];
-    const others = [];
-    for (const node of iframes) {
-      const src = node.getAttribute("src") || "";
-      const match = (videoId && src.includes(videoId)) || (embedUrl && src.includes(embedUrl));
-      if (match) {
-        matches.push(node);
-      } else if (isYouTube(src)) {
-        others.push(node);
-      }
-    }
-    if (matches.length) {
-      for (const node of matches.slice(1).concat(others)) {
-        node.remove();
-      }
-      return true;
-    }
-    for (const node of others) {
-      node.remove();
-    }
-    return false;
-    """
-    return driver.execute_script(script, editor, video_id, embed_url)
+def video_state(container, video_id):
+    frames = container.find_elements(By.CSS_SELECTOR, "iframe")
+    if not frames:
+        return "ausente"
+    if len(frames) == 1:
+        src = urlsplit(frames[0].get_attribute("src") or "")
+        if (src.scheme == "https" and src.netloc in {
+                "youtube.com", "www.youtube.com", "www.youtube-nocookie.com"}
+                and src.path == "/embed/" + video_id):
+            return "confirmado"
+    return "conflicto"
+
+
+def public_state(driver, day, video_id):
+    url = "https://diocesisdeneiva.org/pastoral/espiritualidad/evangelio-del-dia?date=" + day.isoformat()
+    driver.get(url)
+    def dated_content(browser):
+        if browser.current_url != url:
+            return False
+        main = browser.find_element(By.CSS_SELECTOR, "main.content")
+        month = VIDEO_MONTHS[day.month - 1][:3]
+        if (re.search(rf",\s+0?{day.day}\s+{month}\w*\.?\s+{day.year}\b", main.text, re.I)
+                and "Reflexión del Evangelio" in main.text):
+            return main
+        return False
+    main = WebDriverWait(driver, 15).until(dated_content)
+    try:
+        WebDriverWait(driver, 4).until(lambda _: video_state(main, video_id) != "ausente")
+    except TimeoutException:
+        pass
+    return video_state(main, video_id)
+
+
+def reflection(driver, wait, day, logger):
+    log_phase(logger, "verificar_fecha")
+    safe_get(driver, DIOS_HOY_URL, logger, "dios_hoy")
+    safe_click(driver, find_day_button(driver, wait, day.day))
+    label = f"{day.day} de {VIDEO_MONTHS[day.month - 1]} de {day.year}"
+    wait.until(lambda d: label in d.find_element(By.TAG_NAME, "main").text.casefold().splitlines())
+    link = wait.until(EC.visibility_of_element_located((By.LINK_TEXT, "Evangelio y santo")))
+    url = link.get_attribute("href")
+    if not re.fullmatch(re.escape(DIOS_HOY_URL) + r"/[a-f0-9-]{36}/evangelios-y-santo/evangelium", url):
+        raise RuntimeError("Enlace de evangelio no confirmado")
+    edit = url.split("/evangelios-y-santo/")[0] + "/editar"
+    safe_get(driver, edit, logger, "fecha_del_registro")
+    wait.until(lambda d: d.find_element(By.ID, "dailyItemDate").get_attribute("value") == day.isoformat())
+    if driver.current_url != edit:
+        raise RuntimeError("Registro de fecha no confirmado")
+    safe_get(driver, url, logger, "evangelio_del_registro")
+    selector = "//*[normalize-space()='Evangelios actuales']/../descendant::button"
+    entries = wait.until(lambda d: [b for b in d.find_elements(By.XPATH, selector) if b.is_displayed()])
+    if len(entries) != 1 or not entries[0].text.strip() or driver.current_url != url:
+        raise RuntimeError("Evangelio actual no inequívoco")
+    identity = (url, entries[0].text.strip())
+    safe_click(driver, entries[0])
+    button = find_edit_reflection_button(wait)
+    wait_for_edit_enabled(wait, button)
+    safe_click(driver, button)
+    editor = wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR, "main form .ql-editor[contenteditable=true]")))
+    wait.until(lambda _: editor.text.strip() or editor.find_elements(By.TAG_NAME, "iframe"))
+    return identity, editor
+
+
+def publish(driver, wait, day, video_id, logger, read_only):
+    identity, editor = reflection(driver, wait, day, logger)
+    state = video_state(editor, video_id)
+    logger.info("fecha=%s video_panel=%s lectura=%s", day, state, read_only)
+    if read_only:
+        logger.info("video_publico=%s", public_state(driver, day, video_id))
+        return
+    if state == "conflicto":
+        raise RuntimeError("Hay otro video o varios; revisar sin sobrescribir")
+    if state == "ausente":
+        original = editor.text.strip()
+        embed_url = build_embed_url(video_id, None)
+        if not place_cursor_after_title(driver, editor):
+            place_cursor_end(driver, editor)
+        field = open_video_dialog(driver, wait, editor)
+        field.clear()
+        field.send_keys(embed_url)
+        field.send_keys(Keys.ENTER)
+        wait.until(lambda d: not find_visible_by_css(d, VIDEO_URL_SELECTOR))
+        wait.until(lambda d: format_inserted_video(d, editor, video_id, VIDEO_WIDTH, VIDEO_HEIGHT))
+        if (video_state(editor, video_id) != "confirmado" or editor.text.strip() != original
+                or datetime.now(PANEL_TZ).date() != day):
+            raise RuntimeError("Contenido o fecha no confirmados antes de guardar")
+        save = find_save_button(driver, editor)
+        if save.find_element(By.XPATH, "ancestor::form[1]") != editor.find_element(By.XPATH, "ancestor::form[1]"):
+            raise RuntimeError("Guardar no pertenece al formulario")
+        log_phase(logger, "guardar_una_vez")
+        save.click()
+        # Never resubmit on an uncertain response. Read the persisted editor anew.
+        try:
+            WebDriverWait(driver, 8).until(EC.staleness_of(editor))
+        except TimeoutException:
+            pass
+        driver.get("about:blank")
+        reopened, saved = reflection(driver, wait, day, logger)
+        if (identity != reopened or video_state(saved, video_id) != "confirmado"
+                or saved.text.strip() != original):
+            raise RuntimeError("Guardado no confirmado al reabrir el día")
+    logger.info("panel_verificado fecha=%s video=%s", day, video_id)
+    for delay in (0, 10, 25, 45):
+        time.sleep(delay)
+        result = public_state(driver, day, video_id)
+        logger.info("video_publico=%s fecha=%s", result, day)
+        if result == "confirmado":
+            return
+    raise RuntimeError("Panel confirmado, publicación pública no confirmada; no volver a guardar")
+
 
 def _looks_like_gospel_candidate(text):
     normalized = normalize_plain_text(text)
@@ -1090,72 +1170,11 @@ def main():
         driver = open_authenticated_browser(options, logger)
         wait = WebDriverWait(driver, DEFAULT_TIMEOUT)
 
-        # 5. Navegar a Dios Hoy
-        log_phase(logger, "navegar_dios_hoy")
-        safe_get(driver, DIOS_HOY_URL, logger, "dios_hoy")
-
-        # 6. Seleccionar la fecha actual
-        if datetime.now(PANEL_TZ).date() != publication_date:
-            raise RuntimeError("La fecha de Colombia cambio durante la ejecucion")
-        today = publication_date.day
-        # Esperar hasta que cargue el calendario y hacer clic en el día actual
-        log_phase(logger, "seleccionar_dia")
-        day_button = find_day_button(driver, wait, today)
-        safe_click(driver, day_button)
-        wait_for_day_content_hint(driver)
-        # 7. Acceder a "Evangelio y santo"
-        log_phase(logger, "abrir_evangelio_santo")
-        open_evangelio_santo(driver, wait, logger, today)
-
-        # 8. Seleccionar el evangelio actual y habilitar "Editar reflexion"
-        editor = find_visible_by_css(driver, "div[contenteditable='true']")
-        if editor is None:
-            log_phase(logger, "seleccionar_evangelio_actual")
-            try:
-                current_evangelio = find_current_gospel_button(driver, wait)
-            except TimeoutException:
-                dump_debug_artifacts(driver, logger, 'current_gospel_timeout')
-                raise
-            safe_click(driver, current_evangelio)
-
-            editar_reflexion_button = find_edit_reflection_button(wait)
-            wait_for_edit_enabled(wait, editar_reflexion_button)
-            safe_click(driver, editar_reflexion_button)
-
-            # 9. Insertar el vídeo en el editor:
-            # Esperar a que aparezca el área de edición
-            log_phase(logger, "abrir_editor")
-            editor = wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR, "div[contenteditable='true']")))
-        else:
-            log_phase(logger, "abrir_editor")
-        log_phase(logger, "insertar_video")
-        embed_url = build_embed_url(video_id, video_url)
-        if normalize_existing_video(driver, editor, video_id, embed_url):
-            wait.until(lambda d: format_inserted_video(d, editor, video_id, VIDEO_WIDTH, VIDEO_HEIGHT))
-        else:
-            if not place_cursor_after_title(driver, editor):
-                place_cursor_end(driver, editor)
-
-            url_input = open_video_dialog(driver, wait, editor)
-            url_input.clear()
-            url_input.send_keys(embed_url)
-            url_input.send_keys(Keys.ENTER)
-            try:
-                wait.until(lambda d: not find_visible_by_css(d, VIDEO_URL_SELECTOR))
-            except TimeoutException:
-                submit_button = find_modal_submit(url_input)
-                safe_click(driver, submit_button)
-                wait.until(lambda d: not find_visible_by_css(d, VIDEO_URL_SELECTOR))
-
-            wait.until(lambda d: format_inserted_video(d, editor, video_id, VIDEO_WIDTH, VIDEO_HEIGHT))
-
-        # 10. Guardar cambios
-        log_phase(logger, "guardar_cambios")
-        save_button = find_save_button(driver, editor)
-        safe_click(driver, save_button)
-
-        logger.info("fin_ejecucion ok")
-        print("Reflexion del dia actualizada con el nuevo video.")
+        if not re.fullmatch(r"[A-Za-z0-9_-]{11}", video_id or ""):
+            raise RuntimeError("Identificador de video inválido")
+        read_only = os.getenv("DIOCESIS_READ_ONLY", "false").lower() != "false"
+        publish(driver, wait, publication_date, video_id, logger, read_only)
+        logger.info("fin_diagnostico" if read_only else "fin_ejecucion publicacion_verificada")
     except Exception:
         logger.exception("fin_ejecucion error")
         raise
