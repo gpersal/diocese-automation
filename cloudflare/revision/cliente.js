@@ -49,6 +49,15 @@ const label = day => day.saved?.result === "no_verificado" && failures[day.saved
   stages[day.saved?.result] || (day.saved?.state === "confirmada" ? "Confirmada" :
   day.saved ? "Pendiente" : day.calendar.day_observed ? "Ya existe" :
   !day.ready ? "Por revisar" : !choiceFor(day) ? "Elegir ficha" : "Lista para revisar");
+function statusFor(day) {
+  const result = day.saved?.result;
+  if (["en_cola","procesando","relevo"].includes(result)) return ["working","◷"];
+  if (result === "creado_verificado" || (!result && day.saved?.state === "confirmada")) return ["done","✓"];
+  if (["no_verificado","sin_entrega","guardado_no_confirmado","incierto"].includes(result)) return ["error","!"];
+  if (result === "existente" || day.calendar.day_observed) return ["existing","▣"];
+  if (!eligible(day) || day.saved) return ["review","?"];
+  return ["available",""];
+}
 let week, current, pending = [], busy = false;
 const dialog = $("dialog");
 const confirm = $("#confirm");
@@ -83,7 +92,8 @@ function picture(item, selectable = false) {
     input.addEventListener("change", () => {
       choices.set(current.date, item.key);
       selected.delete(current.date);
-      buttons();
+      render(current);
+      $("#change-gospel")?.focus({preventScroll:true});
     });
     name.prepend(input);
   }
@@ -117,6 +127,14 @@ function buttons() {
     const box = row.querySelector("input");
     box.checked = selected.has(d.date);
     box.disabled = busy || !eligible(d);
+    const [status, icon] = statusFor(d);
+    row.dataset.status = status;
+    const badge = row.querySelector(".status");
+    box.hidden = !eligible(d);
+    badge.hidden = !box.hidden;
+    badge.textContent = icon;
+    badge.title = label(d);
+    box.setAttribute("aria-describedby", "state-" + d.date);
     row.querySelector("small").textContent = label(d);
     row.querySelector("button").setAttribute("aria-label", full(d.date) + ": " + label(d));
   }
@@ -154,10 +172,11 @@ function render(day) {
     const title = el("span");
     const name = weekday.charAt(0).toUpperCase() + weekday.slice(1);
     title.append(el("span", name, "long"), el("span", name.slice(0, 3), "short"));
-    title.append(el("small", label(d)));
+    const state = el("small", label(d));
+    state.id = "state-" + d.date;
+    title.append(state);
     button.append(el("b", d.date.slice(-2)), title);
     button.setAttribute("aria-current", String(day === d));
-    if (!d.ready && !d.calendar.day_observed) button.dataset.warn = "";
     button.addEventListener("click", () => {
       if (busy) return;
       render(d);
@@ -165,7 +184,9 @@ function render(day) {
       active.focus({ preventScroll: true });
       active.scrollIntoView({ block: "nearest", inline: "nearest" });
     });
-    row.append(box, button);
+    const badge = el("span", null, "status");
+    badge.setAttribute("aria-hidden","true");
+    row.append(box, badge, button);
     nav.append(row);
   }
   const detail = $("#detail");
@@ -230,20 +251,34 @@ function render(day) {
   field("Fecha", full(day.date));
   const color = field("Color del día", day.color || "Por verificar");
   if (day.color) color.prepend(el("i", null, "color " + day.color));
-  const gospel = field("Evangelio del día", null, day.options.length > 1);
+  const multi = day.options.length > 1;
+  const comparing = multi && !choiceFor(day);
+  const gospel = field("Evangelio del día", null, comparing);
   const source = el("p", null, "small");
   source.append(link("Calendario del Ordo", "https://web-ordo-colombiano.cec.org.co/liturgico"),
     " · " + (day.citation || "Sin verificar") + (day.seasonal ? " · Variante del tiempo" : ""));
   gospel.append(source);
-  const multi = day.options.length > 1;
-  const options = el("div", null, multi ? "options" : "");
+  const options = el("div", null, comparing ? "options" : "");
   for (const item of day.options) {
-    if (day.saved?.choice && item.key !== choiceFor(day)) continue;
-    options.append(picture(item, multi && day.ready && !day.saved?.choice));
+    if (!comparing && item.key !== choiceFor(day)) continue;
+    options.append(picture(item, comparing && day.ready));
   }
   gospel.append(options);
   if (!day.options.length) gospel.append(link("Abrir catálogo de evangelios", panel + "/espiritualidad/evangelios"));
-  const saint = field(saintLabel(day), null, multi);
+  if (multi && !comparing && !day.saved?.choice && day.ready) {
+    const change = el("button","Cambiar evangelio");
+    change.id = "change-gospel";
+    change.type = "button";
+    change.addEventListener("click", () => {
+      if (busy) return;
+      choices.delete(day.date);
+      selected.delete(day.date);
+      render(day);
+      $(".options input")?.focus();
+    });
+    gospel.append(change);
+  }
+  const saint = field(saintLabel(day), null, comparing);
   saint.append(el("p", day.saint ? "Ficha encontrada" : "Selección pendiente", "small"));
   if (day.saint) saint.append(picture(day.saint));
   else saint.append(link("Abrir catálogo de santos", panel + "/espiritualidad/santos"));

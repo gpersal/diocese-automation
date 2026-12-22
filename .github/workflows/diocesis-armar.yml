@@ -16,7 +16,7 @@ jobs:
       github.repository == 'gpersal/diocese-automation' &&
       github.ref == 'refs/heads/main' &&
       github.actor_id == vars.ORDO_ACTOR_ID && github.run_attempt == 1
-    runs-on: ubuntu-24.04
+    runs-on: windows-2025
     environment: alarma-correo
     timeout-minutes: 18
     outputs:
@@ -47,7 +47,7 @@ jobs:
   respaldo:
     needs: crear
     if: needs.crear.result == 'success' && needs.crear.outputs.relevo == 'true' && github.run_attempt == 1
-    runs-on: ubuntu-24.04
+    runs-on: windows-2025
     environment: alarma-correo
     timeout-minutes: 18
     env: *config

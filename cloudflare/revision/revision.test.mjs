@@ -231,7 +231,7 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   await connect(page);
   await page.goto(origin + "/?revision=" + run);
   await page.locator("nav button").nth(5).click();
-  await page.locator(".options input").first().check();
+  await page.locator(".options input").first().click();
   await page.click("#refresh");
   await page.locator("#result").getByText("En cola").waitFor();
   const checkTicket = latest();
@@ -494,7 +494,12 @@ test("Worker privado: entrega, vista móvil y escritorio, confirmación única y
   assert.equal(await page.locator(".options label a").count(), 0);
   assert.equal(await page.locator(".options a").nth(1).getAttribute("href"),
     "https://admin.diocesisdeneiva.org/espiritualidad/evangelios/13");
-  await page.locator("input[type=radio]").nth(1).check();
+  await page.locator("input[type=radio]").nth(1).click();
+  await page.setViewportSize({width:1200,height:900});
+  const pair = await page.locator("#detail dl .card").evaluateAll(cards => cards.map(c=>c.closest("dl>div").offsetTop));
+  assert.equal(pair.length,2);
+  assert.equal(pair[0],pair[1]);
+  assert.equal(await page.locator("nav .day").nth(1).locator(".status").isVisible(),true);
   await page.click("#confirm");
   await page.click("#approve");
   await page.getByText("Aprobación registrada.", {exact:false}).waitFor();
@@ -624,12 +629,14 @@ print(json.dumps(dict(html=transport.call_args.kwargs["html"], text=transport.ca
   await page.click("#clear");
   assert.equal(await marked(),0);
   await page.locator("nav button").nth(3).click();
-  await page.locator("input[type=radio]").nth(1).check();
+  await page.locator("input[type=radio]").nth(1).click();
   await page.check("#all");
   assert.equal(await marked(),4);
-  await page.locator("input[type=radio]").first().check();
+  await page.click("#change-gospel");
+  await page.locator("input[type=radio]").first().click();
   assert.equal(await boxes.nth(3).isChecked(),false);
-  await page.locator("input[type=radio]").nth(1).check();
+  await page.click("#change-gospel");
+  await page.locator("input[type=radio]").nth(1).click();
   await boxes.nth(3).check();
   await boxes.nth(5).uncheck();
   assert.equal(await page.locator("#all").evaluate(e => e.indeterminate),true);
@@ -726,7 +733,7 @@ test("carga de prueba: 19 JPEG, selección y relectura de siete fechas", async t
   for (let i=0; i<7; i++) {
     await page.locator("nav button").nth(i).click();
     await page.locator("article img").evaluateAll(images => Promise.all(images.map(img => img.decode())));
-    if (i < 5) await page.locator("input[type=radio]").last().check();
+    if (i < 5) await page.locator("input[type=radio]").last().click();
   }
   await page.check("#all");
   await page.click("#review");
