@@ -21,6 +21,50 @@ def video(title, url):
     return SimpleNamespace(title=title, link=url)
 
 
+class PublicationTests(unittest.TestCase):
+    day = date(2026, 12, 22)
+    video_id = "NZbMEW2qicE"
+
+    def editor(self, *urls):
+        editor = Mock(text="Reflexión del día:")
+        editor.find_elements.return_value = [Mock(get_attribute=Mock(return_value=url)) for url in urls]
+        return editor
+
+    def test_exact_unique_embed(self):
+        url = app.build_embed_url(self.video_id, None)
+        for urls, expected in [((), "ausente"), ((url,), "confirmado"), ((url, url), "conflicto"),
+                               ((url + "x",), "conflicto"), ((url.replace("youtube", "notyoutube"),), "conflicto")]:
+            self.assertEqual(app.video_state(self.editor(*urls), self.video_id), expected)
+
+    def test_existing_video_never_saves_again_even_if_public_page_lags(self):
+        editor = self.editor(app.build_embed_url(self.video_id, None))
+        with patch.object(app, "reflection", return_value=("day", editor)), patch.object(
+                app, "public_state", return_value="ausente") as public, patch.object(
+                app, "find_save_button") as save, patch.object(app.time, "sleep"):
+            with self.assertRaisesRegex(RuntimeError, "pública no confirmada"):
+                app.publish(Mock(), Mock(), self.day, self.video_id, Mock(), False)
+            self.assertEqual(public.call_count, 4)
+            save.assert_not_called()
+
+    def test_read_only_does_not_open_dialog(self):
+        with patch.object(app, "reflection", return_value=("day", self.editor())), patch.object(
+                app, "public_state", return_value="ausente"), patch.object(app, "open_video_dialog") as dialog:
+            app.publish(Mock(), Mock(), self.day, self.video_id, Mock(), True)
+            dialog.assert_not_called()
+
+    def test_failed_persistence_does_not_resubmit(self):
+        editor, save = self.editor(), Mock()
+        save.find_element.return_value = editor.find_element.return_value
+        with patch.object(app, "reflection", return_value=("day", editor)), patch.object(
+                app, "video_state", side_effect=["ausente", "confirmado", "ausente"]), patch.object(
+                app, "datetime") as clock, patch.object(app, "open_video_dialog"), patch.object(
+                app, "find_save_button", return_value=save), patch.object(app, "WebDriverWait"):
+            clock.now.return_value.date.return_value = self.day
+            with self.assertRaisesRegex(RuntimeError, "Guardado no confirmado"):
+                app.publish(Mock(), Mock(), self.day, self.video_id, Mock(), False)
+            save.click.assert_called_once()
+
+
 class VideoSelectionTests(unittest.TestCase):
     def test_selects_edition_by_title_not_feed_order(self):
         expected = "https://www.youtube.com/watch?v=pKTuYhdAoJk"

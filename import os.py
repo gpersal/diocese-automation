@@ -979,11 +979,21 @@ def public_state(driver, day, video_id):
 def reflection(driver, wait, day, logger):
     log_phase(logger, "verificar_fecha")
     safe_get(driver, DIOS_HOY_URL, logger, "dios_hoy")
-    safe_click(driver, find_day_button(driver, wait, day.day))
-    label = f"{day.day} de {VIDEO_MONTHS[day.month - 1]} de {day.year}"
-    wait.until(lambda d: label in d.find_element(By.TAG_NAME, "main").text.casefold().splitlines())
-    link = wait.until(EC.visibility_of_element_located((By.LINK_TEXT, "Evangelio y santo")))
-    url = link.get_attribute("href")
+    wait.until(lambda d: d.execute_script("return document.readyState === 'complete'"))
+    selector = "main section a[href$='/evangelios-y-santo/evangelium']"
+    def selected(d):
+        links = [a for a in d.find_elements(By.CSS_SELECTOR, selector) if a.is_displayed()]
+        return links[0].get_attribute("href") if len(links) == 1 else False
+    for attempt in range(2):
+        safe_click(driver, find_day_button(driver, wait, day.day))
+        try:
+            url = WebDriverWait(driver, 6).until(selected)
+            break
+        except TimeoutException:
+            if attempt:
+                raise RuntimeError("No se encontró una asignación única en el calendario")
+            safe_get(driver, DIOS_HOY_URL, logger, "calendario_reintento")
+            time.sleep(2)
     if not re.fullmatch(re.escape(DIOS_HOY_URL) + r"/[a-f0-9-]{36}/evangelios-y-santo/evangelium", url):
         raise RuntimeError("Enlace de evangelio no confirmado")
     edit = url.split("/evangelios-y-santo/")[0] + "/editar"
@@ -992,7 +1002,7 @@ def reflection(driver, wait, day, logger):
     if driver.current_url != edit:
         raise RuntimeError("Registro de fecha no confirmado")
     safe_get(driver, url, logger, "evangelio_del_registro")
-    selector = "//*[normalize-space()='Evangelios actuales']/../descendant::button"
+    selector = "//*[normalize-space()='Evangelios actuales' and not(*)]/../descendant::button"
     entries = wait.until(lambda d: [b for b in d.find_elements(By.XPATH, selector) if b.is_displayed()])
     if len(entries) != 1 or not entries[0].text.strip() or driver.current_url != url:
         raise RuntimeError("Evangelio actual no inequívoco")
@@ -1011,6 +1021,9 @@ def publish(driver, wait, day, video_id, logger, read_only):
     state = video_state(editor, video_id)
     logger.info("fecha=%s video_panel=%s lectura=%s", day, state, read_only)
     if read_only:
+        save = find_save_button(driver, editor)
+        logger.info("guardar_en_formulario=%s", save.find_element(By.XPATH, "ancestor::form[1]") ==
+                    editor.find_element(By.XPATH, "ancestor::form[1]"))
         logger.info("video_publico=%s", public_state(driver, day, video_id))
         return
     if state == "conflicto":
