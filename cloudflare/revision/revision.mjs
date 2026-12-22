@@ -64,8 +64,9 @@ export function decision(batch, action, previous, actor, now) {
 export function revisedDay(day, row) {
   if (!row?.update) return day;
   const {gospel, saint} = row.update;
-  return {...day, saint:{...day.saint,...saint}, options:day.options.map(o =>
-    o.key === row.choice ? {...o,...gospel} : o)};
+  // Only the locked choice was refreshed. Other email variants are stale.
+  const options = day.options.filter(o => o.key === row.choice).map(o => ({...o,...gospel}));
+  return {...day, saint:{...day.saint,...saint}, options};
 }
 
 export function validUpdate(value) {

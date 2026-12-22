@@ -179,6 +179,11 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
     for (const o of d.options) o.detail = "/espiritualidad/evangelios/43";
   }
   const run = data.run;
+  const first = data.days[5].options[0];
+  first.reference = "Juan 1, 1 - 18";
+  first.image = "data:image/jpeg;base64,REVG";
+  data.days[5].options.push({...first, reference:"Juan 1, 1-18",
+    key:"b".repeat(64),detail:"/espiritualidad/evangelios/44"});
   const days = [data.days[0], data.days[4]];
   const items = days.map(d => ({ date:d.date, choice:d.options[0].key, previous:"" }));
   const body = {run, items, state:"confirmada"};
@@ -226,6 +231,7 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   await connect(page);
   await page.goto(origin + "/?revision=" + run);
   await page.locator("nav button").nth(5).click();
+  await page.locator(".options input").first().check();
   await page.click("#refresh");
   await page.locator("#result").getByText("En cola").waitFor();
   const checkTicket = latest();
@@ -244,7 +250,7 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   assert.equal((await send("/api/resultado",{ticket:checkTicket,date:item.date,result:"no_verificado"})).status,409);
   assert.equal((await send("/api/resultado",{...backup,date:item.date,result:"creado_verificado"})).status,409);
   const card = {image:"data:image/jpeg;base64,QUJD", contentHash:"a".repeat(64)};
-  const update = {gospel:{...card,name:"Nuevo",reference:"Lucas 1, 26-38"},
+  const update = {gospel:{...card,name:"Nuevo",reference:"Juan 1, 1-18"},
     saint:{...card,name:"Nombre actualizado",reference:""}};
   assert.equal((await send("/api/resultado",{...backup,date:item.date,
     result:"ficha_no_coincide",update})).status,200);
@@ -252,6 +258,10 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   assert.equal(refreshed.original.gospel.name,target.options[0].name);
   assert.equal(refreshed.options[0].image,card.image);
   assert.equal(refreshed.saved.state,"revisar");
+  assert.equal(refreshed.ready,true);
+  assert.deepEqual(refreshed.options.map(o=>o.detail),[first.detail]);
+  assert.equal((await decide("confirmada",{previous:"revisar",version:refreshed.saved.version,
+    choice:target.options[1].key})).status,409);
   await page.reload();
   await page.locator("nav button").nth(5).click();
   await page.getByText("Comparación con el correo").waitFor();
