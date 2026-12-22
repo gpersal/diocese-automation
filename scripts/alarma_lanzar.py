@@ -29,13 +29,18 @@ def failure(day, reason, attempts=0):
 def clean(rows, day, now, *, reused=False):
     """Project only public calendar fields, both before transmission and on receipt."""
     row = rows[0] if len(rows) == 1 else {}
+    # Older deliveries can contain a literal placeholder above Misa.
+    if isinstance(row.get("celebration"), str) and row["celebration"].strip().casefold() == "null":
+        row = {**row, "celebration": row.get("heading")}
+        rows = [row]
     attempts = row.get("attempts")
     attempts = attempts if type(attempts) is int and 0 <= attempts <= 2 else 0
     citation, reason, evidence = reading(rows, day)
     if not evidence:
         return failure(day, reason, attempts)
     if not valid_heading(day, row.get("heading")) or not all(
-            re.fullmatch(r"[\w .,:;()/'\u2019\u2013\u2014-]{1,220}", row[key])
+            re.fullmatch(r"[\w .,:;()/'\u2019\u2013\u2014-]{1,220}",
+                         re.sub(r"(?<=\d)°(?=\s|$)", "º", row[key]))
             for key in ("heading", "celebration")):
         return failure(day, "ordo_encabezado_no_confirmado", attempts)
     taken = capture_time(row["extracted_at"])

@@ -149,6 +149,11 @@ class AlarmBehavior(unittest.TestCase):
         report = build("2026-12-11", {}, aci, panel, assignments)
         self.assertIn("provisional", github_summary(report))
         self.assertEqual(report["days"][2]["saint_selection"]["aci_provisional"], "coincide")
+        day = report["days"][2]
+        self.assertEqual(day["saint_selection"]["source"], "aci")
+        self.assertEqual(day["saint_selection"]["status"], "sin_verificar")
+        self.assertEqual([(i["kind"], i["status"]) for i in day["catalogue"]], [("santos", "encontrado")])
+        self.assertEqual(day["status"], "sin_verificar")
         self.assertNotIn("asignacion de santo", notice(report))
 
     def test_authorized_file_can_supply_a_window_without_editorial_input(self):

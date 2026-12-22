@@ -2,6 +2,20 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-22: Octava y comprobación de publicación
+
+- [x] Reproducir el [fallo del 29](https://github.com/gpersal/diocese-automation/actions/runs/51046424954).
+  Validar 5°/6°/7° y º contra la fecha, ignorar el marcador textual null y
+  cotejar ACI aunque falte la lectura, sin autorizar el armado por esa vía.
+  Ordo real en Chromium local: 29, 30 y 31 con cita, título y blanco.
+  Pruebas: 203 Python y 59 JS aprobadas; 3 de GNU timeout omitidas en Mac.
+- [ ] Confirmar en la próxima alarma el cotejo real de Santo Tomás Becket.
+  No se usó Browser Run ni se escribió en el panel para estas pruebas.
+- [ ] Video: [GitHub 08:15](https://github.com/gpersal/diocese-automation/actions/runs/51066821226)
+  pulsó Guardar, pero el [22 público](https://diocesisdeneiva.org/pastoral/espiritualidad/evangelio-del-dia?date=2026-12-22)
+  no mostró NZbMEW2qicE. Comprobar persistencia y día seleccionado antes de
+  reintentar; éxito del clic no acredita publicación. Sin cambios en el video.
+
 ## 2026-12-21: cobertura real y creación con aprobación expresa
 
 - [x] Publicado en [main](https://github.com/gpersal/diocese-automation/commit/6403fc3)

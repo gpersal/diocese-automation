@@ -5,6 +5,22 @@ Este documento explica las decisiones. El [plan de la alarma](../PLAN_ALARMA_EDI
 fija los límites y el [ToDo](../TODO.md) registra el estado operativo. Ningún escenario
 descrito aquí autoriza una ejecución, un cambio de permisos ni una publicación.
 
+## 22 de diciembre: el encabezado no es la cita
+
+La entrega del 29 parecía incompleta aunque el Evangelio estaba en la fuente.
+El filtro rechazó ° (U+00B0) en vez de º (U+00BA). Validar el ordinal numérico
+sin alterar la evidencia original y comprobar que coincide con el día de la
+Octava. En las ferias del 29 al 31 se observaron tanto «Octava» como «de la
+Octava». No aplicar esta regla a domingos ni a fiestas. El texto literal
+«null» no identifica una celebración; se usa el encabezado fechado. Un error
+estructural de lectura sigue siendo un error, no una feria.
+
+Si se pierde la lectura, cotejar las referencias disponibles de ACI como
+información, sin atribuirlas al Ordo ni permitir el armado. Si tampoco hay
+acceso al panel, conservar los nombres sin afirmar que faltan fichas.
+La regresión debe comprobar tanto el dato recuperado como el permiso que
+no debe concederse. No confundir éxito del transporte con resultado editorial.
+
 ## Incidente posterior: 21 de diciembre
 
 La propuesta de las 10:27 observó una fecha libre. La orden de las 10:33

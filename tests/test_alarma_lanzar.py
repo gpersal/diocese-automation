@@ -7,12 +7,34 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
-from alarma_lanzar import collect, main, prepare
+from alarma_lanzar import clean, collect, main, prepare
+from alarma_liturgia import liturgy
+from alarma_ordo import saint_observance
 from alarma_operativa import window
 from alarma_ordo import ORIGIN
 
 
 class OnlineProduction(unittest.TestCase):
+    def test_octava_ordinales_y_feria_sin_titulo_auxiliar(self):
+        for number, weekday, detail, citation in (
+                (29, "martes", "Día 5° Octava", "Lc 2,22-35"),
+                (30, "miércoles", "día 6° Octava", "Lc 2,36-40"),
+                (31, "jueves", "Día 7º de la Octava", "Jn 1,1-18")):
+            target = f"2026-12-{number}"
+            heading = f"{number} de diciembre, {weekday}. {detail} de Navidad, Feria, Blanco"
+            row = dict(self.rows[0], date=target, heading=heading, citation=citation,
+                       celebration="null" if number == 29 else heading, season="Tiempo de Navidad")
+            parsed = clean([row], target, self.now)
+            self.assertEqual(parsed["citation"], citation)
+            self.assertEqual(saint_observance(parsed), "sin_santo_aplicable")
+            fields = liturgy(target, parsed)
+            self.assertEqual(fields["reason"], "")
+            self.assertEqual(fields["title"], weekday.capitalize() + " de la Octava de Navidad")
+            self.assertEqual(fields["color"], "Blanco")
+        wrong = heading.replace("7º", "5°")
+        self.assertEqual(liturgy(target, dict(parsed, heading=wrong, celebration=wrong))["reason"],
+                         "liturgia_octava_en_conflicto")
+
     def test_runner_freezes_bogota_date_before_midnight_during_collection(self):
         with TemporaryDirectory() as folder:
             env_file = Path(folder) / "env"

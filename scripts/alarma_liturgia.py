@@ -182,6 +182,12 @@ def _describe(day, season, parts):
     name = ""
     if descriptors:
         label = ", ".join(descriptors).casefold()
+        octave = re.fullmatch(r"día ([5-7])[º°] (?:de la )?octava de navidad", label)
+        if octave:
+            if (season != CHRISTMAS or day.month != 12 or day.day != 24 + int(octave[1])
+                    or rank.casefold() != "feria" or day.weekday() == 6 or week is not None):
+                raise _Blocked("liturgia_octava_en_conflicto")
+            label = WEEKDAYS[day.weekday()].casefold() + " de la octava de navidad"
         if (day.isoformat() == CHRISTMAS_DAY and season == CHRISTMAS and rank.casefold() == "solemnidad"
                 and label == "en el día de la solemnidad"):
             label = "navidad del señor"

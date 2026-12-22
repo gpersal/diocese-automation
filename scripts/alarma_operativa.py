@@ -239,7 +239,11 @@ def build(as_of, ordo, aci, panel, assignments, targeted=None, diagnostics=None,
             if aci_status == "sin_verificar":
                 issue("aci", target, saint_day, "aci_fecha_sin_cobertura")
         else:
-            names = {}
+            # Evidence for review only: keep selection unverified and never substitute a feast.
+            catalogue_failed = diagnostics.get("catalogo", {}).get("reason") and not panel_available
+            names = aci_names if observance == "sin_verificar" and not provenance and not catalogue_failed else {}
+            if names:
+                selection["source"] = "aci"
             if observance == "sin_verificar" and provenance:
                 issue("ordo", target, {"attempts": raw_ordo.get("attempts")}, "ordo_santoral_no_acreditado")
         known_saint = selection["status"] in {"verificado", "sin_santo_en_aci"}

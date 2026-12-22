@@ -250,7 +250,8 @@ export function calendarReader() {
               return [...text.querySelectorAll("p")].filter(candidate =>
                 candidate.getClientRects().length && !candidate.querySelector("p, h2") &&
                 Boolean(candidate.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING))
-                .map(candidate => candidate.innerText.trim()).filter(Boolean).join(" / ");
+                .map(candidate => candidate.innerText.trim())
+                .filter(value => value && value.toLowerCase() !== "null").join(" / ");
             });
             if (celebration === null) throw new Error("ordo_encabezado_no_confirmado");
             const evidence = { ...year, source, detail, heading: header, celebration: celebration || header,
