@@ -19,10 +19,12 @@ jobs:
     runs-on: ubuntu-24.04
     environment: alarma-correo
     timeout-minutes: 18
-    env:
+    outputs:
+      relevo: ${{ steps.orden.outputs.relevo }}
+    env: &config
       REVISION_ORIGIN: ${{ vars.REVISION_ORIGIN }}
       ORDO_ACTOR_ID: ${{ vars.ORDO_ACTOR_ID }}
-    steps:
+    steps: &armado
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
         with:
           persist-credentials: false
@@ -31,7 +33,9 @@ jobs:
           node-version: '22'
       - run: npm ci --no-audit --no-fund && npx playwright install chromium
       - name: Comprobar autorización y volver a leer cada día
+        id: orden
         env:
+          ARMADO_MAQUINA: ${{ github.job }}
           ARMADO_TICKET: ${{ inputs.ticket }}
           REVISION_WRITE_KEY: ${{ secrets.REVISION_WRITE_KEY }}
           ALARMA_REVISION_PRIVADA: '1'
@@ -39,3 +43,12 @@ jobs:
           DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
           DIOCESIS_AUTHOR_NAME: ${{ vars.DIOCESIS_AUTHOR_NAME }}
         run: node scripts/armado_confirmado.mjs
+
+  respaldo:
+    needs: crear
+    if: needs.crear.result == 'success' && needs.crear.outputs.relevo == 'true' && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    environment: alarma-correo
+    timeout-minutes: 18
+    env: *config
+    steps: *armado

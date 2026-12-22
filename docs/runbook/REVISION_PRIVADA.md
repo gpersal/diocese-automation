@@ -5,6 +5,21 @@ credenciales del panel, acceso a Browser Run, envío de Gmail ni cron. Se puede 
 cuenta de Cloudflare en el emulador. Desde el 18/12/2026 está habilitada la
 [entrega diaria](#producción) a una bandeja distinta de las de ensayo.
 
+## Si falla la conexión del armado
+
+En la misma ejecución de GitHub, el trabajo `crear` puede ceder una sola vez
+al trabajo `respaldo` si el sondeo transitorio no obtiene respuesta HTTP o
+si falla por red la navegación inicial al formulario. No se vuelve a enviar
+el correo ni se consulta el Ordo. La bandeja valida la firma, la orden y la
+ejecución; el relevo no amplía los 15 minutos para tomar la orden. No hay
+relevo por rechazo HTTP, desafío, envío de credenciales ni después de acceder.
+
+Durante el relevo, esperar el resultado. Si figura «no se envió el alta»,
+usar «Verificar de nuevo» y revisar antes de volver a confirmar. Si figura
+«Guardado sin confirmar» o «Sin resultado», comprobar primero el panel.
+No relanzar el workflow manualmente. Las órdenes antiguas no reciben diagnósticos
+retroactivos. Un respaldo omitido es normal si no fue necesario el relevo.
+
 ## Qué ve la persona responsable
 
 1. Abrir «Revisar y seleccionar días» en el correo e ingresar con la cuenta de GitHub asociada al destinatario.

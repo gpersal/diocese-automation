@@ -17,14 +17,36 @@ const saintLabel = day => day.date.endsWith("-12-25") ? "Plantilla de Navidad" :
   new Date(day.date).getUTCDay() === 0 ? "Plantilla dominical" : "Santo del día";
 const stages = {
   en_cola: "En cola", procesando: "Verificando en el panel",
+  relevo: "Sin conexión inicial · esperando la segunda máquina",
   creado_verificado: "Creado y verificado", existente: "Ya existe · sin cambios",
   ficha_no_coincide: "Revisión necesaria · sin crear",
   sin_cambios: "Verificado · sin cambios desde la última revisión",
-  no_verificado: "Sin envío desde esta orden · comprueba si el día ya existe en el panel", sin_entrega: "Orden sin acuse · revisar",
+  no_verificado: "Verificación incompleta · no se envió el alta", sin_entrega: "Orden sin acuse · revisar",
   guardado_no_confirmado: "Guardado sin confirmar · comprueba el panel",
   incierto: "Sin resultado · comprueba el panel",
 };
-const label = day => stages[day.saved?.result] || (day.saved?.state === "confirmada" ? "Confirmada" :
+const failures = {
+  conexion:"La segunda máquina tampoco pudo conectar con el panel",
+  sondeo:"No se pudo confirmar el acceso inicial al panel",
+  navegador:"No se pudo preparar el navegador",
+  acceso:"No se pudo iniciar sesión",
+  abrir_formulario:"No se pudo abrir el acceso al panel",
+  esperar_formulario:"No se cargaron los controles de acceso",
+  enviar_formulario:"No se pudo confirmar el envío del acceso",
+  esperar_sesion:"No se confirmó la sesión en el panel",
+  desafio:"El panel solicitó una comprobación adicional",
+  calendario:"No se pudo comprobar el calendario",
+  catalogo:"No se pudo verificar el catálogo",
+  miniaturas:"No se pudieron contrastar las fichas y sus imágenes",
+  orden:"No se completó la comprobación previa al guardado",
+  fecha:"No se pudo confirmar que la fecha siguiera libre",
+  formulario:"No se pudo preparar el formulario del día",
+  validacion_envio:"No se pudo validar el contenido para guardar",
+};
+const label = day => day.saved?.result === "no_verificado" && failures[day.saved.phase] ?
+  failures[day.saved.phase] + " · no se envió el alta" :
+  day.saved?.result === "procesando" && day.saved.backup ? "Verificando desde la segunda máquina" :
+  stages[day.saved?.result] || (day.saved?.state === "confirmada" ? "Confirmada" :
   day.saved ? "Pendiente" : day.calendar.day_observed ? "Ya existe" :
   !day.ready ? "Por revisar" : !choiceFor(day) ? "Elegir ficha" : "Lista para revisar");
 let week, current, pending = [], busy = false;
@@ -174,7 +196,7 @@ function render(day) {
     detail.append(comparison, el("h3", "Propuesta original"));
   }
   if (day.saved?.state === "reintentar")
-    detail.append(el("p", "No se pudo comprobar la fecha o identificar las fichas. Verifica de nuevo antes de confirmar.", "warning"));
+    detail.append(el("p", "Usa Verificar de nuevo antes de confirmar. La comprobación no crea ni modifica el día.", "warning"));
   if (day.original) {
     const changes = changesFor(day);
     detail.append(el("h3","Comparación con el correo"));
@@ -273,7 +295,7 @@ async function load(selectedDate) {
       $("dialog .label").textContent = "Publicación en Dios Hoy";
       $("dialog p:not(.label)").textContent = "Al confirmar se solicitará la creación en el panel. Se volverá a comprobar cada fecha y sus fichas. El resultado aparecerá aquí.";
     }
-    if (week.days.some(d => ["en_cola","procesando"].includes(d.saved?.result))) {
+    if (week.days.some(d => ["en_cola","relevo","procesando"].includes(d.saved?.result))) {
       const refresh = () => {
         if (!busy && !dialog.open && !document.hidden) load(current.date);
         else poll = setTimeout(refresh, 15000);

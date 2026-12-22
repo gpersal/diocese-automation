@@ -5,6 +5,21 @@ Este documento explica las decisiones. El [plan de la alarma](../PLAN_ALARMA_EDI
 fija los límites y el [ToDo](../TODO.md) registra el estado operativo. Ningún escenario
 descrito aquí autoriza una ejecución, un cambio de permisos ni una publicación.
 
+## 22 de diciembre: no verificado no significa existente
+
+Las órdenes del 25 y el 26 llegaron a GitHub. Los sondeos agotaron 15 003
+y 15 011 ms en conexión TCP sin respuesta HTTP. La navegación posterior
+terminó en acceso sin acreditar sesión; no se registró el subpaso. El calendario
+no se consultó y no hubo alta. Las métricas de ambos Workers no mostraron
+errores de ejecución; la telemetría detallada no estaba disponible (403).
+No inferir un rechazo de contraseña ni una IP bloqueada.
+
+El relevo cambia de máquina, no de aprobación: conservar ejecución, selección,
+modo de solo verificación y vencimiento. La primera máquina cede el lote
+completo antes de usar credenciales; la segunda lo toma una sola vez.
+Un resultado parcial, una respuesta incierta al guardar o un fallo posterior
+al acceso nunca justifican reiniciar el lote. Ver [procedimiento](../runbook/REVISION_PRIVADA.md).
+
 ## 22 de diciembre: el clic no es la publicación
 
 El proceso de video de las 08:15 terminó en verde después del clic en

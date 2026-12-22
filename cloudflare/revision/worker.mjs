@@ -14,7 +14,11 @@ const result = (status, body = "", type = "text/plain") => new Response(body, {
   status, headers: { ...headers, "content-type": type + "; charset=utf-8" },
 });
 const validRun = run => typeof run === "string" && /^[1-9]\d{0,19}$/.test(run);
-const active = row => ["en_cola", "procesando"].includes(row.result);
+const active = row => ["en_cola", "relevo", "procesando"].includes(row.result);
+const internalPaths = ["/api/tomar", "/api/relevo", "/api/resultado"];
+const phases = ["conexion","sondeo","navegador","acceso","abrir_formulario","esperar_formulario",
+  "enviar_formulario","esperar_sesion","desafio","calendario","catalogo","miniaturas","orden",
+  "fecha","formulario","validacion_envio"];
 const enabled = env => env.ARMADO_HABILITADO === "1" && !!env.ARMADO &&
   /^[a-f0-9]{64}$/.test(env.REVISION_WRITE_KEY) && env.REVISION_WRITE_KEY !== env.REVISION_DELIVERY_KEY &&
   env.REVISION_WRITE_KEY !== env.REVISION_SESSION_KEY;
@@ -91,14 +95,21 @@ export class Bandeja extends DurableObject {
     }
     if (!batch || batch.base !== bogota(now)) return { status: 410 };
     const publish = !!batch.publish && enabled(this.env);
-    if (path === "/api/tomar" || path === "/api/resultado") {
+    if (internalPaths.includes(path)) {
       if (!publish || !batch.recipient || !validRun(input.run) || typeof input.ticket !== "string")
         return { status: 403 };
       const group = rows.filter(row => row.ticket === input.ticket && row.job === input.run);
       if (!group.length) return { status: 409 };
+      const backup = input.backup === true;
+      if (path === "/api/relevo") {
+        if (backup || group.some(row => row.result !== "procesando" || row.backup ||
+            now - Date.parse(row.at) > 15 * 60000)) return { status:409 };
+        this.save(group.map(row => ({ ...row, result:"relevo" })));
+        return {status:200, body:"{}"};
+      }
       if (path === "/api/resultado") {
         const row = group.find(r => r.date === input.date);
-        if (row?.result !== "procesando" || !outcomes.includes(input.result)) return { status: 409 };
+        if (row?.result !== "procesando" || !!row.backup !== backup || !outcomes.includes(input.result)) return { status: 409 };
         const observed = input.observed ?? {};
         if (typeof observed !== "object" || Array.isArray(observed) ||
             !Object.entries(observed).every(([k,v]) => input.result === "existente" &&
@@ -110,6 +121,7 @@ export class Bandeja extends DurableObject {
         if (row.state === "verificar" && ["creado_verificado","guardado_no_confirmado"].includes(input.result))
           return {status:409};
         const next = {...row, result:input.result, observed};
+        if (input.result === "no_verificado" && phases.includes(input.phase)) next.phase = input.phase;
         if (["ficha_no_coincide","sin_cambios","no_verificado"].includes(input.result)) {
           next.state = input.update || input.result === "sin_cambios" ? "revisar" : "reintentar";
           next.version = crypto.randomUUID();
@@ -118,7 +130,7 @@ export class Bandeja extends DurableObject {
         this.save([next]);
         return { status: 200, body: "{}" };
       }
-      if (group.some(row => row.result !== "en_cola" || now - Date.parse(row.at) > 15 * 60000))
+      if (group.some(row => row.result !== (backup ? "relevo" : "en_cola") || now - Date.parse(row.at) > 15 * 60000))
         return { status: 409 };
       if (group.some(r => r.state === "verificar") && input.protocol !== 2) return {status:409};
       const days = group.map(row => {
@@ -128,7 +140,7 @@ export class Bandeja extends DurableObject {
         return { verifyOnly:row.state === "verificar", date: day.date, title: day.title, color: day.color, author: day.author,
           reflection: day.reflection, gospel, saint: day.saint };
       });
-      this.save(group.map(row => ({ ...row, result: "procesando" })));
+      this.save(group.map(row => ({ ...row, backup, result: "procesando" })));
       return { status: 200, body: JSON.stringify({ base: batch.base, days }) };
     }
     if (batch.run !== input?.run) return { status: 410 };
@@ -147,6 +159,7 @@ export class Bandeja extends DurableObject {
             original:saved?.update && {gospel:day.options.find(o=>o.key===saved.choice),saint:day.saint},
             saved: saved && {
             version:saved.version,
+            phase:saved.phase, backup:saved.backup,
             result: active(saved) && now - Date.parse(saved.at) > 20 * 60000 ? "incierto" : saved.result,
             state: saved.state, choice: saved.choice, at: saved.at, observed: saved.observed,
           }};
@@ -186,7 +199,7 @@ export default {
     const { origin, pathname, searchParams } = new URL(request.url);
     const method = request.method;
     if (origin !== env.REVISION_ORIGIN) return result(403);
-    const internal = ["/api/tomar", "/api/resultado"].includes(pathname);
+    const internal = internalPaths.includes(pathname);
     const delivery = internal || pathname === "/api/semana" || pathname === "/api/destinatario";
     const post = delivery || pathname === "/api/decision" || pathname === "/auth/logout";
     if (method !== (post ? "POST" : "GET")) return result(405);

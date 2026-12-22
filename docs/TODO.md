@@ -2,14 +2,20 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
-## 2026-12-22: pendientes en pausa
+## 2026-12-22: fase 2B, relevo antes de iniciar sesión
 
-- [ ] **Fase 2B, prioridad al retomar:** el editor intentó crear dos días y
-  recibió «Sin envío desde esta orden · comprueba si el día ya existe en el panel».
-  Comprobó manualmente que ninguno existía. Fechas y causa por confirmar.
-  Rastrear cada orden en Cloudflare y GitHub, distinguir falta de envío de
-  registro existente y mostrar el motivo real. No reenviar órdenes anteriores.
-  Validar primero un alta autorizada y después un lote, reabriendo cada fecha.
+- [x] [25 de diciembre](https://github.com/gpersal/diocese-automation/actions/runs/51118379670)
+  y [26 de diciembre](https://github.com/gpersal/diocese-automation/actions/runs/51118859857):
+  sondeos sin conexión, acceso interrumpido antes del calendario. Ninguna alta
+  enviada; el editor comprobó que los días no existían. No reenviar estas órdenes.
+- [x] Segunda máquina condicionada a fallo transitorio antes de las credenciales,
+  relevo firmado y diagnóstico por etapa. 61 pruebas Node y 15 del emulador
+  aprobadas sin panel real ni Browser Run.
+- [ ] En una orden nueva autorizada validar el alta de una fecha libre y luego
+  un lote. Si hay relevo real, verificar la continuidad en el mismo run y el
+  resultado de cada fecha. No provocar fallos ni repetir órdenes para probarlo.
+
+## Pendientes en pausa
 - [ ] **Imágenes:** revisar en Canva los diseños de santos y evangelios,
   las plantillas, el escudo vigente y las opciones de reutilización y exportación.
 - [ ] Unificar la numeración del plan maestro y del plan operativo y separar

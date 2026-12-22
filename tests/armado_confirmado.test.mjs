@@ -1,6 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createDay, unchanged, validatePost, preflight, filterFreeDates } from "../scripts/armado_confirmado.mjs";
+import { createDay, unchanged, validatePost, preflight, filterFreeDates, run, canTransferLogin } from "../scripts/armado_confirmado.mjs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 test("solo pasan fechas libres; fecha ocupada durante el cotejo no abre formulario", async () => {
   const results = [];
@@ -13,11 +16,43 @@ test("solo pasan fechas libres; fecha ocupada durante el cotejo no abre formular
   assert.deepEqual(free,[days[3]]);
 });
 
+test("el relevo por navegación solo procede antes de cargar el formulario", () => {
+  const timeout = {name:"TimeoutError"};
+  assert.equal(canTransferLogin(false,"abrir_formulario",timeout),true);
+  assert.equal(canTransferLogin(true,"abrir_formulario",timeout),false);
+  assert.equal(canTransferLogin(false,"abrir_formulario",Error("Formulario HTTP 403")),false);
+  for (const stage of ["desafio","esperar_formulario","enviar_formulario","esperar_sesion","orden","calendario"])
+    assert.equal(canTransferLogin(false,stage,timeout),false);
+});
+
 test("permite comprobar el formulario tras espera transitoria, nunca ante rechazo", async () => {
-  for (const [stage, status, retry, allowed] of [["conexion",0,true,true],["http",403,false,false],
-    ["desafio",403,true,false],["http",200,false,true]]) {
+  for (const [stage, status, retry, allowed] of [["conexion",0,true,"relevo"],["http",403,false,false],
+    ["desafio",403,true,"desafio"],["http",200,false,true],["http",503,true,true]]) {
     assert.equal(await preflight(async () => ({stage,status,retry,ok:status===200,ms:1})),allowed);
   }
+});
+
+test("fallo de conexión: un único relevo sin cerrar las fechas; el segundo fallo sí las cierra", async t => {
+  const folder = mkdtempSync(join(tmpdir(),"relevo-"));
+  const output = join(folder,"output");
+  const old = process.env;
+  t.after(()=>{ process.env=old; rmSync(folder,{recursive:true}); });
+  process.env = {...old, ARMADO_TICKET:"a".repeat(36), ARMADO_MAQUINA:"crear", DIOCESIS_AUTHOR_NAME:day.author};
+  const days = [day,{...day,date:new Date(Date.parse(base)+2*86400000).toISOString().slice(0,10)}];
+  const calls=[];
+  const api = async (path,args)=>{calls.push([path,args]);return {base,days};};
+  const probe = async ()=>({stage:"conexion",status:0,ok:false,retry:true,ms:15000});
+  await run({api,probe,output});
+  assert.deepEqual(calls.map(c=>c[0]),["tomar","relevo"]);
+  process.env.ARMADO_MAQUINA="respaldo";
+  await assert.rejects(run({api,probe,output}),/evidencia_insuficiente/);
+  assert.deepEqual(calls.slice(2).map(c=>c[0]),["tomar","resultado","resultado"]);
+  for (const [,args] of calls.slice(3)) {
+    assert.equal(args.backup,true);
+    assert.equal(args.result,"no_verificado");
+    assert.equal(args.phase,"conexion");
+  }
+  assert.equal(readFileSync(output,"utf8"),"relevo=true\n");
 });
 
 test("un día presente no depende de la disponibilidad de miniaturas ni permite otra alta", async () => {

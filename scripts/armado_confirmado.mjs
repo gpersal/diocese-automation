@@ -2,7 +2,8 @@ import { chromium } from "playwright";
 import { pathToFileURL } from "node:url";
 import { installReadonlyGuard, loginPanelReadonly, LOGIN_URL } from "./panel_manifest_probe.mjs";
 import { readDay } from "./alarma_asignaciones.mjs";
-import { probeLogin } from "./alarma_panel.mjs";
+import { probeLogin, transferAllowed } from "./alarma_panel.mjs";
+import { appendFile } from "node:fs/promises";
 import { readPanelIndex, readPreviewDetails } from "./panel_index_playwright.mjs";
 import { control } from "./armado_api.mjs";
 
@@ -12,10 +13,11 @@ const id = item => item.detail.split("/").at(-1);
 const createUrl = date => root + "/agregar?date=" + date;
 const check = condition => { if (!condition) throw Error("evidencia_insuficiente"); };
 
-export async function preflight(probe = probeLogin) {
+export async function preflight(probe = probeLogin, backup = false) {
   const access = await probe();
   console.log("Sondeo del panel", access.stage, access.status, access.ms);
-  // A transient GET failure is not a rejected login. Let the guarded browser try once.
+  if (transferAllowed(access)) return backup ? "conexion" : "relevo";
+  if (access.stage === "desafio") return "desafio";
   return access.ok || (access.retry && access.stage !== "desafio");
 }
 
@@ -179,7 +181,7 @@ export async function filterFreeDates(page, days, report, read = readDay) {
   return free;
 }
 
-export async function createDay(page, day, base, inventory, ops = { readDay, fill, submit, verify }) {
+export async function createDay(page, day, base, inventory, ops = { readDay, fill, submit, verify }, onFailure = () => {}) {
   const state = { sent:false, ack:false };
   let stage = "fecha";
   try {
@@ -197,6 +199,7 @@ export async function createDay(page, day, base, inventory, ops = { readDay, fil
   } catch { /* Re-read even after loss of the response. Never resubmit. */ }
   if (!state.sent) {
     console.log(day.date, "sin envio", stage);
+    onFailure(stage);
     return "no_verificado";
   }
   try {
@@ -206,10 +209,19 @@ export async function createDay(page, day, base, inventory, ops = { readDay, fil
   return "guardado_no_confirmado";
 }
 
-async function run() {
+export function canTransferLogin(backup, stage, error) {
+  return !backup && stage === "abrir_formulario" && (error.name === "TimeoutError" ||
+    /\bERR_(?:CONNECTION_RESET|CONNECTION_CLOSED|TIMED_OUT|CONNECTION_TIMED_OUT)\b/.test(error.message));
+}
+
+export async function run({ api = control, probe = probeLogin, output = process.env.GITHUB_OUTPUT } = {}) {
   const ticket = process.env.ARMADO_TICKET;
+  const machine = process.env.ARMADO_MAQUINA;
+  check(["crear","respaldo"].includes(machine));
+  const backup = machine === "respaldo";
+  console.log("Máquina:", machine);
   check(/^[a-f0-9-]{36}$/.test(ticket));
-  const { base, days } = await control("tomar", { ticket, protocol:2 });
+  const { base, days } = await api("tomar", { ticket, protocol:2, backup });
   check(base === today() && days.length > 0 && days.length <= 7 &&
     new Set(days.map(d => d.date)).size === days.length && days.every(d =>
       d.author && d.author === process.env.DIOCESIS_AUTHOR_NAME?.trim() && d.date > base &&
@@ -228,14 +240,28 @@ async function run() {
       }
     }
     const update = result === "ficha_no_coincide" ? refreshCards(day, inventory) : undefined;
-    await control("resultado", { ticket, date:day.date, result, observed, update });
+    await api("resultado", { ticket, date:day.date, result, observed, update, backup,
+      phase:result === "no_verificado" ? stage : undefined });
     results.push(result);
     console.log(day.date, result);
   }
   let browser;
   let stage = "sondeo";
+  async function transfer() {
+    stage = "relevo";
+    await api("relevo", { ticket });
+    pending.clear();
+    await appendFile(output, "relevo=true\n");
+    console.log("Sin respuesta del panel. Relevo autorizado antes del inicio de sesión.");
+  }
   try {
-    check(await preflight());
+    const access = await preflight(probe, backup);
+    if (access === "relevo") {
+      await transfer();
+      return;
+    }
+    if (typeof access === "string") stage = access;
+    check(access === true);
     stage = "navegador";
     browser = await chromium.launch();
     const context = await browser.newContext({ locale:"es-CO", timezoneId:"America/Bogota",
@@ -246,7 +272,11 @@ async function run() {
     page = await context.newPage();
     page.setDefaultTimeout(12000);
     stage = "acceso";
-    await loginPanelReadonly(page, () => {}, 2);
+    await loginPanelReadonly(page, progress => {
+      console.log("Acceso:", progress);
+      stage = progress.startsWith("reintento_formulario") ? "abrir_formulario" :
+        progress === "carga_tardia" ? "esperar_formulario" : progress;
+    }, 2);
     phase = "read";
     stage = "calendario";
     const free = await filterFreeDates(page, days, report);
@@ -260,12 +290,18 @@ async function run() {
     await readPreviewDetails(page, inventory, free.flatMap(d => [d.gospel.detail, d.saint.detail]));
     stage = "orden";
     for (const day of free) {
-      const result = await createDay(page, day, base, inventory);
+      stage = "orden";
+      const result = await createDay(page, day, base, inventory, undefined, failed => { stage = failed; });
       await report(day, result);
+      stage = "orden";
       if (result === "guardado_no_confirmado") break;
     }
   } catch (error) {
-    console.error("Etapa interrumpida:", stage);
+    console.error("Etapa interrumpida:", stage, error?.name === "TimeoutError" ? "tiempo agotado" : "sin confirmar");
+    if (canTransferLogin(backup, stage, error)) {
+      await transfer();
+      return;
+    }
     throw error;
   } finally {
     await browser?.close().catch(() => {});
@@ -276,7 +312,7 @@ async function run() {
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   run().catch(() => {
-    console.error("Orden incompleta o no autorizada. Consultar la revisión privada. No repetir.");
+    console.error("Orden incompleta. Consulta el resultado por fecha en la revisión privada. No repitas la ejecución.");
     process.exitCode = 1;
   });
 }

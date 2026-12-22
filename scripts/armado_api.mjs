@@ -2,7 +2,7 @@ import { createHmac } from "node:crypto";
 
 export async function control(endpoint, fields, env = process.env) {
   const { REVISION_WRITE_KEY: key, REVISION_ORIGIN: origin, GITHUB_RUN_ID: run } = env;
-  if (!["tomar", "resultado"].includes(endpoint) ||
+  if (!["tomar", "relevo", "resultado"].includes(endpoint) ||
       !/^[a-f0-9]{64}$/.test(key) || !/^[1-9]\d+$/.test(run) ||
       origin !== "https://diocesis-revision-prueba.gabrielperdomosalazar.workers.dev" ||
       env.GITHUB_REF !== "refs/heads/main" || env.GITHUB_RUN_ATTEMPT !== "1" ||

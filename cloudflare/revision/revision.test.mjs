@@ -199,10 +199,12 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   assert.equal(JSON.stringify(await view()).includes(ticket),false);
   assert.equal((await post("/api/tomar",machine,{ticket,run:"987"})).status,403);
   assert.equal((await send("/api/tomar",{run:"988"})).status,409);
+  assert.equal((await send("/api/tomar",{backup:true})).status,409);
   assert.deepEqual((await (await send("/api/tomar")).json()).days.map(d=>d.date),days.map(d=>d.date));
   assert.equal((await send("/api/tomar")).status,409);
   const reply = {date:days[0].date,result:"creado_verificado"};
   assert.equal((await send("/api/resultado",reply)).status,200);
+  assert.equal((await send("/api/relevo")).status,409);
   assert.equal((await send("/api/resultado",reply)).status,409);
   assert.equal((await view()).days[0].saved.result,reply.result);
   const existing = {date:days[1].date,result:"existente",observed:{
@@ -230,10 +232,21 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   assert.equal((await send("/api/tomar",{ticket:checkTicket})).status,409);
   const checked = await (await send("/api/tomar",{ticket:checkTicket,protocol:2})).json();
   assert.equal(checked.days[0].verifyOnly,true);
+  const backup = {ticket:checkTicket, protocol:2, backup:true};
+  assert.equal((await send("/api/relevo",{ticket:checkTicket,run:"988"})).status,409);
+  assert.equal((await send("/api/relevo",{ticket:checkTicket})).status,200);
+  assert.equal((await view()).days[5].saved.result,"relevo");
+  assert.equal((await send("/api/tomar",{ticket:checkTicket,protocol:2})).status,409);
+  const attempts = await Promise.all([send("/api/tomar",backup),send("/api/tomar",backup)]);
+  assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409]);
+  assert.deepEqual(await attempts.find(r=>r.ok).json(),checked);
+  assert.equal((await send("/api/relevo",{ticket:checkTicket})).status,409);
+  assert.equal((await send("/api/resultado",{ticket:checkTicket,date:item.date,result:"no_verificado"})).status,409);
+  assert.equal((await send("/api/resultado",{...backup,date:item.date,result:"creado_verificado"})).status,409);
   const card = {image:"data:image/jpeg;base64,QUJD", contentHash:"a".repeat(64)};
   const update = {gospel:{...card,name:"Nuevo",reference:"Lucas 1, 26-38"},
     saint:{...card,name:"Nombre actualizado",reference:""}};
-  assert.equal((await send("/api/resultado",{ticket:checkTicket,date:item.date,
+  assert.equal((await send("/api/resultado",{...backup,date:item.date,
     result:"ficha_no_coincide",update})).status,200);
   const refreshed = (await view()).days[5];
   assert.equal(refreshed.original.gospel.name,target.options[0].name);
@@ -254,6 +267,17 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   assert.equal(confirmed.days[0].verifyOnly,false);
   assert.equal(confirmed.days[0].saint.name,update.saint.name);
   assert.equal(confirmed.days[0].gospel.image,card.image);
+  const retry = {ticket:latest(), protocol:2};
+  assert.equal((await send("/api/relevo",retry)).status,200);
+  const second = await (await send("/api/tomar",{...retry,backup:true})).json();
+  assert.deepEqual(second,confirmed);
+  assert.equal((await send("/api/resultado",{...retry,backup:true,date:item.date,
+    result:"no_verificado",phase:"conexion"})).status,200);
+  await page.reload();
+  await page.locator("nav button").nth(5).click();
+  assert.match(await page.locator("#detail").innerText(),/segunda máquina.*no se envió el alta/);
+  assert.equal(await page.locator("#refresh").isEnabled(),true);
+  assert.equal(await page.locator("#confirm").isEnabled(),false);
 });
 
 test("OAuth: identidad, origen, caducidad y retorno solo a la revisión solicitada", async t => {
