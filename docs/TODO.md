@@ -2,6 +2,16 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-22: acceso y variantes del Evangelio
+
+- [x] Distinguir fallos de acceso y evitar cerrar otra sesión por un retorno
+  vencido. Reintento desde la revisión firmada. Pruebas: 15 interfaz,
+  13 armado, 41 alarma y citas. Sin alta ni Browser Run.
+- [x] Buscar por pasaje completo aun si desapareció la ficha previa; admitir
+  sufijos «Navidad» y «Tiempo de Navidad» con variaciones de guion y espacios.
+- [ ] Confirmar acceso real y nueva lectura del Evangelio del 27. La diferencia
+  reportada corresponde a la cita, no a la plantilla dominical.
+
 ## 2026-12-22: guardado incierto y revisión de Navidad
 
 - [x] [Consulta en Azure](https://github.com/gpersal/diocese-automation/actions/runs/51135433027):

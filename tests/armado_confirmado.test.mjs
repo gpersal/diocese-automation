@@ -169,6 +169,12 @@ test("otra ficha de Navidad requiere revisión antes de usar su identificador", 
   assert.equal(update.saint.name,"La Sagrada Familia");
   assert.equal(unchanged(d,data),false);
   assert.equal(unchanged({...d,...update},data),true);
+  const replaced = structuredClone(data);
+  replaced.evangelios.shift();
+  replaced.evangelios[0].reference = "San Mateo, 2, 13-15. 19-23 — Tiempo de Navidad.";
+  assert.equal(refreshCards(d,replaced).gospel.detail,variant.detail_path);
+  replaced.evangelios[0].reference = "Mateo 2, 13-18 - Navidad";
+  assert.equal(refreshCards(d,replaced),null);
   data.evangelios.push({...variant,admin_id:"46",detail_path:"/espiritualidad/evangelios/46",reference:d.originalReference+" - Navidad"});
   assert.equal(refreshCards(d,data),null);
 });

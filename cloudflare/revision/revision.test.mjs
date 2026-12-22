@@ -342,9 +342,17 @@ test("OAuth: identidad, origen, caducidad y retorno solo a la revisión solicita
     assert.equal((await get(path,cookie)).status,403);
   }
   assert.equal(github.calls.length,calls);
-  assert.equal((await get(flow.path.replace("code=ok","code=expired"),flow.cookie)).status,403);
+  const expired = await get(flow.path.replace("code=ok","code=expired"),flow.cookie);
+  assert.equal(expired.status,403);
+  assert.match(await expired.text(),/ya se usó.*auth\/login\?revision=109/);
+  const stale = await get(flow.path,editor);
+  assert.equal(stale.status,403);
+  assert.equal(stale.headers.has("set-cookie"),false);
+  assert.match(await stale.text(),/una sola pestaña/);
   github.id = 43;
-  assert.equal((await get(flow.path,flow.cookie)).status,403);
+  const denied = await get(flow.path,flow.cookie);
+  assert.equal(denied.status,403);
+  assert.match(await denied.text(),/no es la autorizada/);
   github.id = 42;
   github.scope = "repo";
   assert.equal((await get(flow.path,flow.cookie)).status,403);

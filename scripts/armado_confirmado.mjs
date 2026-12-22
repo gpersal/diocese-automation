@@ -22,9 +22,12 @@ export async function preflight(probe = probeLogin, backup = false) {
 }
 
 const norm = s => (s || "").normalize("NFD").replace(/\p{M}/gu,"").toLowerCase().trim();
-const period = s => norm(s).match(/\b(navidad|ordinario|adviento|cuaresma|pascua)\b/)?.[1];
-const passage = s => norm(s).replace(/^san\s+/,"").replace(/\s+[-–]\s+(?:tiempo (?:de )?)?(navidad|ordinario|adviento|cuaresma|pascua)$/,"")
-  .replace(/[–—]/g,"-").replace(/\s/g,"").replace(/^mateo/,"mt").replace(/^lucas/,"lc").replace(/^juan/,"jn").replace(/^marcos/,"mc");
+const period = s => norm(s).match(/\b(navidad|ordinario|adviento|cuaresma|triduo pascual|pascua|pascual)\b/)?.[1]?.replace(/^pascual$/,"pascua");
+const passage = s => norm(s).replace(/^san\s+/,"")
+  .replace(/\s*[-–—]\s*(?:tiempo\s+(?:de\s+)?)?(navidad|ordinario|adviento|cuaresma|pascua|pascual|triduo pascual)\.?$/,"")
+  .replace(/[–—]/g,"-").replace(/\s/g,"").replace(/\.$/,"")
+  .replace(/^mateo/,"mt").replace(/^lucas/,"lc").replace(/^juan/,"jn").replace(/^marcos/,"mc")
+  .replace(/^([a-z]+),/,"$1");
 
 export function currentRows(day, inventory) {
   const season = period(day.season);
@@ -36,14 +39,18 @@ export function currentRows(day, inventory) {
     const path = (gospel ? day.gospel : day.saint).detail;
     const rows = inventory[kind];
     const original = rows.filter(r => r.detail_path === path);
-    if (!inventory.coverage[kind].complete || original.length !== 1) return null;
+    if (!inventory.coverage[kind].complete || original.length > 1 || (!original.length && !(gospel && season))) return null;
     let row = original[0];
     if (gospel && season) {
       const same = rows.filter(r => r.reference_literal && passage(r.reference) === reference);
       const tagged = same.filter(r => period(r.reference) === season);
       if (tagged.length > 1) return null;
       if (tagged.length === 1) row = tagged[0];
-      else if (!same.includes(row) || period(row.reference) && period(row.reference)!==season) return null;
+      else if (same.some(r=>period(r.reference))) return null;
+      else if (!same.includes(row)) {
+        if (same.length !== 1) return null;
+        row = same[0];
+      }
     } else if (!gospel && sunday && season==="navidad") {
       const family = rows.filter(r=>/^(?:fiesta de )?(?:la )?sagrada familia(?: de jesus, maria y jose)?$/.test(norm(r.name)));
       const christmas = rows.filter(r=>/^domingo (?:del tiempo de |de |del tiempo |)navidad$/.test(norm(r.name)));

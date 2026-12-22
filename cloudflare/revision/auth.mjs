@@ -89,14 +89,18 @@ async function github(url, options) {
   return result.json();
 }
 
-export async function finishLogin(request, env, response) {
+export async function finishLogin(request, env, response, diagnostic = {}) {
   const params = new URL(request.url).searchParams;
+  diagnostic.stage = "inicio";
   const flow = await verify(request, env, challenge);
+  if (flow) diagnostic.run = flow.run;
   const code = params.get("code");
+  if (params.has("error")) diagnostic.stage = "cancelado";
   if (!flow || params.has("error") || params.getAll("state").length !== 1 ||
       params.get("state") !== flow.state || params.getAll("code").length !== 1 ||
       !code || code.length > 512) return null;
 
+  diagnostic.stage = "github";
   const grant = await github("https://github.com/login/oauth/access_token", {
     method:"POST", body:new URLSearchParams({
       client_id:credential(env.GITHUB_CLIENT_ID), client_secret:credential(env.GITHUB_CLIENT_SECRET),
@@ -104,12 +108,19 @@ export async function finishLogin(request, env, response) {
     }),
   });
   // A dedicated OAuth App needs no repository, email or organization permissions.
-  if (!grant.access_token || grant.scope) return null;
+  if (!grant.access_token || grant.scope) {
+    diagnostic.stage = grant.error === "bad_verification_code" ? "codigo" : "aplicacion";
+    return null;
+  }
   const user = await github("https://api.github.com/user", {
     headers:{Authorization:"Bearer " + grant.access_token},
   });
   const profile = editor(env);
-  if (!Number.isSafeInteger(user.id) || "github:" + user.id !== profile.id) return null;
+  if (!Number.isSafeInteger(user.id) || "github:" + user.id !== profile.id) {
+    diagnostic.stage = "cuenta";
+    return null;
+  }
+  diagnostic.stage = "sesion";
   const token = await sign(env, session, {
     sub:profile.id, binding:await recipientKey(profile.id, profile.email),
   }, sessionTTL);

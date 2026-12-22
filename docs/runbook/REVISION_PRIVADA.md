@@ -5,6 +5,18 @@ credenciales del panel, acceso a Browser Run, envío de Gmail ni cron. Se puede 
 cuenta de Cloudflare en el emulador. Desde el 18/12/2026 está habilitada la
 [entrega diaria](#producción) a una bandeja distinta de las de ensayo.
 
+## Acceso y variantes
+
+Iniciar desde el enlace del último correo, no desde una devolución de GitHub.
+La autorización en curso dura cinco minutos; la sesión de revisión, treinta.
+Un retorno antiguo no debe cerrar una sesión válida. Si no hay una revisión
+firmada vigente, volver al correo. No compartir códigos ni URL de retorno.
+
+La temporada del Evangelio se lee del sufijo de su cita, no de la imagen ni
+de la plantilla del santo. Comparar el pasaje completo aun cuando ya no exista
+la referencia anterior. Mantener la cita literal y exigir nueva aprobación
+si cambia la ficha. No elegir arbitrariamente entre varias variantes del tiempo.
+
 ## Guardado sin confirmar
 
 No repetir el trabajo en Actions. Abrir la revisión vigente, pulsar «Verificar

@@ -25,7 +25,7 @@ REFERENCE_IN_TEXT = re.compile(
 )
 UNCONFIRMED_CONTINUATION = re.compile(r"[ \t]*(?:\bo\b|/|[-\u2013\u2014]|;|[,.][ \t]*\d)", re.IGNORECASE)
 PANEL_REFERENCE_SUFFIX = re.compile(
-    r"[ \t]+[-\u2013\u2014][ \t]+(adviento|cuaresma|tiempo ordinario|navidad|triduo pascual|"
+    r"[ \t]*[-\u2013\u2014][ \t]*(adviento|cuaresma|tiempo ordinario|(?:tiempo de )?navidad|triduo pascual|"
     r"pascua|tiempo pascual)[ \t]*\.?$", re.IGNORECASE)
 # ACI and the diocese name the same observance differently on December 10.
 SAINT_ALIASES = {"fiesta de la traslacion de la santa casa de loreto": "la santa casa de loreto",

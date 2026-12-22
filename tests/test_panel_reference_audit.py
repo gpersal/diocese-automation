@@ -20,6 +20,8 @@ class ReferenceAuditTest(unittest.TestCase):
             "Mateo 9, 35 - 10, 1.6-8": "mt9,35-10,1.6-8",
             "Mateo 18, 1-5, 10, 12-14": "mt18,1-5.10.12-14",
             "Mateo, 28, 16-20": "mt28,16-20",
+            "Mateo 2, 13-15. 19-23 — Tiempo de Navidad": "mt2,13-15.19-23",
+            "Mateo 2,13-15.19-23-Navidad": "mt2,13-15.19-23",
             "Mt 23, 1-12 - Cuaresma": "mt23,1-12",
             "Mt 23, 1-12 - Tiempo Ordinario": "mt23,1-12",
         }

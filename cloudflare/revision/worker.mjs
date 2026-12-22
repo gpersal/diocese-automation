@@ -221,9 +221,21 @@ export default {
     }
     const run = searchParams.get("revision");
     if (pathname === "/auth/callback") {
-      const response = configured(env) && await finishLogin(request, env, result(303)).catch(() => null);
-      return response || logout(loginPage(null,
-        "No se pudo validar la cuenta. Vuelve al enlace del correo e ingresa con la cuenta autorizada.", 403));
+      const diagnostic = {stage:"aplicacion"};
+      const response = configured(env) && await finishLogin(request, env, result(303), diagnostic).catch(() => null);
+      if (response) return response;
+      const messages = {
+        inicio:"El inicio venció, falta la cookie o se abrió otra solicitud. Usa una sola pestaña.",
+        cancelado:"GitHub no completó la autorización.",
+        github:"No se pudo completar la consulta a GitHub. Intenta de nuevo.",
+        codigo:"El código de GitHub venció o ya se usó. Inicia un acceso nuevo.",
+        aplicacion:"No se pudo validar la configuración o los permisos de la aplicación.",
+        cuenta:"La cuenta de GitHub no es la autorizada para esta revisión.",
+        sesion:"No se pudo iniciar la sesión de revisión."
+      };
+      // A stale callback must not sign out a valid session in another tab.
+      return loginPage(diagnostic.run, messages[diagnostic.stage] +
+        (validRun(diagnostic.run) ? "" : " Abre el enlace del último correo."), 403);
     }
     if (pathname === "/auth/login") {
       if (!validRun(run)) return result(400);
