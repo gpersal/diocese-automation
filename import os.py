@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 import sys
 import unicodedata
 from selenium import webdriver
-from selenium.common.exceptions import NoSuchElementException, TimeoutException, WebDriverException
+from selenium.common.exceptions import NoSuchElementException, StaleElementReferenceException, TimeoutException, WebDriverException
 from selenium.webdriver.chrome.service import Service as ChromeService
 from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
@@ -968,12 +968,16 @@ def public_state(driver, day, video_id):
                 and "Reflexión del Evangelio" in main.text):
             return main
         return False
-    main = WebDriverWait(driver, 15).until(dated_content)
-    try:
-        WebDriverWait(driver, 4).until(lambda _: video_state(main, video_id) != "ausente")
-    except TimeoutException:
-        pass
-    return video_state(main, video_id)
+    def check(browser):
+        main = dated_content(browser)
+        if not main:
+            return False
+        return video_state(main, video_id)
+
+    wait = WebDriverWait(driver, 15, ignored_exceptions=(StaleElementReferenceException,))
+    wait.until(dated_content)
+    time.sleep(3)
+    return wait.until(check)
 
 
 def reflection(driver, wait, day, logger):
