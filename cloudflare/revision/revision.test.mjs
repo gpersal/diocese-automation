@@ -233,7 +233,11 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   await page.locator("nav button").nth(5).click();
   await page.locator(".options input").first().click();
   await page.click("#refresh");
-  await page.locator("#result").getByText("En cola").waitFor();
+  await page.locator("#result").getByText("En cola para verificar").waitFor();
+  const row = page.locator("nav .day").nth(5);
+  assert.equal(await row.getAttribute("data-status"),"checking");
+  assert.equal(await row.locator(".status").isVisible(),true);
+  const checkingColor = await row.evaluate(r=>getComputedStyle(r).borderBottomColor);
   const checkTicket = latest();
   assert.equal((await send("/api/tomar",{ticket:checkTicket})).status,409);
   const checked = await (await send("/api/tomar",{ticket:checkTicket,protocol:2})).json();
@@ -273,6 +277,9 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   const accepted = page.waitForResponse(r=>r.url().endsWith("/api/decision"));
   await page.click("#approve");
   assert.equal((await accepted).status(),200);
+  await page.locator("#result").getByText("En cola para crear").waitFor();
+  assert.equal(await row.getAttribute("data-status"),"building");
+  assert.notEqual(await row.evaluate(r=>getComputedStyle(r).borderBottomColor),checkingColor);
   const confirmed = await (await send("/api/tomar",{ticket:latest(),protocol:2})).json();
   assert.equal(confirmed.days[0].verifyOnly,false);
   assert.equal(confirmed.days[0].saint.name,update.saint.name);

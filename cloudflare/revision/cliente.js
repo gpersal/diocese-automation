@@ -16,8 +16,6 @@ const eligible = day => canCheck(day) && day.saved?.state !== "reintentar";
 const saintLabel = day => day.date.endsWith("-12-25") ? "Plantilla de Navidad" :
   new Date(day.date).getUTCDay() === 0 ? "Plantilla dominical" : "Santo del día";
 const stages = {
-  en_cola: "En cola", procesando: "Verificando en el panel",
-  relevo: "Sin conexión inicial · esperando la segunda máquina",
   creado_verificado: "Creado y verificado", existente: "Ya existe · sin cambios",
   ficha_no_coincide: "Revisión necesaria · sin crear",
   sin_cambios: "Verificado · sin cambios desde la última revisión",
@@ -43,19 +41,27 @@ const failures = {
   formulario:"No se pudo preparar el formulario del día",
   validacion_envio:"No se pudo validar el contenido para guardar",
 };
-const label = day => day.saved?.result === "no_verificado" && failures[day.saved.phase] ?
+function label(day) {
+  const {state,result,backup} = day.saved || {};
+  const task = state === "verificar" ? "verificar" : "crear";
+  if (result === "en_cola") return "En cola para " + task;
+  if (result === "relevo") return "Sin conexión · en cola para " + task + " con el respaldo";
+  if (result === "procesando") return (state === "verificar" ? "Verificación en curso" : "Armado en curso") +
+    (backup ? " · segunda máquina" : "");
+  return result === "no_verificado" && failures[day.saved.phase] ?
   failures[day.saved.phase] + " · no se envió el alta" :
-  day.saved?.result === "procesando" && day.saved.backup ? "Verificando desde la segunda máquina" :
   stages[day.saved?.result] || (day.saved?.state === "confirmada" ? "Confirmada" :
   day.saved ? "Pendiente" : day.calendar.day_observed ? "Ya existe" :
   !day.ready ? "Por revisar" : !choiceFor(day) ? "Elegir ficha" : "Lista para revisar");
+}
 function statusFor(day) {
   const result = day.saved?.result;
-  if (["en_cola","procesando","relevo"].includes(result)) return ["working","◷"];
+  if (["en_cola","procesando","relevo"].includes(result))
+    return [day.saved.state === "verificar" ? "checking" : "building","◷"];
   if (result === "creado_verificado" || (!result && day.saved?.state === "confirmada")) return ["done","✓"];
   if (["no_verificado","sin_entrega","guardado_no_confirmado","incierto"].includes(result)) return ["error","!"];
   if (result === "existente" || day.calendar.day_observed) return ["existing","▣"];
-  if (!eligible(day) || day.saved) return ["review","?"];
+  if (!eligible(day) || (day.saved && result !== "sin_cambios")) return ["review","?"];
   return ["available",""];
 }
 let week, current, pending = [], busy = false;

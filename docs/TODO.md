@@ -14,14 +14,18 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   72cb89fc-9fba-4251-b334-1641488b2165. Firefox: casilla habilitada,
   «Revisar esta fecha» y «Confirmar y crear 1 día». Se pulsó «Volver»;
   sin orden, escritura en el panel ni Browser Run.
-- [ ] Al elegir una variante, volver a mostrar el santo o plantilla junto
+- [x] Al elegir una variante, volver a mostrar el santo o plantilla junto
   al evangelio a tamaño normal en escritorio. Permitir cambiar la elección
   antes de aprobar y mantener legible la vista móvil.
-- [ ] Diferenciar en la lista lateral las casillas deshabilitadas por estado
+- [x] Diferenciar en la lista lateral las casillas deshabilitadas por estado
   (ya existe, requiere revisión, error, en proceso, creado) con icono,
   color y etiqueta accesible. No depender solo del color o la opacidad.
-- [ ] Evaluar Windows en Azure para el armado con datos de prueba y sin
-  credenciales antes de cambiar las máquinas. Ver [diagnóstico](runbook/REVISION_PRIVADA.md#red-del-ejecutor).
+- [x] Distinguir cola de verificación, armado y revisión manual por texto y color.
+- [x] [Simulación en Azure](https://github.com/gpersal/diocese-automation/actions/runs/51132380664):
+  13/13 por máquina. Migradas ambas máquinas de armado a Windows en 4c0a430.
+  Ver [diagnóstico](runbook/REVISION_PRIVADA.md#red-del-ejecutor).
+- [ ] Comprobar conectividad y resultado en la próxima orden del editor, sin
+  relanzar ni repetir ninguna orden durante la migración.
 - [ ] Correlacionar los fallos de conexión con los registros del alojamiento.
 
 ## 2026-12-22: fase 2B, relevo antes de iniciar sesión

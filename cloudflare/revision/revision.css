@@ -58,7 +58,9 @@ nav b { font: 1.8rem Georgia, serif; width: 1.9rem; text-align:center; }
 nav small { display:block; margin-top:.12rem; font-weight:400; }
 .day { --tone:var(--accent); --tint:#e0f2e9; }
 .day[data-status=existing] { --tone:#24567b; --tint:#dcecf9; }
-.day[data-status=working] { --tone:#125f74; --tint:#d6eff4; }
+.day[data-status=checking] { --tone:#125f74; --tint:#d6eff4; }
+.day[data-status=building] { --tone:#614391; --tint:#ece3fc; }
+.day[data-status] { border-inline-start:3px solid var(--tone); }
 .day[data-status=review] { --tone:var(--gold); --tint:#ffebbe; }
 .day[data-status=error] { --tone:#9d2c23; --tint:#ffe0dc; }
 .status { flex:none; display:grid; place-items:center; width:1.25rem; height:1.25rem;
@@ -128,6 +130,7 @@ dialog p { margin:.9rem 0; }
   #clear { padding:.5rem .1rem; }
   nav { grid-template-columns:repeat(7,minmax(0,1fr)); gap:.1rem; }
   .day { flex-direction:column-reverse; gap:.4rem; padding:.25rem 0; }
+  .day[data-status] { border-inline-start:0; border-bottom:3px solid var(--tone); }
   .day button { width:100%; gap:.25rem; }
   .day input[type=checkbox] { margin:.35rem 0; width:1.25rem; height:1.25rem; }
   nav button { padding:.5rem 0; flex-direction:column-reverse; text-align:center; font-size:.8rem; gap:.25rem; }

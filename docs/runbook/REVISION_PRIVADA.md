@@ -27,11 +27,32 @@ alojamiento; registrar tiempos por fase, familia IP y error sin datos privados.
 Según [GitHub](https://docs.github.com/en/actions/concepts/runners/github-hosted-runners),
 Ubuntu estándar gratuito usa asignación automática entre nubes. Windows se aloja
 en Azure. [windows-2025 es estándar en repositorios públicos](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
-Alternativa no aplicada: probar ambos trabajos de armado en Windows para usar
-solo Azure, o solo el respaldo para diversificar. Validar Node 22, PowerShell,
-Playwright, rutas, comparación de JPEG entre plataformas y relevo con datos
-locales simulados antes de migrar. No garantiza IP fija ni conectividad.
+Desde el 22/12/2026, crear y respaldo de diocesis-armar.yml usan windows-2025
+(4c0a430). No se cambian la alarma de lectura ni el video. En la
+[simulación](https://github.com/gpersal/diocese-automation/actions/runs/51132380664),
+Ubuntu en AWS generó el JPEG de referencia. Azure southcentralus y eastus
+pasaron 13 pruebas cada uno, con Node 22, Chromium sin acceso al panel,
+formulario interceptado, controles de envío y relevo simulado. El JPEG sintético
+coincidió byte a byte. No se probó la red del panel ni un alta real.
+Repetir desde Actions > Armado simulado sin credenciales > Run workflow en main.
+Los dos trabajos de prueba son independientes, no dos órdenes editoriales.
+Si hay incompatibilidad, revertir solo ambos runs-on a ubuntu-24.04.
+Azure no garantiza región, IP fija ni conectividad.
 No repetir automáticamente tras una escritura incierta.
+
+## Lectura de la barra de fechas
+
+La marca lateral (inferior en móvil) y el texto indican el estado. Verde:
+disponible con casilla o creado y verificado con marca de aprobación. Azul:
+ya existe. Ámbar: requiere revisión o elección humana. Rojo: fallo o resultado
+incierto. El reloj turquesa indica verificación sin alta; el violeta, orden
+de armado confirmada. La etiqueta distingue cola, ejecución y respaldo.
+En cola no significa creado. La consulta del estado no envía otra orden.
+
+Al elegir una variante, el Evangelio y el santo o plantilla vuelven a dos
+columnas en escritorio. «Cambiar evangelio» permite comparar de nuevo antes
+de enviar y retira esa fecha de la selección múltiple para evitar un envío
+accidental. Una elección ya enviada queda vinculada a la ficha comprobada.
 
 ## Si falla la conexión del armado
 
