@@ -48,9 +48,11 @@ class PublicationTests(unittest.TestCase):
 
     def test_read_only_does_not_open_dialog(self):
         with patch.object(app, "reflection", return_value=("day", self.editor())), patch.object(
-                app, "public_state", return_value="ausente"), patch.object(app, "open_video_dialog") as dialog:
+                app, "public_state", return_value="ausente"), patch.object(
+                app, "find_save_button") as save, patch.object(app, "open_video_dialog") as dialog:
             app.publish(Mock(), Mock(), self.day, self.video_id, Mock(), True)
             dialog.assert_not_called()
+            save.return_value.click.assert_not_called()
 
     def test_failed_persistence_does_not_resubmit(self):
         editor, save = self.editor(), Mock()

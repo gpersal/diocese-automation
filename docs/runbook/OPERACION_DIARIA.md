@@ -16,6 +16,25 @@ Describir la operación diaria recomendada (automatización + revisión humana) 
    - Frecuencia: varias veces al día (para tolerar retrasos en publicación del video).
    - Resultado: el día actual queda con el video embebido.
 
+### Diagnóstico y recuperación de video
+
+En Actions, abrir `diocesis-dios-hoy` y marcar `read_only` para comprobar sin
+guardar. Fuera de main el workflow fuerza lectura. Usar el día de Bogotá y
+el identificador exacto de la edición del canal, no el último video sin fecha.
+
+- Si falla la navegación de acceso antes del formulario, no se ha guardado
+  nada. Revisar conectividad del runner antes de rotar credenciales.
+- Si ya existe un único reproductor correcto en el editor, no guardar.
+  Si hay otros o varios, revisar manualmente. No borrar contenido ajeno.
+- Cuando falta, guardar una sola vez en la reflexión del registro fechado.
+  Reabrir y comparar identidad, texto y video. Si no se confirma, revisar
+  en solo lectura antes de intervenir. No asumir que un timeout implica
+  que el servidor no recibió la escritura.
+- `panel_verificado` solo acredita persistencia. El resultado final requiere
+  `video_publico=confirmado` en la fecha correcta de la página de Evangelio.
+  Los reintentos de propagación solo leen la página pública. La comprobación
+  no reproduce el video ni certifica disponibilidad regional de YouTube.
+
 ## Checklist de revisión humana (post-ejecución)
 
 ### Previos al día de publicación (ventana futura)

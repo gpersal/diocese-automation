@@ -5,6 +5,19 @@ Este documento explica las decisiones. El [plan de la alarma](../PLAN_ALARMA_EDI
 fija los límites y el [ToDo](../TODO.md) registra el estado operativo. Ningún escenario
 descrito aquí autoriza una ejecución, un cambio de permisos ni una publicación.
 
+## 22 de diciembre: el clic no es la publicación
+
+El proceso de video de las 08:15 terminó en verde después del clic en
+Guardar. La ficha pública mostraba el Evangelio y la cabecera de la
+reflexión sin el reproductor. El log antiguo no demuestra si persistió el
+cambio. Separar fecha del registro, contenido reabierto y página pública.
+Volver a localizar la sección tras la carga dinámica; una referencia al
+DOM inicial puede caducar. El 20 sirvió como control positivo y el 22 como
+control negativo inicial. A las 09:24 el mismo video ya estaba presente una
+sola vez en el editor y en la web, confirmado después desde el Mac. No se
+volvió a guardar. No hay evidencia para distinguir propagación tardía de una
+intervención externa. Ver [operación diaria](../runbook/OPERACION_DIARIA.md).
+
 ## 22 de diciembre: el encabezado no es la cita
 
 La entrega del 29 parecía incompleta aunque el Evangelio estaba en la fuente.

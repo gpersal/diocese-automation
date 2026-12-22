@@ -11,10 +11,13 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   Pruebas: 203 Python y 59 JS aprobadas; 3 de GNU timeout omitidas en Mac.
 - [ ] Confirmar en la próxima alarma el cotejo real de Santo Tomás Becket.
   No se usó Browser Run ni se escribió en el panel para estas pruebas.
-- [ ] Video: [GitHub 08:15](https://github.com/gpersal/diocese-automation/actions/runs/51066821226)
+- [x] Video: [GitHub 08:15](https://github.com/gpersal/diocese-automation/actions/runs/51066821226)
   pulsó Guardar, pero el [22 público](https://diocesisdeneiva.org/pastoral/espiritualidad/evangelio-del-dia?date=2026-12-22)
-  no mostró NZbMEW2qicE. Comprobar persistencia y día seleccionado antes de
-  reintentar; éxito del clic no acredita publicación. Sin cambios en el video.
+  inicialmente no mostró NZbMEW2qicE. A las 09:24, la [lectura verificada](https://github.com/gpersal/diocese-automation/actions/runs/51081464773)
+  confirmó la fecha del formulario, una cita y un único reproductor correcto
+  en el editor y en la web. Confirmado también en Chromium local. Sin reescritura.
+  Verificador del video: 13 pruebas locales. Pendiente observar la ruta de
+  guardado en la siguiente edición realmente ausente, sin forzar duplicados.
 
 ## 2026-12-21: cobertura real y creación con aprobación expresa
 
