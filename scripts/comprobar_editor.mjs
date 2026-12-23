@@ -21,22 +21,27 @@ try{
  await form.locator('.ql-editor').waitFor();
  try{await formatReflection(page,form,{reflection:"Reflexión del día:"}); console.log("formato correcto")}
  catch{
+ await page.waitForTimeout(1200);
+ console.log("estructura formato",await form.locator('input[name="editorContent"]').evaluate(n=>{const d=JSON.parse(n.value);return JSON.stringify(d.ops.map(o=>[o.insert?.length,Object.keys(o.attributes||{}),o.attributes?.header,o.attributes?.align]))}).catch(()=>"otro"));
  for(const css of ['.ql-header .ql-picker-label','.ql-align .ql-picker-label','button.ql-bold','button.ql-italic','input[name="editorContent"]']) console.log(css,await form.locator(css).count());
  console.log('formato',await form.locator('.ql-editor').evaluate(n=>[...n.querySelectorAll('*')].map(x=>x.tagName+':'+x.className).slice(0,8)));
  console.log('atributos',await form.locator('input[name="editorContent"]').evaluate(n=>JSON.parse(n.value).ops.map(o=>Object.keys(o.attributes||{}))).catch(()=>[]));
  process.exitCode=1;
  }
  stage='historial';
- await page.goto(root);
+ await page.goto(root,{waitUntil:"networkidle"});
  const month=page.getByRole("button",{name:/^[a-z]+ 202[56]$/i});
  for(let i=0;i<12 && !/diciembre 2025/i.test(await month.innerText());i++){
  const name=await month.innerText();
- const prev=month.locator('xpath=preceding-sibling::button[1]');
+ const prev=page.locator('main button').first();
+ stage='historial '+i;
+ if(!await prev.evaluate(el=>!el.form && !el.innerText.trim() && el.parentElement.innerText.includes('202'))) throw Error();
  await prev.click();
  await page.getByRole("button",{name,exact:true}).waitFor({state:"hidden"});
  }
  if(!/diciembre 2025/i.test(await month.innerText())) throw Error();
  for(const d of [26,27,28,29]){
+ stage="historial dia "+d;
  await page.getByRole("button",{name:String(d),exact:true}).click();
  await page.getByText(d+' de diciembre de 2025',{exact:true}).waitFor();
  const title=await page.locator('main h4:visible').innerText();
