@@ -120,6 +120,8 @@ def render(week, base, link, complete, verified=None, *, review=""):
           Seleccionar fechas no crea días en el panel. Solo «Confirmar y crear» solicita la publicación.</p>"""
     span = (str((start + timedelta(days=1)).day) if (start + timedelta(days=1)).month ==
             (start + timedelta(days=7)).month else short(1))
+    if week.get("time_warning"):
+        warning += f'<p style="background:#fff1cf;padding:12px">{e(week["time_warning"])}</p>'
     return f"""<!doctype html>
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
 <body style="margin:0;background:#f6f5ed">

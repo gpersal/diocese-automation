@@ -24,6 +24,9 @@ const stages = {
   incierto: "Sin resultado · comprueba el panel",
 };
 const failures = {
+  sin_tiempo:"Falta crear el tiempo litúrgico para esta fecha en el panel",
+  tiempo_multiple:"Hay tiempos litúrgicos superpuestos",
+  tiempo_ilegible:"No se pudo comprobar el tiempo litúrgico",
   conexion:"La segunda máquina tampoco pudo conectar con el panel",
   sondeo:"No se pudo confirmar el acceso inicial al panel",
   navegador:"No se pudo preparar el navegador",
@@ -44,9 +47,24 @@ const failures = {
 function label(day) {
   const {state,result,backup} = day.saved || {};
   if (result === "guardado_no_confirmado") {
-    const reason = {sin_respuesta:"sin respuesta",respuesta_http:"respuesta no válida",ausente:"día no encontrado",
+    const reason = {
+      panel_rechazo_tiempo:"el panel rechazó la fecha por el tiempo litúrgico",
+      panel_duplicado:"el día ya existe",
+      panel_acceso:"acceso denegado",
+      panel_error_accion:"acción rechazada",
+      panel_excepcion_accion:"error interno del panel",
+      panel_error_panel:"error del panel",
+      panel_validacion:"datos no válidos",
+      panel_validacion_fecha:"revisar fecha",
+      panel_validacion_titulo:"revisar título",
+      panel_validacion_evangelio:"revisar evangelio",
+      panel_validacion_santo:"revisar santo",
+      panel_validacion_color:"revisar color",
+      panel_validacion_autor:"revisar autor",
+      panel_validacion_reflexion:"revisar reflexión",
+      sin_respuesta:"sin respuesta",respuesta_http:"respuesta no válida",ausente:"día no encontrado",
       lectura:"lectura incompleta",sin_acuse:"sin acuse",gospel:"evangelio",saint:"santo o plantilla",
-      title:"título",color:"color",author:"autor",reflection:"reflexión"}[day.saved.phase];
+      title:"título",color:"color",author:"autor",formato_reflexion:"formato de la reflexión",reflection:"reflexión"}[day.saved.phase];
     return reason ? "Guardado sin confirmar · " + reason : stages[result];
   }
   const task = state === "verificar" ? "verificar" : "crear";
@@ -431,6 +449,17 @@ function preview(days) {
     reading.prepend(el("span", "Evangelio", "caption"));
     saint.prepend(el("span", saintLabel(day), "caption"));
     cards.append(reading, saint);
+    if (week.publish) {
+      const label = el("label","Título que se publicará");
+      const input = el("input",null,"editor-title");
+      input.type = "text";
+      input.required = true;
+      input.maxLength = 320;
+      input.value = day.title;
+      input.addEventListener("input",()=>input.setCustomValidity(""));
+      label.append(input);
+      row.append(label);
+    }
     row.append(cards);
     $("#selection").append(row);
   }
@@ -463,6 +492,17 @@ dialog.addEventListener("close", () => {
 });
 $("#approve").addEventListener("click", () => {
   if (!dialog.open) return;
+  const titles = [...dialog.querySelectorAll(".editor-title")];
+  if (week.publish && titles.length !== pending.length) return;
+  for (const [i,input] of titles.entries()) {
+    const value = input.value.trim();
+    if (!value || value.length > 320 || /[<>\x00-\x1f]/.test(value)) {
+      input.setCustomValidity("Escribe un título de texto sin etiquetas.");
+      input.reportValidity();
+      return;
+    }
+    pending[i].title = value;
+  }
   dialog.close();
   save("confirmada", pending);
 });

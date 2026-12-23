@@ -56,7 +56,9 @@ export function decision(batch, action, previous, actor, now) {
   if (action.state === "pendiente" && (previous || action.choice)) return null;
   if (action.state !== "pendiente" && !day.options.some(o => o.key === action.choice)) return null;
   if (previous?.version && previous.choice !== action.choice) return null;
-  return { run: batch.run, date: day.date, state: action.state, choice: action.choice || "",
+  if (action.title !== undefined && (action.state !== "confirmada" || !filled(action.title) ||
+      /[<>\x00-\x1f]/.test(action.title))) return null;
+  return { ...(action.title !== undefined ? {title:action.title.trim()} : {}), run: batch.run, date: day.date, state: action.state, choice: action.choice || "",
     ...(previous?.update ? {update:previous.update} : {}),
     saint: day.saint.key, actor, at: now.toISOString() };
 }

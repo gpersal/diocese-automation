@@ -39,8 +39,13 @@ test("armado aislado: formulario y JPEG reproducible entre sistemas", async t =>
     ${select("Santo del día",day.saint.name)}
     ${select("Color del día",day.color)}
     <input id="dailyItemTitle"><input id="dailyItemReflectionAuthor">
+    <div class="ql-toolbar" onclick="document.querySelector('.ql-editor').focus()">
+      <div class="ql-header"><span class="ql-picker-label">H</span><span class="ql-picker-item" data-value="1">1</span></div>
+      <div class="ql-align"><span class="ql-picker-label">A</span><span class="ql-picker-item" data-value="center">C</span></div>
+      <button type="button" class="ql-bold">B</button><button type="button" class="ql-italic">I</button>
+    </div>
     <input name="editorContent"><div class="ql-editor" contenteditable="true"
-    oninput="this.previousElementSibling.value=this.textContent"></div>
+    oninput="this.previousElementSibling.value=JSON.stringify({ops:[{insert:this.textContent,attributes:{bold:true,italic:true}},{insert:String.fromCharCode(10),attributes:{header:1,align:'center'}}]})"></div>
     <button type="button">Agregar día</button></form></main>`});
   });
   assert.equal(await (await fill(page,day)).count(),1);

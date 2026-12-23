@@ -232,7 +232,7 @@ def email_week(report):
                          gospel=gospel.get("status"), variant=gospel.get("reason") == "variante_del_tiempo",
                          long_form=day["ordo"]["provenance"].get("reading_form") == "larga",
                          template=template_card(day), saints=list(public_saints(day))))
-    return dict(days=days, issues=report["issues"], counts={
+    return dict(days=days, time_warning=report.get("time_warning", ""), issues=report["issues"], counts={
         kind: stage["observed"] for kind, stage in report["catalogue_stage"].items()})
 
 
@@ -241,6 +241,8 @@ def message(report):
     lines = ["Dios Hoy | Revisión de siete días en solo lectura. No se creó ni editó ningún día.", ""]
     panel_offline = all(day["assignment"]["status"] == "sin_verificar" for day in report["days"]) and any(
         issue["reason"].startswith("login_") for issue in report["issues"])
+    if report.get("time_warning"):
+        lines.append(report["time_warning"])
     if panel_offline:
         lines.append("No se pudo acceder al panel. No se verificaron días, fichas ni asignaciones. "
                      "Esto no significa que falten. Las referencias siguientes provienen de las fuentes públicas.")

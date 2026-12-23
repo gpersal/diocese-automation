@@ -1,3 +1,4 @@
+import { coverageWarning } from "./tiempos_panel.mjs";
 import { execFileSync } from "node:child_process";
 import { appendFile, readFile, rename, writeFile } from "node:fs/promises";
 import { get } from "node:https";
@@ -130,6 +131,7 @@ async function main(dir, asOf, ...dates) {
       },
       catalogo: () => withPage(280_000, async page => {
         inventory = await readPanelIndex(page, { maxItems: 10000, readAttempts: 2 });
+        inventory.time_warning = await coverageWarning(page, asOf);
         await writeFile(path("catalogue"), JSON.stringify(inventory), { mode: 0o600 });
       }),
       asignaciones: () => withPage(240_000, async page => {

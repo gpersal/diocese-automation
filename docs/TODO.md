@@ -14,8 +14,18 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   HTTP 200, sin indicador de aplicación, fecha ausente al releer. Sin relevo.
   Se añadió clasificación de avisos visibles y conteo por evento de POST
   adicional bloqueado. No demuestra que haya ocurrido un segundo POST.
-- [ ] Obtener el error del servidor del panel para el 26, 10:43:18 de Bogotá.
-  No volver a enviar sin autorización nueva. No hay alta verificada.
+- [x] Diagnóstico manual: Adviento terminaba el 24/12. Se completó el año litúrgico
+  2027 hasta el 27/11/2027. No confundir un hueco del calendario con un fallo de red.
+- [x] [Verificación sin cambios](https://github.com/gpersal/diocese-automation/actions/runs/51390211086)
+  y [alta única del 26](https://github.com/gpersal/diocese-automation/actions/runs/51391600279)
+  desde la interfaz: creado_verificado a las 12:16:29 de Bogotá. Firefox confirmó
+  San Esteban, protomártir. Se cotejó el texto pero NO los estilos. No repetir.
+- [x] Implementación local: cobertura previa, aviso de 14 días, diagnósticos,
+  edición del título al confirmar y control de formato en alta y relectura.
+- [ ] Validar con el editor real sin guardar antes de activar la nueva escritura.
+  Comprobar selectores de Quill, Delta y lectura real de los períodos.
+- [ ] El 26 existente necesita revisión de estilo y decisión de título; no
+  editar sin permiso. No se solicitó el alta del domingo.
 
 - [x] [26](https://github.com/gpersal/diocese-automation/actions/runs/51368871941)
   y [27](https://github.com/gpersal/diocese-automation/actions/runs/51368906051):
@@ -75,8 +85,7 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   plantilla de la Sagrada Familia y exigir nueva aprobación ante otro ID.
 - [x] Permitir solo reconsulta desde guardado incierto, incluso para órdenes
   anteriores; separar respuesta HTTP, relectura y campos distintos.
-- [ ] En la siguiente orden autorizada comprobar el acuse y el resultado de la
-  lectura independiente. No se ha demostrado la causa del fallo de escritura.
+- [x] El 23/12 se comprobó el alta del 26 tras completar Navidad. Véase el registro superior.
 
 ## 2026-12-22: revisión del 25 tras el relevo
 

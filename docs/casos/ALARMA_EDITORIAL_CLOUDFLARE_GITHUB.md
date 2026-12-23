@@ -278,3 +278,26 @@ antes de una prueba. Las cifras siguientes son históricas, no un saldo vigente 
 **Para documentar el próximo ensayo:** fecha y zona, variante y revisión del código, hipótesis,
 ventana, entorno, pasos con CPU o reloj claramente etiquetados, consumo antes y después,
 cobertura, fallo observado, enlace a evidencia sin secretos, decisión y condición para reconsiderarla.
+
+## 23 de diciembre de 2026: calendario incompleto y formato
+
+El alta manual reveló que no había tiempo litúrgico posterior al 24. El año
+litúrgico no coincide con el civil: diciembre de 2026 desde Adviento pertenece
+al ciclo 2027. Tras completar los períodos se verificó la selección y se creó
+solo el 26 (Actions 51391600279). Un HTTP 200, un aviso sin clasificar o un
+calendario abierto antes del guardado no prueban persistencia. Releer en una
+página nueva y no reenviar si la respuesta es incierta.
+
+El nuevo control comprueba intervalos inclusivos por ciclo. Un hueco, dos
+períodos para la misma fecha o una lectura incompleta impiden el alta de esa
+fecha. No se infiere el color de la fiesta a partir del período: San Esteban
+es rojo dentro de Navidad. Avisar sobre la primera incidencia de los próximos
+14 días sin impedir la salida del correo. Comunicar categorías, nunca el
+contenido privado del aviso del servidor.
+
+La versión usada el 26 cotejaba texto plano: un resultado positivo no probaba
+la maquetación. Exigir encabezado 1, centrado, negrita y cursiva en el Delta
+del formulario y del POST, y comprobar el DOM persistido. No corregir registros
+existentes mediante otra alta. En la confirmación individual o múltiple se
+edita el título por fecha, no la fuente ni las fichas. Mantener la propuesta
+original para el cotejo de la Sagrada Familia. La Octava de Navidad no es Pascua.

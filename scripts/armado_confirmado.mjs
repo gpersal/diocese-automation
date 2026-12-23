@@ -1,3 +1,5 @@
+import { coverage } from "./tiempos_panel.mjs";
+import { isDeepStrictEqual } from "node:util";
 import { chromium } from "playwright";
 import { pathToFileURL } from "node:url";
 import { installReadonlyGuard, loginPanelReadonly, LOGIN_URL } from "./panel_manifest_probe.mjs";
@@ -54,7 +56,7 @@ export function currentRows(day, inventory) {
     } else if (!gospel && sunday && season==="navidad") {
       const family = rows.filter(r=>/^(?:fiesta de )?(?:la )?sagrada familia(?: de jesus, maria y jose)?$/.test(norm(r.name)));
       const christmas = rows.filter(r=>/^domingo (?:del tiempo de |de |del tiempo |)navidad$/.test(norm(r.name)));
-      const preferred = /sagrada familia/.test(norm(day.title)) && family.length ? family : christmas;
+      const preferred = /sagrada familia/.test(norm(day.originalTitle ?? day.title)) && family.length ? family : christmas;
       if (preferred.length !== 1) return null;
       row = preferred[0];
     }
@@ -107,6 +109,11 @@ async function choose(form, index, label, desired) {
   check((await group.locator('[class*="-singleValue"]').textContent()).trim() === desired);
 }
 
+export function reflectionDelta(text) {
+  return {ops:[{insert:text,attributes:{bold:true,italic:true}},
+    {insert:"\n",attributes:{header:1,align:"center"}}]};
+}
+
 export async function fill(page, day) {
   const url = createUrl(day.date);
   await open(page, url);
@@ -121,9 +128,18 @@ export async function fill(page, day) {
   const editor = form.locator('.ql-editor[contenteditable="true"]');
   check(!(await editor.textContent()).trim() && day.reflection === "Reflexión del día:");
   await editor.click();
+  const toolbar = form.locator(".ql-toolbar");
+  await toolbar.locator(".ql-header .ql-picker-label").click();
+  await toolbar.locator('.ql-header .ql-picker-item[data-value="1"]').click();
+  await toolbar.locator(".ql-align .ql-picker-label").click();
+  await toolbar.locator('.ql-align .ql-picker-item[data-value="center"]').click();
+  await toolbar.locator("button.ql-bold").click();
+  await toolbar.locator("button.ql-italic").click();
+  check(await editor.evaluate(node=>node.contains(document.activeElement)));
   await page.keyboard.insertText(day.reflection);
   await page.waitForFunction(text => document.querySelector('main form input[name="editorContent"]')
     ?.value.includes(text), day.reflection);
+  check(isDeepStrictEqual(JSON.parse(await form.locator('input[name="editorContent"]').inputValue()),reflectionDelta(day.reflection)));
   check((await editor.textContent()).trim() === day.reflection && page.url() === url);
   return form.getByRole("button", { name:"Agregar día", exact:true });
 }
@@ -142,13 +158,13 @@ export async function validatePost(req, day) {
   check(field("dailyItemTitle") === day.title && field("dailyItemDate") === day.date &&
     field("dailyItemReflectionAuthor") === day.author && field("gospelId") === id(day.gospel) &&
     field("saintId") === id(day.saint) && /^[1-9]\d*$/.test(field("dailyLiturgicalColorId")) &&
-    JSON.stringify(JSON.parse(field("dailyItemReflectionText"))) ===
-      JSON.stringify({ ops: [{ insert: day.reflection + "\n" }] }));
+    isDeepStrictEqual(JSON.parse(field("dailyItemReflectionText")), reflectionDelta(day.reflection)));
 }
 
 // Never include panel messages, form contents or response bodies in Actions logs.
 function category(message) {
   const text = norm(typeof message === "string" ? message : "");
+  if (/tiempo liturgico|ano liturgico|periodo liturgico/.test(text)) return "rechazo_tiempo";
   if (/ya existe|duplicad|already exists|unique constraint/.test(text)) return "duplicado";
   if (/no autorizad|sesion expirada|sin permiso|unauthorized|forbidden/.test(text)) return "acceso";
   if (/obligatorio|requerido|invalido|invalid|required|minimo|al menos|demasiado corto/.test(text)) {
@@ -196,7 +212,7 @@ export function actionDiagnostic(headers, body) {
 }
 
 export function rejectsAction(code) {
-  return /^(?:validacion(?:_|$)|duplicado$|acceso$|error_panel$|error_accion$|excepcion_accion$)/.test(code);
+  return /^(?:rechazo_tiempo$|validacion(?:_|$)|duplicado$|acceso$|error_panel$|error_accion$|excepcion_accion$)/.test(code);
 }
 
 // The context always denies mutations. This page may forward exactly one validated create.
@@ -226,13 +242,19 @@ async function submit(page, button, day, base, state) {
         const body = await response.body();
         const code = body.length > 524288 ? "extensa" :
           actionDiagnostic(response.headers(), body.toString("utf8"));
-        if (rejectsAction(code)) state.ack = false;
+        if (rejectsAction(code)) { state.ack = false; if (!state.rejection || code === "rechazo_tiempo") state.rejection = code; }
         console.log(day.date, "respuesta de alta", code);
       } catch { console.log(day.date, "respuesta de alta no clasificable"); }
       return await route.fulfill({ response });
     } finally { await response.dispose(); }
   };
+  const dialog = async popup => {
+    const code = category(popup.message());
+    if (rejectsAction(code)) state.rejection = code;
+    await popup.dismiss().catch(()=>{});
+  };
   await page.route("**/*", gate);
+  page.on("dialog", dialog);
   try {
     const completed = page.waitForResponse(r => r.url() === url && r.request().method() === "POST",
       { timeout:25000 }).catch(() => null);
@@ -241,10 +263,10 @@ async function submit(page, button, day, base, state) {
     if (response && state.sent) {
       await response.finished().catch(()=>{});
       const code = await formDiagnostic(page).catch(()=>"no_disponible");
-      if (rejectsAction(code)) state.ack = false;
+      if (rejectsAction(code)) { state.ack = false; if (!state.rejection || code === "rechazo_tiempo") state.rejection = code; }
       console.log(day.date, "formulario tras alta", code);
     }
-  } finally { await page.unroute("**/*", gate); }
+  } finally { page.off("dialog", dialog); await page.unroute("**/*", gate); }
 }
 
 export async function observedDay(page, day) {
@@ -271,7 +293,12 @@ export async function observedDay(page, day) {
     await entry.click();
     await page.getByText("Editar reflexión", { exact:true }).click();
     actual.author = await page.locator("main form #dailyItemReflectionAuthor").inputValue();
-    actual.reflection = (await page.locator("main form .ql-editor:visible").innerText()).trim();
+    const editor = page.locator("main form .ql-editor:visible");
+    actual.reflection = (await editor.innerText()).trim();
+    actual.formatted = await editor.evaluate(node => {
+      const mark = node.querySelector("h1.ql-align-center strong em, h1.ql-align-center em strong");
+      return !!mark && mark.textContent.trim() === node.innerText.trim();
+    });
   } catch { /* Missing fields are not evidence of empty fields. */ }
   return actual;
 }
@@ -283,7 +310,7 @@ export function mismatch(actual, day) {
     if (typeof actual[k] !== "string") return "lectura";
     if (actual[k].trim() !== expected[k].trim()) return k;
   }
-  return "";
+  return actual.formatted === true ? "" : "formato_reflexion";
 }
 
 export async function verify(page, day) {
@@ -337,10 +364,11 @@ export async function createDay(page, day, base, inventory, ops = { readDay, fil
   let reason = "sin_acuse";
   try {
     await ops.verify(page, day);
-    if (state.ack) return "creado_verificado";
+    if (state.ack && !state.rejection) return "creado_verificado";
   } catch (error) { reason = error.reason || "lectura"; }
   console.log(day.date,"acuse HTTP",state.http || 0,"relectura",reason);
-  onFailure(!state.ack && reason !== "sin_acuse" ? (state.http ? "respuesta_http" : "sin_respuesta") : reason);
+  if (state.rejection) onFailure("panel_" + state.rejection);
+  else onFailure(!state.ack && reason !== "sin_acuse" ? (state.http ? "respuesta_http" : "sin_respuesta") : reason);
   return "guardado_no_confirmado";
 }
 
@@ -420,6 +448,14 @@ export async function run({ api = control, probe = probeLogin, output = process.
       check(results.every(r => r === "existente"));
       return;
     }
+    stage = "tiempo_ilegible";
+    const times = await coverage(page, free.map(day=>day.date));
+    for (const day of free) {
+      if (times[day.date] === "ok") continue;
+      stage = times[day.date] || "tiempo_ilegible";
+      console.log(day.date, stage);
+      await report(day,"no_verificado");
+    }
     stage = "catalogo";
     inventory = await readPanelIndex(page, { maxItems:10000, readAttempts:2 });
     stage = "miniaturas";
@@ -427,6 +463,7 @@ export async function run({ api = control, probe = probeLogin, output = process.
       Object.values(currentRows(d,inventory) || {}).map(row=>row.detail_path)));
     stage = "orden";
     for (const day of free) {
+      if (!pending.has(day)) continue;
       stage = "orden";
       const result = await createDay(page, day, base, inventory, undefined, failed => { stage = failed; });
       await report(day, result);

@@ -45,7 +45,7 @@ test("el cambio de fecha de Bogotá invalida el lote y las decisiones", () => {
   const approval = {run: data.run, date: d.date, previous: "", state: "confirmada", choice:d.options[0].key};
   assert.equal(decision(data, approval, null, "editor", before).date, d.date);
   assert.equal(decision(data, approval, null, "editor", after), null);
-  for (const patch of [{date:data.days[1].date}, {date:data.days[2].date}, {run:"100"}, {choice:"otro"}]) {
+  for (const patch of [{title:" "},{title:"<b>"},{title:"a".repeat(321)},{date:data.days[1].date}, {date:data.days[2].date}, {run:"100"}, {choice:"otro"}]) {
     assert.equal(decision(data, {...approval, ...patch}, null, "editor", before), null);
   }
   for (const patch of [{saint:null}, {title:""}, {color:""}, {options:[]}, {calendar:data.days[1].calendar}]) {
@@ -186,6 +186,7 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
     key:"b".repeat(64),detail:"/espiritualidad/evangelios/44"});
   const days = [data.days[0], data.days[4]];
   const items = days.map(d => ({ date:d.date, choice:d.options[0].key, previous:"" }));
+  items[0].title = "Sábado de la Octava de Navidad";
   const body = {run, items, state:"confirmada"};
   assert.equal((await post("/api/semana",machine,data)).status,201);
   assert.equal((await post("/api/destinatario",machine,recipient(run))).status,201);
@@ -205,7 +206,11 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   assert.equal((await post("/api/tomar",machine,{ticket,run:"987"})).status,403);
   assert.equal((await send("/api/tomar",{run:"988"})).status,409);
   assert.equal((await send("/api/tomar",{backup:true})).status,409);
-  assert.deepEqual((await (await send("/api/tomar")).json()).days.map(d=>d.date),days.map(d=>d.date));
+  const received = (await (await send("/api/tomar")).json()).days;
+  assert.deepEqual(received.map(d=>d.date),days.map(d=>d.date));
+  assert.equal(received[0].title,items[0].title);
+  assert.equal(received[0].originalTitle,days[0].title);
+  assert.equal(received[1].title,days[1].title);
   assert.equal((await send("/api/tomar")).status,409);
   const reply = {date:days[0].date,result:"creado_verificado"};
   assert.equal((await send("/api/resultado",reply)).status,200);
@@ -287,6 +292,7 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   await page.click("#confirm");
   assert.match(await page.locator("#selection").innerText(),/Nombre actualizado/);
   assert.equal((await decide("confirmada",{previous:"revisar",version:"anterior"})).status,409);
+  await page.locator("#selection .editor-title").fill("Fiesta de prueba corregida");
   const accepted = page.waitForResponse(r=>r.url().endsWith("/api/decision"));
   await page.click("#approve");
   assert.equal((await accepted).status(),200);
@@ -294,6 +300,7 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   assert.equal(await row.getAttribute("data-status"),"building");
   assert.notEqual(await row.evaluate(r=>getComputedStyle(r).borderBottomColor),checkingColor);
   const confirmed = await (await send("/api/tomar",{ticket:latest(),protocol:2})).json();
+  assert.equal(confirmed.days[0].title,"Fiesta de prueba corregida");
   assert.equal(confirmed.days[0].verifyOnly,false);
   assert.equal(confirmed.days[0].saint.name,update.saint.name);
   assert.equal(confirmed.days[0].gospel.image,card.image);

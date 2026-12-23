@@ -422,6 +422,8 @@ def deliver_notice(report, transport):
 def github_summary(report):
     # Publish only statuses and public source data, never observed panel references or IDs.
     lines = ["# Alarma editorial · solo_resumen", "", f"Verificación: **{report['verification_status']}**", ""]
+    if report.get("time_warning"):
+        lines.extend([report["time_warning"], ""])
     for kind, value in report["catalogue_stage"].items():
         lines.append(f"- Catálogo {kind}: {value['observed']} fichas observadas; {value['coverage']}.")
         if value.get("books"):
@@ -555,6 +557,8 @@ def main():
     reviews = [] if private or preview else None
     report = build(args.as_of, *inputs, author=os.environ.get("DIOCESIS_AUTHOR_NAME", "").strip(),
                    reviews=reviews)
+    if inputs[2].get("time_warning"):
+        report["time_warning"] = inputs[2]["time_warning"]
     if args.preview_paths:
         print(json.dumps(alarma_revision.preview_paths(reviews or [])))
         return

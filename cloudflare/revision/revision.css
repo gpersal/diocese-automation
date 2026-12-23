@@ -143,3 +143,4 @@ dialog p { margin:.9rem 0; }
   dl,.options { grid-template-columns:minmax(0,1fr); }
   .actions button { width:100%; }
 }
+.editor-title{display:block;width:100%;box-sizing:border-box;padding:.65rem;margin:.4rem 0 1rem;font:inherit;color:inherit;background:#fff;border:1px solid #697e74;border-radius:.4rem}

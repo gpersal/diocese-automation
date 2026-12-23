@@ -24,8 +24,9 @@ test("diagnóstico de alta distingue resultado de acción sin revelar datos ni a
 });
 
 test("relectura distingue un día ausente, datos incompletos y discrepancia literal",()=>{
-  const actual = {...day,gospel:day.gospel.reference,saint:day.saint.name};
+  const actual = {...day,formatted:true,gospel:day.gospel.reference,saint:day.saint.name};
   assert.equal(mismatch(actual,day),"");
+  assert.equal(mismatch({...actual,formatted:false},day),"formato_reflexion");
   assert.equal(mismatch({absent:true},day),"ausente");
   assert.equal(mismatch({},day),"lectura");
   assert.equal(mismatch({...actual,gospel:"Juan 1, 1-18"},day),"gospel");
@@ -165,7 +166,7 @@ test("solo acepta el formulario de alta exacto, con las dos fichas y sin campos 
   const request = async (change={}) => {
     const fields = { "0":"[]", "1_dailyItemTitle":day.title, "1_dailyItemDate":day.date,
       "1_dailyItemReflectionAuthor":day.author, "1_gospelId":"42", "1_saintId":"23",
-      "1_dailyLiturgicalColorId":"2", "1_dailyItemReflectionText":JSON.stringify({ops:[{insert:day.reflection+"\n"}]}),
+      "1_dailyLiturgicalColorId":"2", "1_dailyItemReflectionText":JSON.stringify({ops:[{attributes:{italic:true,bold:true},insert:day.reflection},{attributes:{align:"center",header:1},insert:"\n"}]}),
       ...change };
     const data = new FormData();
     for (const [k,v] of Object.entries(fields)) data.set(k,v);
@@ -177,6 +178,7 @@ test("solo acepta el formulario de alta exacto, con las dos fichas y sin campos 
   };
   await validatePost(await request(),day);
   for (const diff of [{"1_dailyItemDate":"otro"},{"1_saintId":"22"},{"1_gospelId":"11"},{extra:"1"},
+    {"1_dailyItemReflectionText":JSON.stringify({ops:[{insert:day.reflection+"\n"}]})},
     {"1_dailyItemReflectionText":"{}"}]) await assert.rejects(validatePost(await request(diff),day));
 });
 

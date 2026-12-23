@@ -16,10 +16,12 @@ const result = (status, body = "", type = "text/plain") => new Response(body, {
 const validRun = run => typeof run === "string" && /^[1-9]\d{0,19}$/.test(run);
 const active = row => ["en_cola", "relevo", "procesando"].includes(row.result);
 const internalPaths = ["/api/tomar", "/api/relevo", "/api/resultado"];
-const phases = ["conexion","sondeo","navegador","acceso","abrir_formulario","esperar_formulario",
+const phases = ["sin_tiempo","tiempo_multiple","tiempo_ilegible",
+  "panel_rechazo_tiempo","panel_duplicado","panel_acceso","panel_error_accion","panel_excepcion_accion","panel_error_panel","panel_validacion","panel_validacion_fecha","panel_validacion_titulo","panel_validacion_evangelio","panel_validacion_santo","panel_validacion_color","panel_validacion_autor","panel_validacion_reflexion",
+  "conexion","sondeo","navegador","acceso","abrir_formulario","esperar_formulario",
   "enviar_formulario","esperar_sesion","desafio","calendario","catalogo","miniaturas","orden",
   "fecha","formulario","validacion_envio","sin_respuesta","respuesta_http","ausente",
-  "lectura","gospel","saint","title","color","author","reflection","sin_acuse"];
+  "lectura","gospel","saint","title","color","author","reflection","formato_reflexion","sin_acuse"];
 const enabled = env => env.ARMADO_HABILITADO === "1" && !!env.ARMADO &&
   /^[a-f0-9]{64}$/.test(env.REVISION_WRITE_KEY) && env.REVISION_WRITE_KEY !== env.REVISION_DELIVERY_KEY &&
   env.REVISION_WRITE_KEY !== env.REVISION_SESSION_KEY;
@@ -147,7 +149,7 @@ export class Bandeja extends DurableObject {
         const day = revisedDay(source,row);
         const gospel = day?.options.find(o => o.key === row.choice);
         if (!day || !gospel || !eligible(day) || row.saint !== day.saint.key) throw Error("orden");
-        return { verifyOnly:row.state === "verificar", date: day.date, title: day.title, color: day.color, author: day.author,
+        return { verifyOnly:row.state === "verificar", date: day.date, title: row.title ?? day.title, originalTitle:day.title, color: day.color, author: day.author,
           season:day.season, originalReference:source.options.find(o=>o.key===row.choice).reference,
           reflection: day.reflection, gospel, saint: day.saint };
       });
@@ -166,7 +168,7 @@ export class Bandeja extends DurableObject {
         base: batch.base, run: batch.run, publish, days: batch.days.map(day => {
           const saved = decisions[day.date];
           const latest = revisedDay(day,saved);
-          return { ...latest, ready: publish ? eligible(latest) : ready(latest),
+          return { ...latest, title:saved?.title ?? latest.title, ready: publish ? eligible(latest) : ready(latest),
             original:saved?.update && {gospel:day.options.find(o=>o.key===saved.choice),saint:day.saint},
             saved: saved && {
             version:saved.version,
