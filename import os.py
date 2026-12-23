@@ -1023,6 +1023,24 @@ def reflection(driver, wait, day, logger):
     return identity, editor
 
 
+def prepare_save(driver, save):
+    # Override the panel's smooth scrolling before Chrome computes the click point.
+    driver.execute_script(
+        "arguments[0].scrollIntoView({behavior:'instant', block:'center', inline:'nearest'});",
+        save,
+    )
+    def reachable(browser):
+        return save.is_displayed() and save.is_enabled() and browser.execute_script("""
+            const button = arguments[0], rect = button.getBoundingClientRect();
+            const x = rect.left + rect.width / 2, y = rect.top + rect.height / 2;
+            return button.contains(document.elementFromPoint(x, y));
+        """, save)
+
+    WebDriverWait(driver, 5, poll_frequency=0.2).until(
+        reachable, "Guardar fuera de vista, deshabilitado o cubierto; no se envio el formulario"
+    )
+
+
 def publish(driver, wait, day, video_id, logger, read_only):
     identity, editor = reflection(driver, wait, day, logger)
     state = video_state(editor, video_id)
@@ -1046,10 +1064,12 @@ def publish(driver, wait, day, video_id, logger, read_only):
         field.send_keys(Keys.ENTER)
         wait.until(lambda d: not find_visible_by_css(d, VIDEO_URL_SELECTOR))
         wait.until(lambda d: format_inserted_video(d, editor, video_id, VIDEO_WIDTH, VIDEO_HEIGHT))
+        log_phase(logger, "preparar_guardado")
+        save = find_save_button(driver, editor)
+        prepare_save(driver, save)
         if (video_state(editor, video_id) != "confirmado" or editor.text.strip() != original
                 or datetime.now(PANEL_TZ).date() != day):
             raise RuntimeError("Contenido o fecha no confirmados antes de guardar")
-        save = find_save_button(driver, editor)
         if save.find_element(By.XPATH, "ancestor::form[1]") != editor.find_element(By.XPATH, "ancestor::form[1]"):
             raise RuntimeError("Guardar no pertenece al formulario")
         log_phase(logger, "guardar_una_vez")

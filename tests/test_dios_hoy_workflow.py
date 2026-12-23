@@ -54,6 +54,27 @@ class PublicationTests(unittest.TestCase):
             dialog.assert_not_called()
             save.return_value.click.assert_not_called()
 
+    def test_save_scrolls_instantly_and_waits_for_clear_center_without_clicking(self):
+        driver, save = Mock(), Mock()
+        driver.execute_script.side_effect = [None, False, True]
+        app.prepare_save(driver, save)
+        scroll, blocked, clear = driver.execute_script.call_args_list
+        self.assertIn("behavior:'instant'", scroll.args[0])
+        self.assertIn("block:'center'", scroll.args[0])
+        self.assertIn("elementFromPoint", blocked.args[0])
+        self.assertEqual(blocked, clear)
+        save.click.assert_not_called()
+
+    def test_blocked_save_does_not_submit(self):
+        save = Mock()
+        with patch.object(app, "reflection", return_value=("day", self.editor())), patch.object(
+                app, "video_state", return_value="ausente"), patch.object(app, "open_video_dialog"), patch.object(
+                app, "find_save_button", return_value=save), patch.object(app, "WebDriverWait") as wait:
+            wait.return_value.until.side_effect = TimeoutException("cubierto")
+            with self.assertRaisesRegex(TimeoutException, "cubierto"):
+                app.publish(Mock(), Mock(), self.day, self.video_id, Mock(), False)
+            save.click.assert_not_called()
+
     def test_failed_persistence_does_not_resubmit(self):
         editor, save = self.editor(), Mock()
         save.find_element.return_value = editor.find_element.return_value
