@@ -44,7 +44,8 @@ class AdventTest(unittest.TestCase):
             if d == 27:
                 self.assertIn("la sagrada familia", template_for(target, info)[1])
             else:
-                self.assertEqual(info["title"], celebration)
+                self.assertEqual(info["celebration"], celebration)
+                self.assertEqual(info["title"], ("Sábado" if d == 26 else "Lunes") + " de la Octava de Navidad")
                 self.assertEqual(saint_observance(row), "verificado")
         self.assertEqual(saint_observance(dict(row, celebration="Los Santos Inocentes, mártires / San Juan")), "ambiguo")
         _, aliases = template_for("2026-12-25", {"season":"Tiempo de Navidad", "title":"Navidad del Señor"})
@@ -191,8 +192,8 @@ class AdventTest(unittest.TestCase):
         self.assertEqual(info["week"], 3)
         self.assertEqual(info["rank"], "Memoria obligatoria")
         self.assertEqual(info["color"], "Blanco")
-        self.assertTrue(info["reason"])
-        self.assertEqual(info["title"], "")
+        self.assertFalse(info["reason"])
+        self.assertEqual(info["title"], "Lunes de la III semana de Adviento")
 
 
 def fixture(target, season, heading, name="", history=()):

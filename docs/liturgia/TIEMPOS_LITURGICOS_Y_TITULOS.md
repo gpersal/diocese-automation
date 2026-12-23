@@ -32,6 +32,8 @@ Política (pendiente definir con el equipo editorial):
 
 ## 2) Reglas de “Título del día” (formato)
 
+El título expresa la ubicación en el año litúrgico. El santo va en su propia ficha, nunca como título ni sufijo. Ejemplo: el 26/12/2026 se titula «Sábado de la Octava de Navidad», aunque el santo sea San Esteban y el color rojo. Mantener las celebraciones litúrgicas propias como Navidad y Sagrada Familia.
+
 ### 2.1. Regla base (días de feria)
 Formato recomendado:
 

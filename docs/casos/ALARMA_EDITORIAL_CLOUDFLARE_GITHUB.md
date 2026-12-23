@@ -301,3 +301,7 @@ del formulario y del POST, y comprobar el DOM persistido. No corregir registros
 existentes mediante otra alta. En la confirmación individual o múltiple se
 edita el título por fecha, no la fuente ni las fichas. Mantener la propuesta
 original para el cotejo de la Sagrada Familia. La Octava de Navidad no es Pascua.
+
+Corrección: el campo interno del editor no equivale al Delta enviado. Antes del envío
+validar el formato visible del encabezado; al interceptar la orden, comprobar el Delta.
+El santo no sustituye al día litúrgico: «Sábado de la Octava de Navidad» sin sufijo.

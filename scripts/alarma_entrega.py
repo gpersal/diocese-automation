@@ -225,7 +225,7 @@ def email_week(report):
         info = day["ordo"].get("liturgy") or {}
         gospel = next((item for item in day["catalogue"] if item["kind"] == "evangelios"), {})
         assignment = day["assignment"]
-        days.append(dict(date=day["date"], title=info.get("title") or info.get("celebration"),
+        days.append(dict(date=day["date"], title=info.get("title") or "",
                          season=info.get("season"), colors=info.get("colors") or [],
                          week=info.get("week"), status=day["status"], calendar=assignment["status"],
                          comparison=assignment.get("comparison", {}), citation=day["ordo"]["citation"],

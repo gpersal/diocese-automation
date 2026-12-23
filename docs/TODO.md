@@ -22,8 +22,11 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   San Esteban, protomártir. Se cotejó el texto pero NO los estilos. No repetir.
 - [x] Implementación local: cobertura previa, aviso de 14 días, diagnósticos,
   edición del título al confirmar y control de formato en alta y relectura.
-- [ ] Validar con el editor real sin guardar antes de activar la nueva escritura.
-  Comprobar selectores de Quill, Delta y lectura real de los períodos.
+- [x] [Ensayo de solo lectura](https://github.com/gpersal/diocese-automation/actions/runs/51405824930):
+  cobertura correcta para 26/12 y 11/01 y formato correcto en el editor antes de enviar.
+  La consulta del título histórico del 26/12/2025 no concluyó. Regla del editor:
+  usar el día del año litúrgico sin añadir el santo. Interfaz desplegada en Cloudflare.
+- [ ] Confirmar formato persistido después de la próxima alta autorizada.
 - [ ] El 26 existente necesita revisión de estilo y decisión de título; no
   editar sin permiso. No se solicitó el alta del domingo.
 

@@ -251,6 +251,10 @@ def _confirm_week(day, row, week, required):
 
 
 def _title(day, season, name, week):
+    # El santoral no sustituye el título editorial de la octava.
+    if (season == CHRISTMAS and day.month == 12 and day.day >= 26
+            and day.weekday() != 6 and name != "Sagrada Familia"):
+        return f"{WEEKDAYS[day.weekday()]} de la Octava de Navidad"
     if name:
         if name not in _names(day, season):
             raise _Blocked("liturgia_titulo_sin_regla")
@@ -343,6 +347,8 @@ def liturgy(target, row) -> dict:
         result["rank"] = rank
         name = _celebration(day, row, rank, name, week)
         result["celebration"] = name or rank
+        if season in WEEKS and name and name not in _names(day, season) and saint_observance(row) == "verificado":
+            name = ""  # La memoria sigue en celebration; el título depende de la semana.
         week, source, anchor = _confirm_week(day, row, week, required=not name)
         result.update(week=week, week_source=source, week_anchor=anchor)
         result["title"] = _title(day, season, name, week)
