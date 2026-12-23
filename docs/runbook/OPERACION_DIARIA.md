@@ -4,6 +4,27 @@
 
 Describir la operación diaria recomendada (automatización + revisión humana) para minimizar errores visibles en la página de la Diócesis.
 
+## Video: antes de publicar cambios
+
+El 22 de diciembre de 2026 el proceso de las 08:15 informó éxito, pero al
+principio no se veía el reproductor. Para evitar duplicados y comprobar la
+publicación, b36bab5 sustituyó safe_click por un clic único. Se perdió también
+el centrado previo. La [prueba de las 09:24](https://github.com/gpersal/diocese-automation/actions/runs/51081464773)
+leyó un video ya presente: no ejercitó la escritura. No bastaba para validar el
+cambio. El 23 fallaron todos los intentos automáticos en el mismo punto.
+Ver [reproducción y corrección](TROUBLESHOOTING.md#guardar-clic-interceptado-23-de-diciembre-de-2026).
+
+Antes de cambiar Guardar, exigir evidencia separada de ambas rutas:
+
+1. Video presente: cero envíos; comprobar fecha e identificador en editor y web.
+2. Video ausente: en Chromium local con formulario simulado, botón fuera de la
+   pantalla, desplazamiento animado y barra inferior, comprobar exactamente un
+   clic y la relectura. Con obstrucción total, cero envíos. No forzar el clic.
+3. Registrar qué se simuló y qué se comprobó en producción. Si el resultado es
+   incierto, releer antes de reintentar. Un respaldo horario no corrige un
+   error reproducible del mismo código. Distinguir recuperación manual de
+   éxito del siguiente horario automático.
+
 ## Ejecuciones recomendadas
 
 1. **Preparación de ventana futura (Fases 1-3)**

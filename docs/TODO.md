@@ -2,6 +2,20 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-23: video recuperado y regresión de Guardar
+
+- [x] Los cuatro disparos de Colombia llegaron a Guardar y Selenium rechazó el clic:
+  [06:15](https://github.com/gpersal/diocese-automation/actions/runs/51318511210),
+  [07:15](https://github.com/gpersal/diocese-automation/actions/runs/51329746920),
+  [08:15](https://github.com/gpersal/diocese-automation/actions/runs/51341322070) y
+  [09:15](https://github.com/gpersal/diocese-automation/actions/runs/51353423390).
+  [09:57](https://github.com/gpersal/diocese-automation/actions/runs/51362218926): mismo fallo.
+- [x] a3893fa corrigió el centrado. La [ejecución 885](https://github.com/gpersal/diocese-automation/actions/runs/51362708342)
+  confirmó editor y publicación a las 10:00:30. Cierra el pendiente de escritura
+  del 22. No reenviar el video. [Lección y controles](runbook/OPERACION_DIARIA.md#video-antes-de-publicar-cambios).
+- [ ] Automatizar en CI la reproducción en navegador con desplazamiento animado
+  y comprobar la siguiente ejecución programada sin forzar otro guardado.
+
 ## 2026-12-22: acceso y variantes del Evangelio
 
 - [x] Distinguir fallos de acceso y evitar cerrar otra sesión por un retorno
