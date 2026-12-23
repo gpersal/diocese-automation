@@ -13,6 +13,8 @@ test("diagnóstico de alta distingue resultado de acción sin revelar datos ni a
   assert.equal(actionDiagnostic(headers,root+'2:E{"digest":"privado"}'),"excepcion_accion");
   assert.equal(actionDiagnostic(headers,root+'2:{"ok":true}'),"exito_declarado");
   assert.equal(actionDiagnostic(headers,root),"sin_indicador");
+  assert.equal(actionDiagnostic(headers,root+'2:{"message":"Ya existe una fecha privada"}'),"duplicado");
+  assert.equal(actionDiagnostic(headers,root+"2:false"),"error_accion");
   assert.equal(actionDiagnostic({"content-type":"text/html"},"privado"),"html");
   assert.equal(actionDiagnostic({"content-type":"application/json"},'{"error":"privado"}'),"error_accion");
 });

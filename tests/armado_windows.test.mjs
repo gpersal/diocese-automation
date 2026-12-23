@@ -3,7 +3,21 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { appendFileSync } from "node:fs";
 import { chromium } from "playwright";
-import { fill } from "../scripts/armado_confirmado.mjs";
+import { fill, formDiagnostic } from "../scripts/armado_confirmado.mjs";
+
+test("clasifica avisos tardíos sin publicar texto privado ni enviar formularios", async t => {
+  const browser = await chromium.launch();
+  t.after(() => browser.close());
+  const page = await browser.newPage({offline:true});
+  await page.setContent('<main><form><span role="alert" hidden>Ya existe</span></form></main>');
+  await page.evaluate(()=>setTimeout(()=>{
+    const notice = document.createElement("div");
+    notice.setAttribute("role","alert");
+    notice.textContent = "Reflexión: se requieren al menos 30 caracteres. Contenido privado";
+    document.body.append(notice);
+  },100));
+  assert.equal(await formDiagnostic(page),"validacion_reflexion");
+});
 
 test("armado aislado: formulario y JPEG reproducible entre sistemas", async t => {
   const browser = await chromium.launch();

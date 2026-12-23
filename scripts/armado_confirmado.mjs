@@ -146,6 +146,27 @@ export async function validatePost(req, day) {
       JSON.stringify({ ops: [{ insert: day.reflection + "\n" }] }));
 }
 
+// Never include panel messages, form contents or response bodies in Actions logs.
+function category(message) {
+  const text = norm(typeof message === "string" ? message : "");
+  if (/ya existe|duplicad|already exists|unique constraint/.test(text)) return "duplicado";
+  if (/no autorizad|sesion expirada|sin permiso|unauthorized|forbidden/.test(text)) return "acceso";
+  if (/obligatorio|requerido|invalido|invalid|required|minimo|al menos|demasiado corto/.test(text)) {
+    const field = ["fecha","titulo","evangelio","santo","color","autor","reflexion"].find(k=>text.includes(k));
+    return field ? "validacion_" + field : "validacion";
+  }
+  if (/error|no se pudo|fallo/.test(text)) return "error_panel";
+  return "sin_indicador";
+}
+
+export async function formDiagnostic(page) {
+  const notices = page.locator('[role="alert"]:visible, [role="status"]:visible, [data-sonner-toast]:visible, main form [aria-invalid="true"]:visible, main form .text-danger:visible');
+  await notices.first().waitFor({timeout:2500}).catch(()=>{});
+  const texts = await notices.allTextContents();
+  return texts.map(category).find(code=>code !== "sin_indicador") ||
+    (texts.length ? "aviso_no_clasificado" : "sin_aviso");
+}
+
 // Only log categories. HTTP 200 may carry a failed server action, not a saved day.
 export function actionDiagnostic(headers, body) {
   if (headers["x-action-redirect"]) return "redireccion";
@@ -167,7 +188,9 @@ export function actionDiagnostic(headers, body) {
       } else value = action;
     }
   } catch { return "sin_indicador"; }
-  if (value?.success === false || value?.ok === false || value?.error) return "error_accion";
+  const message = category(value?.message || value?.error?.message || value?.error || value);
+  if (message !== "sin_indicador") return message;
+  if (value === false || value?.success === false || value?.ok === false || value?.error) return "error_accion";
   if (value?.success === true || value?.ok === true) return "exito_declarado";
   return "sin_indicador";
 }
@@ -179,7 +202,10 @@ async function submit(page, button, day, base, state) {
   const gate = async route => {
     const req = route.request();
     if (req.method() !== "POST") return route.fallback();
-    if (handled) return route.abort();
+    if (handled) {
+      console.log(day.date, "POST adicional bloqueado");
+      return route.abort();
+    }
     handled = true;
     try {
       await validatePost(req, day);
@@ -205,7 +231,11 @@ async function submit(page, button, day, base, state) {
     const completed = page.waitForResponse(r => r.url() === url && r.request().method() === "POST",
       { timeout:25000 }).catch(() => null);
     await button.click({ timeout:5000, noWaitAfter:true });
-    await completed;
+    const response = await completed;
+    if (response && state.sent) {
+      await response.finished().catch(()=>{});
+      console.log(day.date, "formulario tras alta", await formDiagnostic(page).catch(()=>"no_disponible"));
+    }
   } finally { await page.unroute("**/*", gate); }
 }
 

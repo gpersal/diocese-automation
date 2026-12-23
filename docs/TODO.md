@@ -4,6 +4,13 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 
 ## 2026-12-23: órdenes del fin de semana
 
+- [x] [Única confirmación del sábado desde Firefox](https://github.com/gpersal/diocese-automation/actions/runs/51371697368):
+  HTTP 200, sin indicador de aplicación, fecha ausente al releer. Sin relevo.
+  Se añadió clasificación de avisos visibles y conteo por evento de POST
+  adicional bloqueado. No demuestra que haya ocurrido un segundo POST.
+- [ ] Obtener el error del servidor del panel para el 26, 10:43:18 de Bogotá.
+  No volver a enviar sin autorización nueva. No hay alta verificada.
+
 - [x] [26](https://github.com/gpersal/diocese-automation/actions/runs/51368871941)
   y [27](https://github.com/gpersal/diocese-automation/actions/runs/51368906051):
   HTTP 200 del POST, relectura ausente. La [verificación del 26](https://github.com/gpersal/diocese-automation/actions/runs/51369420802)
