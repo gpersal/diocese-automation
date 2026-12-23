@@ -122,8 +122,8 @@ ROLE = (r"papa|martir|virgen|(?:arz)?obispo|obispa|presbitero|religios[oa]|abad|
 ROLE_LIST = re.compile(rf"(?:{ROLE})(?: (?:y |e )?(?:{ROLE}))*")
 # Require the whole dedication: a Sunday or the Nativity of Mary is not Christmas.
 CHRISTMAS_TEMPLATE = re.compile(
-    r"(?:(?:solemnidad|fiesta) (?:de (?:la )?)?)?(?:navidad|(?:navidad|natividad) "
-    r"(?:del |de (?:nuestro )?)(?:senor(?: jesu(?:s|cristo))?|jesu(?:s|cristo)))"
+    r"(?:(?:solemnidad|fiesta) (?:de (?:la )?)?)?(?:navidad|natividad)"
+    r"(?: (?:del |de (?:nuestro )?)(?:senor(?: jesu(?:s|cristo))?|jesu(?:s|cristo)))?"
 )
 
 

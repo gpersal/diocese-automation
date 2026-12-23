@@ -2,6 +2,17 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-23: órdenes del fin de semana
+
+- [x] [26](https://github.com/gpersal/diocese-automation/actions/runs/51368871941)
+  y [27](https://github.com/gpersal/diocese-automation/actions/runs/51368906051):
+  HTTP 200 del POST, relectura ausente. La [verificación del 26](https://github.com/gpersal/diocese-automation/actions/runs/51369420802)
+  encontró fecha libre y fichas sin cambios, no creó nada.
+- [x] Aceptar también «Natividad» sola y clasificar futuras respuestas de alta
+  sin registrar su contenido. 88 pruebas Python y 21 JS locales aprobadas.
+- [ ] Determinar por qué no se confirmó el guardado. No repetir órdenes
+  automáticamente; verificar calendario y pedir nueva confirmación.
+
 ## 2026-12-23: armado del 25 y 26 y selección de fichas
 
 - [x] Distinguir clic interrumpido antes del POST de guardado no confirmado.

@@ -59,7 +59,7 @@ al cotejo y a la futura creación del texto, no selecciona entre celebraciones.
 seleccionar exclusivamente la misa del día y `Jn 1,1-18` (no aurora ni `Jn 1,1-5.9-14`).
 Verificar ambas formas en la recepción del lote. La plantilla de Navidad ocupa el
 campo del santo: comparar la celebración completa, no un fragmento. Aceptar Navidad
-o la Natividad del Señor, con o sin rango de fiesta o solemnidad, sin enumerar
+o Natividad, solas o con la dedicación al Señor, con o sin rango de fiesta o solemnidad, sin enumerar
 cada título literal. Excluir la Natividad de María o de Juan. Una plantilla de domingo o una
 persona no la sustituye. Conservar el santoral como referencia sin asignar. Avisar
 si falta tras comprobar inventario y búsquedas por «Navidad» y «Natividad». No

@@ -146,6 +146,32 @@ export async function validatePost(req, day) {
       JSON.stringify({ ops: [{ insert: day.reflection + "\n" }] }));
 }
 
+// Only log categories. HTTP 200 may carry a failed server action, not a saved day.
+export function actionDiagnostic(headers, body) {
+  if (headers["x-action-redirect"]) return "redireccion";
+  const type = headers["content-type"] || "";
+  if (type.startsWith("text/html")) return "html";
+  if (!/^(application\/json|text\/x-component)\b/i.test(type)) return "otro_formato";
+  let value;
+  try {
+    if (type.startsWith("application/json")) value = JSON.parse(body);
+    else {
+      const lines = body.split("\n");
+      const root = lines.find(line => line.startsWith("0:"));
+      const action = JSON.parse(root.slice(2)).a;
+      if (typeof action === "string" && /^\$@?[0-9a-f]+$/i.test(action)) {
+        const prefix = action.replace(/^\$@?/, "") + ":";
+        const row = lines.find(line => line.startsWith(prefix))?.slice(prefix.length);
+        if (row?.startsWith("E{")) return "excepcion_accion";
+        value = JSON.parse(row);
+      } else value = action;
+    }
+  } catch { return "sin_indicador"; }
+  if (value?.success === false || value?.ok === false || value?.error) return "error_accion";
+  if (value?.success === true || value?.ok === true) return "exito_declarado";
+  return "sin_indicador";
+}
+
 // The context always denies mutations. This page may forward exactly one validated create.
 async function submit(page, button, day, base, state) {
   const url = createUrl(day.date);
@@ -166,6 +192,11 @@ async function submit(page, button, day, base, state) {
     state.ack = response.ok() || state.http === 303;
     try {
       if ([307,308].includes(response.status())) return await route.abort();
+      try {
+        const body = await response.body();
+        console.log(day.date, "respuesta de alta", body.length > 524288 ? "extensa" :
+          actionDiagnostic(response.headers(), body.toString("utf8")));
+      } catch { console.log(day.date, "respuesta de alta no clasificable"); }
       return await route.fulfill({ response });
     } finally { await response.dispose(); }
   };

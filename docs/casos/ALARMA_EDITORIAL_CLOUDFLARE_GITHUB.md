@@ -5,6 +5,15 @@ Este documento explica las decisiones. El [plan de la alarma](../PLAN_ALARMA_EDI
 fija los límites y el [ToDo](../TODO.md) registra el estado operativo. Ningún escenario
 descrito aquí autoriza una ejecución, un cambio de permisos ni una publicación.
 
+## 23 de diciembre: un HTTP 200 no demuestra persistencia
+
+En las altas del sábado 26 y domingo 27 hubo respuesta HTTP 200 al POST,
+pero la relectura no encontró el día. No se conservó la respuesta de aplicación.
+En adelante distinguir HTML, redirección, error o éxito declarado de la acción
+y respuesta no concluyente. No volcar mensajes ni datos del panel. Solo la
+relectura coincidente permite confirmar el alta. Una orden de verificación
+con resultado «sin cambios» no es una publicación.
+
 ## 23 de diciembre: cobertura no equivale a coincidencia
 
 El [informe](https://github.com/gpersal/diocese-automation/actions/runs/51321504382)

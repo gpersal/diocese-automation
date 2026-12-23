@@ -4,7 +4,18 @@ import { createDay, unchanged, validatePost, preflight, filterFreeDates, run, ca
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { mismatch } from "../scripts/armado_confirmado.mjs";
+import { mismatch, actionDiagnostic } from "../scripts/armado_confirmado.mjs";
+
+test("diagnóstico de alta distingue resultado de acción sin revelar datos ni asumir persistencia", () => {
+  const headers = {"content-type":"text/x-component; charset=utf-8"};
+  const root = '0:{"a":"$@2"}\n1:{"error":"otra sección"}\n';
+  assert.equal(actionDiagnostic(headers,root+'2:{"success":false,"message":"privado"}'),"error_accion");
+  assert.equal(actionDiagnostic(headers,root+'2:E{"digest":"privado"}'),"excepcion_accion");
+  assert.equal(actionDiagnostic(headers,root+'2:{"ok":true}'),"exito_declarado");
+  assert.equal(actionDiagnostic(headers,root),"sin_indicador");
+  assert.equal(actionDiagnostic({"content-type":"text/html"},"privado"),"html");
+  assert.equal(actionDiagnostic({"content-type":"application/json"},'{"error":"privado"}'),"error_accion");
+});
 
 test("relectura distingue un día ausente, datos incompletos y discrepancia literal",()=>{
   const actual = {...day,gospel:day.gospel.reference,saint:day.saint.name};

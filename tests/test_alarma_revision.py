@@ -81,7 +81,7 @@ class PrivateReview(unittest.TestCase):
             self.assertEqual([x["status"] for x in items if x["kind"] == "santos"], [expected])
 
     def test_christmas_uses_long_form_and_template_never_a_person(self):
-        for name in ("Navidad", "Navidad del Señor", "Natividad del Señor", "Solemnidad de la Natividad del Señor",
+        for name in ("Navidad", "Natividad", "Navidad del Señor", "Natividad del Señor", "Solemnidad de la Natividad del Señor",
                      "Fiesta de la Natividad de Nuestro Señor Jesucristo"):
             with self.subTest(name=name):
                 args = self.christmas(name)
