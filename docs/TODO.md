@@ -4,6 +4,12 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 
 ## 2026-12-23: órdenes del fin de semana
 
+- [x] Firefox: el calendario del 26 seguía indicando «Día sin registros».
+  Mateo 10, 17-22 coincidió una vez; de tres Esteban, uno era el Protomártir.
+  Simulación local del envío con ocho campos: un rechazo explícito con HTTP 200
+  ya no conserva un acuse positivo. 16 pruebas de armado correctas. El rechazo
+  simulado no identifica la causa del fallo real.
+
 - [x] [Única confirmación del sábado desde Firefox](https://github.com/gpersal/diocese-automation/actions/runs/51371697368):
   HTTP 200, sin indicador de aplicación, fecha ausente al releer. Sin relevo.
   Se añadió clasificación de avisos visibles y conteo por evento de POST

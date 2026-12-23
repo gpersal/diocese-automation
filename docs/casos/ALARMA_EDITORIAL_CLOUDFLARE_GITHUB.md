@@ -14,6 +14,12 @@ y respuesta no concluyente. No volcar mensajes ni datos del panel. Solo la
 relectura coincidente permite confirmar el alta. Una orden de verificación
 con resultado «sin cambios» no es una publicación.
 
+La [prueba del 26](https://github.com/gpersal/diocese-automation/actions/runs/51371697368)
+no dio indicador de aplicación. En un servidor local se reprodujo un HTTP 200
+con un rechazo ficticio: el escritor conservaba el acuse HTTP positivo. Un error
+explícito del formulario o de la acción invalida ahora ese acuse; se conserva
+la relectura sin repetir el envío. No atribuir al panel el error simulado.
+
 ## 23 de diciembre: cobertura no equivale a coincidencia
 
 El [informe](https://github.com/gpersal/diocese-automation/actions/runs/51321504382)

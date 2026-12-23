@@ -195,6 +195,10 @@ export function actionDiagnostic(headers, body) {
   return "sin_indicador";
 }
 
+export function rejectsAction(code) {
+  return /^(?:validacion(?:_|$)|duplicado$|acceso$|error_panel$|error_accion$|excepcion_accion$)/.test(code);
+}
+
 // The context always denies mutations. This page may forward exactly one validated create.
 async function submit(page, button, day, base, state) {
   const url = createUrl(day.date);
@@ -220,8 +224,10 @@ async function submit(page, button, day, base, state) {
       if ([307,308].includes(response.status())) return await route.abort();
       try {
         const body = await response.body();
-        console.log(day.date, "respuesta de alta", body.length > 524288 ? "extensa" :
-          actionDiagnostic(response.headers(), body.toString("utf8")));
+        const code = body.length > 524288 ? "extensa" :
+          actionDiagnostic(response.headers(), body.toString("utf8"));
+        if (rejectsAction(code)) state.ack = false;
+        console.log(day.date, "respuesta de alta", code);
       } catch { console.log(day.date, "respuesta de alta no clasificable"); }
       return await route.fulfill({ response });
     } finally { await response.dispose(); }
@@ -234,7 +240,9 @@ async function submit(page, button, day, base, state) {
     const response = await completed;
     if (response && state.sent) {
       await response.finished().catch(()=>{});
-      console.log(day.date, "formulario tras alta", await formDiagnostic(page).catch(()=>"no_disponible"));
+      const code = await formDiagnostic(page).catch(()=>"no_disponible");
+      if (rejectsAction(code)) state.ack = false;
+      console.log(day.date, "formulario tras alta", code);
     }
   } finally { await page.unroute("**/*", gate); }
 }

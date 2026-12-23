@@ -4,7 +4,7 @@ import { createDay, unchanged, validatePost, preflight, filterFreeDates, run, ca
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { mismatch, actionDiagnostic } from "../scripts/armado_confirmado.mjs";
+import { mismatch, actionDiagnostic, rejectsAction } from "../scripts/armado_confirmado.mjs";
 
 test("diagnóstico de alta distingue resultado de acción sin revelar datos ni asumir persistencia", () => {
   const headers = {"content-type":"text/x-component; charset=utf-8"};
@@ -15,6 +15,10 @@ test("diagnóstico de alta distingue resultado de acción sin revelar datos ni a
   assert.equal(actionDiagnostic(headers,root),"sin_indicador");
   assert.equal(actionDiagnostic(headers,root+'2:{"message":"Ya existe una fecha privada"}'),"duplicado");
   assert.equal(actionDiagnostic(headers,root+"2:false"),"error_accion");
+  assert.equal(rejectsAction(actionDiagnostic(headers,root+'2:{"message":"Título inválido"}')),true);
+  assert.equal(rejectsAction("excepcion_accion"),true);
+  assert.equal(rejectsAction("exito_declarado"),false);
+  assert.equal(rejectsAction("sin_indicador"),false);
   assert.equal(actionDiagnostic({"content-type":"text/html"},"privado"),"html");
   assert.equal(actionDiagnostic({"content-type":"application/json"},'{"error":"privado"}'),"error_accion");
 });
