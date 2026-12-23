@@ -33,9 +33,9 @@ try{
  const month=page.getByRole("button",{name:/^[a-z]+ 202[56]$/i});
  for(let i=0;i<12 && !/diciembre 2025/i.test(await month.innerText());i++){
  const name=await month.innerText();
- const prev=page.locator('main button').first();
+ const prev=month.locator('xpath=preceding::button[1]');
  stage='historial '+i;
- if(!await prev.evaluate(el=>!el.form && !el.innerText.trim() && el.parentElement.innerText.includes('202'))) throw Error();
+ if(!await prev.evaluate(el=>!el.form && !el.innerText.trim() && el.closest('main section') !== null)) throw Error();
  await prev.click();
  await page.getByRole("button",{name,exact:true}).waitFor({state:"hidden"});
  }
@@ -46,6 +46,6 @@ try{
  await page.getByText(d+' de diciembre de 2025',{exact:true}).waitFor();
  const title=await page.locator('main h4:visible').innerText();
  console.log(d,/octava.*navidad/i.test(title)?'octava':/sagrada familia/i.test(title)?'familia':'otro');
- await page.getByRole("button",{name:String(d),exact:true}).click();
+ await page.keyboard.press('Escape');
  }
 }catch{console.log('incompleto',stage);process.exitCode=1}finally{await browser.close()}

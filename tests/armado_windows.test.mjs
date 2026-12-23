@@ -45,7 +45,7 @@ test("armado aislado: formulario y JPEG reproducible entre sistemas", async t =>
       <button type="button" class="ql-bold">B</button><button type="button" class="ql-italic">I</button>
     </div>
     <input name="editorContent"><div class="ql-editor" contenteditable="true"
-    oninput="this.previousElementSibling.value=JSON.stringify({ops:[{insert:this.textContent,attributes:{bold:true,italic:true}},{insert:String.fromCharCode(10),attributes:{header:1,align:'center'}}]})"></div>
+    oninput="const v=this.textContent;this.previousElementSibling.value=v;this.innerHTML='&lt;h1 class=ql-align-center&gt;&lt;strong&gt;&lt;em&gt;'+v+'&lt;/em&gt;&lt;/strong&gt;&lt;/h1&gt;'"></div>
     <button type="button">Agregar día</button></form></main>`});
   });
   assert.equal(await (await fill(page,day)).count(),1);

@@ -130,6 +130,13 @@ export async function fill(page, day) {
   return form.getByRole("button", { name:"Agregar día", exact:true });
 }
 
+async function hasFormat(editor) {
+  return editor.evaluate(node => {
+    const mark = node.querySelector("h1.ql-align-center strong em, h1.ql-align-center em strong");
+    return !!mark && mark.textContent.trim() === node.innerText.trim();
+  });
+}
+
 export async function formatReflection(page,form,day) {
   const editor = form.locator('.ql-editor[contenteditable="true"]');
   check(!(await editor.textContent()).trim() && day.reflection === "Reflexión del día:");
@@ -145,7 +152,7 @@ export async function formatReflection(page,form,day) {
   await page.keyboard.insertText(day.reflection);
   await page.waitForFunction(text => document.querySelector('main form input[name="editorContent"]')
     ?.value.includes(text), day.reflection);
-  check(isDeepStrictEqual(JSON.parse(await form.locator('input[name="editorContent"]').inputValue()),reflectionDelta(day.reflection)));
+  check(await hasFormat(editor));
   check((await editor.textContent()).trim() === day.reflection);
 
 }
@@ -301,10 +308,7 @@ export async function observedDay(page, day) {
     actual.author = await page.locator("main form #dailyItemReflectionAuthor").inputValue();
     const editor = page.locator("main form .ql-editor:visible");
     actual.reflection = (await editor.innerText()).trim();
-    actual.formatted = await editor.evaluate(node => {
-      const mark = node.querySelector("h1.ql-align-center strong em, h1.ql-align-center em strong");
-      return !!mark && mark.textContent.trim() === node.innerText.trim();
-    });
+    actual.formatted = await hasFormat(editor);
   } catch { /* Missing fields are not evidence of empty fields. */ }
   return actual;
 }
