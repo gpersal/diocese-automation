@@ -13,6 +13,10 @@ test("un filtro sin cambio de URL requiere respuesta o resultado positivo y cont
   assert.equal(confirmedFilter({ ...empty, count: 1, matched: true, changed: false }), false);
 });
 
+test("buscar Becket por apellido antes que por cargo", () => {
+  assert.equal(orderedQueries("santos", [{ identity: "SANTO TOMAS BECKET, Arzobispo y Mártir" }])[0], "Becket");
+});
+
 test("la plantilla de Navidad se busca con los dos nombres aprobados", () => {
   assert.deepEqual(orderedQueries("santos", [{ identity: "Navidad del Señor" }]), ["Navidad", "Natividad"]);
 });

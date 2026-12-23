@@ -69,6 +69,14 @@ El permiso para el ensayo con un aviso piloto ya se utilizó; no habilita envío
 incluidos espacios y sufijo; el de un santo, su nombre literal en el panel. Las claves
 normalizadas sirven para buscar, no sustituyen esos identificadores. Buscar por pasaje
 no basta para escoger entre [variantes de ilustración](specs/revision_anticipada_dios_hoy.spec.md#citas-y-variantes-editoriales).
+
+**Nombres y plantillas.** Buscar primero por el nombre anterior a la coma.
+Para comparar, ignorar mayúsculas, tildes y sufijos de cargos reconocidos,
+incluso compuestos. Conservar apellidos, lugares y calificativos desconocidos.
+No añadir excepciones por fecha para diferencias de cargo. En Navidad separar
+el rango litúrgico de la celebración. Si dos identificadores del panel coinciden
+con la misma clave, no elegir el primero: pedir revisión.
+
 La [vista privada](runbook/REVISION_PRIVADA.md) reutiliza las imágenes actuales y registra
 la decisión por fecha. Solo «Confirmar y crear» solicita el alta. El sufijo de la
 cita identifica la edición del tiempo litúrgico cuando existe. La [revisión del

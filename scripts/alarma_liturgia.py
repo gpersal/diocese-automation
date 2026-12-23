@@ -279,9 +279,7 @@ def template_for(target, info):
     if (source == "plantilla_navidad" and info.get("season") == CHRISTMAS
             and info.get("title") == "Navidad del Señor" and not info.get("reason")):
         label = "Navidad del Señor"
-        aliases = ("Navidad", label, "Natividad del Señor", "Natividad de Nuestro Señor Jesucristo",
-                   "Natividad de Nuestro Señor Jesús")
-        return label, {saint_key(name): saint_key(label) for name in aliases}
+        return label, {saint_key(label): saint_key(label)}
     return "", {}
 
 

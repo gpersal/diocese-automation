@@ -49,6 +49,7 @@ class AdventTest(unittest.TestCase):
         self.assertEqual(saint_observance(dict(row, celebration="Los Santos Inocentes, mártires / San Juan")), "ambiguo")
         _, aliases = template_for("2026-12-25", {"season":"Tiempo de Navidad", "title":"Navidad del Señor"})
         self.assertIn(saint_key("Natividad de Nuestro Señor Jesús"), aliases)
+        self.assertIn(saint_key("Natividad de Nuestro Señor Jesucristo"), aliases)
         self.assertNotIn(saint_key("Natividad de la Virgen María"), aliases)
 
     def test_seven_days_and_exact_sunday_evidence(self):
@@ -202,6 +203,13 @@ def fixture(target, season, heading, name="", history=()):
 
 
 class SeasonsTest(unittest.TestCase):
+    def test_identity_ignores_complete_roles_not_distinctive_names(self):
+        for role in ("Arzobispo y Mártir", "Obispo, Mártir y Doctor de la Iglesia", "Presbítero"):
+            self.assertEqual(saint_key("San Ejemplo, " + role), saint_key("San Ejemplo"))
+        self.assertNotEqual(saint_key("San Ejemplo, de Lima"), saint_key("San Ejemplo"))
+        for name in ("Natividad de San Juan Bautista", "Domingo de Navidad", "Octava de Navidad"):
+            self.assertNotEqual(saint_key(name), saint_key("Navidad"))
+
     def test_explicit_weeks_and_portal_labels(self):
         cases = [
             ("2026-01-14", "I Tiempo Ordinario", "14 enero, miércoles. I Sem. del TO, Feria, Verde",

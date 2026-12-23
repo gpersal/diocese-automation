@@ -117,6 +117,17 @@ test("identidad literal, miniatura y cobertura antes de abrir el formulario", ()
   assert.ok(!unchanged(day,{...inventory,santos:inventory.santos.concat(inventory.santos)}));
 });
 
+test("clic interceptado antes del POST no equivale a guardado sin confirmar", async () => {
+  const stages = [];
+  const result = await createDay(null,day,base,inventory,{
+    readDay:async()=>({status:"faltante",gospel:[],saint:[]}),fill:async()=>{},
+    submit:async()=>{ throw Error("click intercepted"); },
+    verify:async()=>{ stages.push("verify"); },
+  }, stage=>stages.push(stage));
+  assert.equal(result,"no_verificado");
+  assert.deepEqual(stages,["validacion_envio"]);
+});
+
 test("no sobrescribe, no reintenta, no anuncia creación sin releer", async () => {
   for (const [status,ack,reads,expected] of [
     ["presente",true,true,"existente"],["ambiguo",true,true,"no_verificado"],

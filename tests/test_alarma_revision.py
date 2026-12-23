@@ -70,8 +70,19 @@ class PrivateReview(unittest.TestCase):
         panel["coverage"]["santos"]["expected_total"] = len(panel["santos"])
         return args
 
+    def test_becket_aci_role_does_not_hide_surname(self):
+        args = inputs(("2026-12-29", "Tiempo de Navidad",
+                       "29 de diciembre, martes. Día 5° Octava de Navidad, Feria, Blanco"),
+                      ["Lucas 2, 22-35"], "Lc 2,22-35")
+        args[2]["items"][0]["candidates"] = [{"name": "SANTO TOMAS BECKET, Arzobispo y Mártir"}]
+        for name, expected in (("Santo Tomás Becket", "encontrado"), ("Santo Tomás de Aquino", "sin_verificar")):
+            args[3]["santos"][0]["name"] = name
+            items = review(*args)[0]["days"][0]["catalogue"]
+            self.assertEqual([x["status"] for x in items if x["kind"] == "santos"], [expected])
+
     def test_christmas_uses_long_form_and_template_never_a_person(self):
-        for name in ("Navidad", "Navidad del Señor", "Natividad del Señor"):
+        for name in ("Navidad", "Navidad del Señor", "Natividad del Señor", "Solemnidad de la Natividad del Señor",
+                     "Fiesta de la Natividad de Nuestro Señor Jesucristo"):
             with self.subTest(name=name):
                 args = self.christmas(name)
                 report, private = review(*args)

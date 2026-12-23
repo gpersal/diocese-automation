@@ -2,6 +2,21 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## 2026-12-23: armado del 25 y 26 y selección de fichas
+
+- [x] Distinguir clic interrumpido antes del POST de guardado no confirmado.
+  En ambas órdenes se interceptó la solicitud validada, no se acreditó la
+  persistencia. No reenviar. Véase el [caso](casos/ALARMA_EDITORIAL_CLOUDFLARE_GITHUB.md).
+- [x] [Alarma 06:30](https://github.com/gpersal/diocese-automation/actions/runs/51321504382):
+  7/7 con cobertura técnica, 5/7 con imagen de santo. El 25 y el 29 no hubo
+  selección. Separamos nombre y cargos compuestos, sin excepción para Becket.
+  La plantilla navideña se compara por celebración, sin enumerar nombres completos.
+  Pruebas locales con inventarios simulados, incluidos homónimos y duplicados.
+  Pasaron 211 pruebas Python y 66 JS; 3 omitidas por falta de GNU timeout.
+  Solo cambia el procesamiento en GitHub, sin despliegue de Cloudflare.
+- [ ] Comprobar en la próxima alarma el nombre literal de Becket y la selección
+  de Navidad. No confundir la prueba local con confirmación del catálogo real.
+
 ## 2026-12-23: video recuperado y regresión de Guardar
 
 - [x] Los cuatro disparos de Colombia llegaron a Guardar y Selenium rechazó el clic:
@@ -91,7 +106,7 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
   cotejar ACI aunque falte la lectura, sin autorizar el armado por esa vía.
   Ordo real en Chromium local: 29, 30 y 31 con cita, título y blanco.
   Pruebas: 203 Python y 59 JS aprobadas; 3 de GNU timeout omitidas en Mac.
-- [ ] Confirmar en la próxima alarma el cotejo real de Santo Tomás Becket.
+- [x] La alarma del 23 confirmó que Becket seguía sin coincidencia (seguimiento arriba).
   No se usó Browser Run ni se escribió en el panel para estas pruebas.
 - [x] Video: [GitHub 08:15](https://github.com/gpersal/diocese-automation/actions/runs/51066821226)
   pulsó Guardar, pero el [22 público](https://diocesisdeneiva.org/pastoral/espiritualidad/evangelio-del-dia?date=2026-12-22)

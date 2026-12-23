@@ -5,6 +5,16 @@ Este documento explica las decisiones. El [plan de la alarma](../PLAN_ALARMA_EDI
 fija los límites y el [ToDo](../TODO.md) registra el estado operativo. Ningún escenario
 descrito aquí autoriza una ejecución, un cambio de permisos ni una publicación.
 
+## 23 de diciembre: cobertura no equivale a coincidencia
+
+El [informe](https://github.com/gpersal/diocese-automation/actions/runs/51321504382)
+registró dos fechas sin selección y ninguna ficha seleccionada sin imagen.
+Antes de investigar la descarga, comprobar el nombre literal. En vez de añadir
+una variante por ficha, distinguir el rango de la celebración («Solemnidad»)
+de su identidad («Natividad del Señor»). Para el 29 buscar por apellido
+Becket y no confundir «Arzobispo y Mártir» con un apellido. La prueba
+local con «Santo Tomás Becket» no demuestra el nombre almacenado en el panel.
+
 ## 22 de diciembre: intentar guardar no significa haber creado
 
 Las órdenes posteriores del [25](https://github.com/gpersal/diocese-automation/actions/runs/51132762150)
@@ -15,6 +25,12 @@ Dos consultas posteriores por fecha mostraron ambas libres. No inferir que
 la red falló ni que bastaría con repetir el POST. Registrar el estado HTTP y
 la categoría del fallo sin exponer la respuesta. Verificar en una pestaña
 limpia para no competir con la navegación del formulario.
+
+En dcfbd26, un clic interceptado antes de generar el POST habría dado
+«no_verificado». Ambas órdenes dieron «guardado_no_confirmado»: el indicador
+se activaba después de validar el POST pero antes de enviarlo al servidor.
+La [comprobación posterior](https://github.com/gpersal/diocese-automation/actions/runs/51135433027)
+no encontró las fechas. No confundir un intento local con recepción en destino.
 
 El 27 mostró otro riesgo: la ficha elegida puede cambiar de uso mientras
 aparece una variante nueva. Volver a buscar el pasaje completo, conservar los

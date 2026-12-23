@@ -17,7 +17,9 @@ export function searchTerms(kind, value) {
     const standard = passage.replace(/[–—]/g, "-").replace(/\s*,\s*/g, ", ");
     return [...new Set([standard, standard.replace(/\s/g, ""), standard.split(", ").at(-1)])];
   }
-  const words = value.match(/[\p{L}]+/gu)?.filter(word =>
+  // Search by the name first. Full identity and ambiguity are checked against the inventory.
+  const name = value.split(",", 1)[0];
+  const words = name.match(/[\p{L}]+/gu)?.filter(word =>
     word.length > 3 && !/^(santa|santo|beato|beata|fiesta|señora|virgen|nuestra|papa|viuda|mártir|obispo|presbítero|abad|religiosa|religioso|fundadora)$/i.test(word),
   ).slice(-2).reverse().map(word => word[0].toUpperCase() + word.slice(1).toLowerCase()) || [];
   return [...new Set(words.flatMap(word => [word, word.normalize("NFD").replace(/\p{Diacritic}/gu, "")]))];

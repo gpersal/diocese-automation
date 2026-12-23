@@ -117,19 +117,27 @@ def normalize_text(value):
     return re.sub(r"[^a-z0-9]+", " ", value).strip()
 
 
+ROLE = (r"papa|martir|virgen|(?:arz)?obispo|obispa|presbitero|religios[oa]|abad|abadesa|"
+        r"doctor de la iglesia|fundadora?|viud[ao]|diacono|sacerdote|evangelista|apostol")
+ROLE_LIST = re.compile(rf"(?:{ROLE})(?: (?:y |e )?(?:{ROLE}))*")
+# Require the whole dedication: a Sunday or the Nativity of Mary is not Christmas.
+CHRISTMAS_TEMPLATE = re.compile(
+    r"(?:(?:solemnidad|fiesta) (?:de (?:la )?)?)?(?:navidad|(?:navidad|natividad) "
+    r"(?:del |de (?:nuestro )?)(?:senor(?: jesu(?:s|cristo))?|jesu(?:s|cristo)))"
+)
+
+
 def saint_key(value):
     if not isinstance(value, str):
         return ""
     value = re.sub(r"\s*\(\d{4}\s*[-\u2013]\s*\d{4}\)\s*$", "", value)
-    # Drop known role suffixes, but keep other name qualifiers.
-    if "," in value:
-        name, suffix = value.rsplit(",", 1)
-        roles = {"papa", "martir", "virgen", "obispo", "obispa", "presbitero", "religioso", "religiosa",
-                 "abad", "abadesa", "doctor de la iglesia", "presbitero y doctor de la iglesia",
-                 "fundadora", "viuda"}
-        if normalize_text(suffix) in roles:
-            return normalize_text(name)
+    # Keep surnames, places and unrecognized qualifiers; remove only complete roles.
+    name, separator, suffix = value.partition(",")
+    if separator and name.strip() and ROLE_LIST.fullmatch(normalize_text(suffix)):
+        value = name
     key = normalize_text(value)
+    if CHRISTMAS_TEMPLATE.fullmatch(key):
+        return "navidad del senor"
     return SAINT_ALIASES.get(key, key)
 
 
