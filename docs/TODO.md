@@ -1099,3 +1099,11 @@ La ausencia del día no equivale a una ficha faltante. Para completar la prueba,
 - [x] Pruebas locales: 216 casos, 213 aprobados, 3 omitidos. Sagrada Familia en 2021, 2022, 2023, 2025, 2026 y 2030; San Juan en día laborable, San José, San Bartolomé, Semana Santa y memorias. Sin Browser Run ni escrituras en el panel.
 - [x] [Orden del lunes 28/12/2026](https://github.com/gpersal/diocese-automation/actions/runs/51619352862) del 24/12 a las 10:57 (Bogotá): HTTP 200 sin indicador concluyente. Relectura encontró el día; coincidieron Evangelio, santo, título, color y autor. Falló la comparación del texto de la reflexión antes del formato. El usuario confirmó visibilidad pública. No reenviar.
 - [ ] Distinguir en la interfaz día ausente de día encontrado con discrepancia. Diagnosticar diferencias de reflexión sin guardar el texto: no atribuirlas al formato ni asumir que HTTP 200 confirma por sí solo.
+
+## Selector de variantes tras volver a verificar
+
+- [x] Reproducir la preferencia por sufijo y el bloqueo de alternativas. Implementar en local el selector, miniatura inferior y confirmación de la ficha escogida.
+- [x] Validar con datos simulados: otra elección pese al sufijo, dos sin sufijo sin confirmar por defecto, comparación fija y rechazo de versiones obsoletas. 29 pruebas aprobadas. [Lecciones](casos/ALARMA_EDITORIAL_CLOUDFLARE_GITHUB.md) y [guía](runbook/REVISION_PRIVADA.md).
+- [x] Publicar el lector en GitHub y la bandeja diaria en Cloudflare (versión da763322-26f3-4d50-b41e-94d2acae599c). Sin ejecutar la alarma ni tocar el panel.
+- [ ] Comprobar en la próxima verificación real de una fecha libre con varias variantes. Una comparación guardada antes del cambio requiere volver a verificar para obtener las alternativas.
+- [ ] Separar reverificación y corrección de días existentes: permisos, contraste con el estado actual, confirmación explícita y relectura. No incluido en el selector.

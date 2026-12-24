@@ -136,7 +136,16 @@ export class Bandeja extends DurableObject {
         if (["ficha_no_coincide","sin_cambios","no_verificado"].includes(input.result)) {
           next.state = input.update || input.result === "sin_cambios" ? "revisar" : "reintentar";
           next.version = crypto.randomUUID();
-          if (input.update) next.update = input.update;
+          if (input.update) {
+            next.originalChoice = row.originalChoice || row.choice;
+            next.update = input.update;
+            if (input.update.alternatives) {
+              const prior = revisedDay(batch.days.find(d=>d.date===row.date),row).options.find(o=>o.key===row.choice);
+              const stillValid = row.update?.alternatives && [input.update.gospel,...input.update.alternatives]
+                .some(o=>Object.entries(o).every(([k,v])=>prior?.[k]===v));
+              next.choice = stillValid ? row.choice : input.update.recommended;
+            } else next.choice = next.originalChoice;
+          }
         } else next.state = "confirmada";
         this.save([next]);
         return { status: 200, body: "{}" };
@@ -150,7 +159,8 @@ export class Bandeja extends DurableObject {
         const gospel = day?.options.find(o => o.key === row.choice);
         if (!day || !gospel || !eligible(day) || row.saint !== day.saint.key) throw Error("orden");
         return { verifyOnly:row.state === "verificar", date: day.date, title: row.title ?? day.title, originalTitle:day.title, color: day.color, author: day.author,
-          season:day.season, originalReference:source.options.find(o=>o.key===row.choice).reference,
+          season:day.season, originalReference:source.options.find(o=>o.key===(row.originalChoice || row.choice)).reference,
+          ...(row.update?.alternatives ? {reviewed:true,variants:day.options.map(o=>o.detail)} : {}),
           reflection: day.reflection, gospel, saint: day.saint };
       });
       this.save(group.map(row => ({ ...row, backup, result: "procesando" })));
@@ -169,7 +179,7 @@ export class Bandeja extends DurableObject {
           const saved = decisions[day.date];
           const latest = revisedDay(day,saved);
           return { ...latest, title:saved?.title ?? latest.title, ready: publish ? eligible(latest) : ready(latest),
-            original:saved?.update && {gospel:day.options.find(o=>o.key===saved.choice),saint:day.saint},
+            original:saved?.update && {gospel:day.options.find(o=>o.key===(saved.originalChoice || saved.choice)),saint:day.saint},
             saved: saved && {
             version:saved.version,
             phase:saved.phase, backup:saved.backup,
@@ -259,7 +269,7 @@ export default {
       if (request.headers.get("Content-Type") !== "application/json") return result(415);
       const length = Number(request.headers.get("Content-Length"));
       if (!length || length > (pathname === "/api/semana" ? 900000 :
-          pathname === "/api/resultado" ? 110000 : 2048)) return result(413);
+          pathname === "/api/resultado" ? 360000 : 2048)) return result(413);
       const body = await request.arrayBuffer();
       if (body.byteLength !== length) return result(400);
       const signer = internal ? { REVISION_ORIGIN: origin, REVISION_DELIVERY_KEY: env.REVISION_WRITE_KEY,

@@ -47,7 +47,8 @@ export function ready(day) {
 }
 
 export function decision(batch, action, previous, actor, now) {
-  const day = batch?.days.find(item => item.date === action?.date);
+  const source = batch?.days.find(item => item.date === action?.date);
+  const day = source && revisedDay(source,previous);
   if (!day || !actor || batch.base !== bogota(now) || batch.run !== action.run ||
       (previous?.state ?? "") !== action.previous || previous?.state === "confirmada") return null;
   if (previous?.version && previous.version !== action.version) return null;
@@ -55,23 +56,38 @@ export function decision(batch, action, previous, actor, now) {
   if (!ready(day) || !["confirmada", "pendiente","verificar"].includes(action.state)) return null;
   if (action.state === "pendiente" && (previous || action.choice)) return null;
   if (action.state !== "pendiente" && !day.options.some(o => o.key === action.choice)) return null;
-  if (previous?.version && previous.choice !== action.choice) return null;
+  if (previous?.version && !previous.update?.alternatives && previous.choice !== action.choice) return null;
   if (action.title !== undefined && (action.state !== "confirmada" || !filled(action.title) ||
       /[<>\x00-\x1f]/.test(action.title))) return null;
   return { ...(action.title !== undefined ? {title:action.title.trim()} : {}), run: batch.run, date: day.date, state: action.state, choice: action.choice || "",
-    ...(previous?.update ? {update:previous.update} : {}),
+    ...(previous?.update ? {update:previous.update, originalChoice:previous.originalChoice || previous.choice} : {}),
     saint: day.saint.key, actor, at: now.toISOString() };
 }
 
 export function revisedDay(day, row) {
   if (!row?.update) return day;
   const {gospel, saint} = row.update;
+  if (row.update.alternatives) {
+    const options = [gospel,...row.update.alternatives].map(o=>({...o,key:o.detail,literal:true}));
+    return {...day, options, saint:{...day.saint,...saint}, recommended:row.update.recommended,
+      comparison:gospel, seasonal:!!row.update.recommended};
+  }
   // Only the locked choice was refreshed. Other email variants are stale.
   const options = day.options.filter(o => o.key === row.choice).map(o => ({...o,...gospel}));
   return {...day, saint:{...day.saint,...saint}, options};
 }
 
 export function validUpdate(value) {
+  if (value?.alternatives) {
+    const {gospel, saint, alternatives, recommended} = value;
+    if (Object.keys(value).length !== 4 || !Array.isArray(alternatives) ||
+        !alternatives.length || alternatives.length > 5) return false;
+    const cards = [gospel,...alternatives];
+    return cards.every(g=>g?.detail && validUpdate({gospel:g,saint})) &&
+      new Set(cards.map(g=>g.detail)).size === cards.length &&
+      new Set(cards.map(g=>g.reference)).size === cards.length &&
+      (recommended === "" || cards.some(g=>g.detail===recommended));
+  }
   if (!value || Object.keys(value).sort().join() !== "gospel,saint") return false;
   return ["gospel","saint"].every(kind => {
     const item = value[kind];

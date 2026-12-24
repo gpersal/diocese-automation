@@ -178,6 +178,7 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
     if (d.saint) d.saint.detail = "/espiritualidad/santos/42";
     for (const o of d.options) o.detail = "/espiritualidad/evangelios/43";
   }
+  data.days[3].options[0].reference="Juan 1, 1-18";
   const run = data.run;
   const first = data.days[5].options[0];
   first.reference = "Juan 1, 1 - 18";
@@ -271,7 +272,10 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   assert.equal((await send("/api/resultado",{ticket:checkTicket,date:item.date,result:"no_verificado"})).status,409);
   assert.equal((await send("/api/resultado",{...backup,date:item.date,result:"creado_verificado"})).status,409);
   const card = {image:"data:image/jpeg;base64,QUJD", contentHash:"a".repeat(64)};
-  const update = {gospel:{...card,name:"Nuevo",reference:"Juan 1, 1-18",detail:"/espiritualidad/evangelios/45"},
+  const alternate = {...card,name:"Solemnidad de la Navidad",reference:"Juan 1, 1-18",
+    image:first.image, detail:first.detail};
+  const update = {alternatives:[alternate],recommended:"/espiritualidad/evangelios/45",
+    gospel:{...card,name:"Nuevo",reference:"Juan 1, 1-18 - Navidad",detail:"/espiritualidad/evangelios/45"},
     saint:{...card,name:"Nombre actualizado",reference:""}};
   assert.equal((await send("/api/resultado",{...backup,date:item.date,
     result:"ficha_no_coincide",update})).status,200);
@@ -280,7 +284,7 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   assert.equal(refreshed.options[0].image,card.image);
   assert.equal(refreshed.saved.state,"revisar");
   assert.equal(refreshed.ready,true);
-  assert.deepEqual(refreshed.options.map(o=>o.detail),[update.gospel.detail]);
+  assert.deepEqual(refreshed.options.map(o=>o.detail),[update.gospel.detail,alternate.detail]);
   assert.equal(refreshed.original.gospel.detail,first.detail);
   assert.equal((await decide("confirmada",{previous:"revisar",version:refreshed.saved.version,
     choice:target.options[1].key})).status,409);
@@ -289,6 +293,14 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   await page.getByText("Comparación con el correo").waitFor();
   assert.match(await page.locator("#detail").innerText(),/miniatura/);
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
+  const selector = page.locator("#gospel-variant");
+  assert.equal(await selector.inputValue(),update.recommended);
+  const preview = page.locator("#detail dd").filter({has:selector});
+  assert.equal(await preview.locator("img").getAttribute("src"),card.image);
+  await selector.selectOption(alternate.detail);
+  assert.equal(await preview.locator("img").getAttribute("src"),alternate.image);
+  assert.match(await preview.innerText(),/Solemnidad de la Navidad/);
+  assert.equal(await page.locator(".comparison img").nth(1).getAttribute("src"),card.image);
   await page.click("#confirm");
   assert.match(await page.locator("#selection").innerText(),/Nombre actualizado/);
   assert.equal((await decide("confirmada",{previous:"revisar",version:"anterior"})).status,409);
@@ -303,8 +315,8 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   assert.equal(confirmed.days[0].title,"Fiesta de prueba corregida");
   assert.equal(confirmed.days[0].verifyOnly,false);
   assert.equal(confirmed.days[0].saint.name,update.saint.name);
-  assert.equal(confirmed.days[0].gospel.image,card.image);
-  assert.equal(confirmed.days[0].gospel.detail,update.gospel.detail);
+  assert.equal(confirmed.days[0].gospel.image,alternate.image);
+  assert.equal(confirmed.days[0].gospel.detail,alternate.detail);
   const retry = {ticket:latest(), protocol:2};
   assert.equal((await send("/api/relevo",retry)).status,200);
   const second = await (await send("/api/tomar",{...retry,backup:true})).json();
@@ -316,6 +328,19 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   assert.match(await page.locator("#detail").innerText(),/segunda máquina.*no se envió el alta/);
   assert.equal(await page.locator("#refresh").isEnabled(),true);
   assert.equal(await page.locator("#confirm").isEnabled(),false);
+  const single = data.days[3];
+  const lookup = {date:single.date,choice:single.options[0].key,previous:""};
+  assert.equal((await post("/api/decision",editor,{run,items:[lookup],state:"verificar",publish:false})).status,200);
+  assert.equal((await send("/api/tomar",{ticket:latest(),protocol:2})).status,200);
+  const untagged = {...update,recommended:"",gospel:{...update.gospel,reference:"Juan 1,1-18"}};
+  assert.equal((await send("/api/resultado",{ticket:latest(),date:single.date,
+    result:"ficha_no_coincide",update:untagged})).status,200);
+  await page.reload();
+  await page.locator("nav button").nth(3).click();
+  assert.equal(await selector.inputValue(),"");
+  assert.equal(await page.locator("#confirm").isDisabled(),true);
+  await selector.selectOption(alternate.detail);
+  assert.equal(await page.locator("#confirm").isEnabled(),true);
   const other = data.days[6];
   const newItem = {date:other.date,choice:other.options[0].key,previous:""};
   assert.equal((await post("/api/decision",editor,{...body,items:[newItem],publish:true})).status,200);

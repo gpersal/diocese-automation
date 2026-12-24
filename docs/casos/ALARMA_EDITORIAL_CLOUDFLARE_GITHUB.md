@@ -304,4 +304,23 @@ original para el cotejo de la Sagrada Familia. La Octava de Navidad no es Pascua
 
 Corrección: el campo interno del editor no equivale al Delta enviado. Antes del envío
 validar el formato visible del encabezado; al interceptar la orden, comprobar el Delta.
-El santo no sustituye al día litúrgico: «Sábado de la Octava de Navidad» sin sufijo.
+Criterio histórico superado: para el 26/12/2026 corresponde «Fiesta de San Esteban,
+protomártir». Véase [precedencia y títulos](../liturgia/TIEMPOS_LITURGICOS_Y_TITULOS.md).
+
+## Jueves 31/12/2026: una variante apareció después del correo
+
+El correo mostraba la ficha de la solemnidad (Juan 1, 1-18). Al verificar,
+el catálogo también ofrecía la variante con sufijo Navidad. El lector devolvía
+solo la preferida; la bandeja restringía la aprobación a la clave anterior.
+No era un fallo de Gmail ni una cita duplicada. Recomendación, identidad de
+ficha y decisión editorial deben tratarse por separado.
+
+Cambio local: cotejar el pasaje, conservar referencias literales e identificadores
+de las opciones vigentes, comprobar la versión y respetar la elección al preparar
+la orden. La comparación histórica no debe cambiar al alternar la vista previa.
+Si no hay evidencia suficiente no se debe inferir que falta la ficha.
+
+Pruebas: ejecutar las de interfaz desde su carpeta, no desde la raíz (el simulador
+resuelve allí sus dependencias). 29 pruebas locales aprobadas con Chromium,
+catálogo, bandeja y órdenes simuladas. Sin escrituras reales ni Browser Run.
+No demuestra rendimiento en producción. Ver [guía](../runbook/REVISION_PRIVADA.md).

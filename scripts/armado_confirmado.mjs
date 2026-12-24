@@ -31,9 +31,13 @@ const passage = s => norm(s).replace(/^san\s+/,"")
   .replace(/^mateo/,"mt").replace(/^lucas/,"lc").replace(/^juan/,"jn").replace(/^marcos/,"mc")
   .replace(/^([a-z]+),/,"$1");
 
+function variants(day, inventory) {
+  const reference = passage(day.originalReference || day.gospel.reference);
+  return inventory.evangelios.filter(r => r.reference_literal && passage(r.reference) === reference);
+}
+
 export function currentRows(day, inventory) {
   const season = period(day.season);
-  const reference = passage(day.originalReference || day.gospel.reference);
   const sunday = new Date(day.date+"T12:00:00Z").getUTCDay() === 0;
   const selected = {};
   for (const kind of ["evangelios","santos"]) {
@@ -44,15 +48,14 @@ export function currentRows(day, inventory) {
     if (!inventory.coverage[kind].complete || original.length > 1 || (!original.length && !(gospel && season))) return null;
     let row = original[0];
     if (gospel && season) {
-      const same = rows.filter(r => r.reference_literal && passage(r.reference) === reference);
+      const same = variants(day, inventory);
       const tagged = same.filter(r => period(r.reference) === season);
-      if (tagged.length > 1) return null;
-      if (tagged.length === 1) row = tagged[0];
-      else if (same.some(r=>period(r.reference))) return null;
-      else if (!same.includes(row)) {
-        if (same.length !== 1) return null;
-        row = same[0];
-      }
+      if (!same.length || same.length > 6) return null;
+      if (day.reviewed && same.includes(row)) {
+        // An explicit selection takes priority over the seasonal recommendation.
+      } else if (tagged.length === 1) row = tagged[0];
+      else if (same.length === 1 && period(same[0].reference)) return null;
+      else if (!same.includes(row)) row = same[0];
     } else if (!gospel && sunday && season==="navidad") {
       const family = rows.filter(r=>/^(?:fiesta de )?(?:la )?sagrada familia(?: de jesus, maria y jose)?$/.test(norm(r.name)));
       const christmas = rows.filter(r=>/^domingo (?:del tiempo de |de |del tiempo |)navidad$/.test(norm(r.name)));
@@ -81,11 +84,29 @@ export function refreshCards(day, inventory) {
       image:row.preview, contentHash:row.content_hash, detail:row.detail_path
     };
   }
+  const matches = variants(day,inventory);
+  if (matches.length > 1) {
+    update.alternatives = [];
+    for (const r of matches) {
+      if (r === selected.evangelios) continue;
+      if (!r.title || !r.content_hash || !r.preview || !r.reference ||
+          r.detail_path !== "/espiritualidad/evangelios/"+r.admin_id ||
+          inventory.evangelios.filter(other=>other.reference===r.reference).length !== 1) return null;
+      update.alternatives.push({name:r.title, reference:r.reference, image:r.preview,
+        contentHash:r.content_hash, detail:r.detail_path});
+    }
+    update.recommended = matches.filter(r=>period(r.reference) === period(day.season)).length === 1
+      ? matches.find(r=>period(r.reference) === period(day.season)).detail_path : "";
+  }
   return update;
 }
 
 export function unchanged(day, inventory) {
   const update = refreshCards(day, inventory);
+  if (update && (day.variants || update.alternatives)) {
+    const details = [update.gospel,...(update.alternatives || [])].map(r=>r.detail).sort();
+    if (!isDeepStrictEqual(details,day.variants?.slice().sort())) return false;
+  }
   return !!update && ["gospel","saint"].every(kind =>
     Object.entries(update[kind]).every(([k,v]) => (day[kind][k] ?? "") === v));
 }
@@ -470,7 +491,7 @@ export async function run({ api = control, probe = probeLogin, output = process.
     inventory = await readPanelIndex(page, { maxItems:10000, readAttempts:2 });
     stage = "miniaturas";
     await readPreviewDetails(page, inventory, free.flatMap(d =>
-      Object.values(currentRows(d,inventory) || {}).map(row=>row.detail_path)));
+      [...Object.values(currentRows(d,inventory) || {}), ...variants(d,inventory).slice(0,6)].map(row=>row.detail_path)));
     stage = "orden";
     for (const day of free) {
       if (!pending.has(day)) continue;

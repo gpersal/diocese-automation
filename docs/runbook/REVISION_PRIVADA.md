@@ -142,9 +142,23 @@ no equivale a confirmar. También se vuelve a cotejar al confirmar directamente.
 Si se identifica la misma ficha con cambios, la bandeja muestra la versión
 del correo y la actual, con categorías (cita, título, nombre, miniatura, texto
 visible). El enlace abre la ficha actual, no una copia histórica. Revisar el
-texto allí. Se conserva la elección de variante. Volver a confirmar expresamente
+texto allí. Volver a confirmar expresamente
 la nueva versión en la misma bandeja, sin esperar otro correo. Si vuelve a cambiar,
 se pide otra aprobación. Una pestaña desactualizada no puede aprobar esa versión.
+
+**Selector tras verificar (interfaz diaria).**
+En una fecha libre, si aparecen varias fichas verificables de la misma cita,
+la comparación superior permanece fija. En «Evangelio del día», el selector
+actualiza la miniatura inferior, el título, la cita literal y el enlace.
+Una coincidencia única con el sufijo del tiempo se recomienda sin ocultar
+las alternativas. Sin coincidencia única, elegir expresamente si no se
+conserva una decisión previa vigente. No se ofrece búsqueda libre: si ninguna
+sirve, dejar sin confirmar. La selección local no guarda el día. Revisar el
+resumen antes de confirmar. El correo no se regenera.
+
+Límites: hasta seis variantes por fecha; si no se pueden validar todas las
+fichas necesarias, no forzar el alta. El lector comparte el presupuesto de
+21 rutas y 65 segundos entre las fechas. No habilita editar días existentes.
 
 Si no se acredita identidad, unicidad, imagen o contenido, verificar de nuevo;
 no sustituir por otra ficha. Si se eliminó la ficha, hace falta otra propuesta.

@@ -10,7 +10,7 @@ const full = iso => date(iso, { dateStyle: "long" });
 const run = new URLSearchParams(location.search).get("revision");
 const choices = new Map();
 const selected = new Set();
-const choiceFor = day => day.saved?.choice || choices.get(day.date) || (day.options.length === 1 ? day.options[0].key : "");
+const choiceFor = day => choices.has(day.date) ? choices.get(day.date) : day.saved?.choice || (day.options.length === 1 ? day.options[0].key : "");
 const canCheck = day => day.ready && !["confirmada","verificar"].includes(day.saved?.state) && !!choiceFor(day);
 const eligible = day => canCheck(day) && day.saved?.state !== "reintentar";
 const saintLabel = day => day.date.endsWith("-12-25") ? "Plantilla de Navidad" :
@@ -141,6 +141,7 @@ function buttons() {
   const done = ["confirmada","verificar"].includes(current.saved?.state);
   $("#refresh").hidden = !week.publish;
   $("#refresh").disabled = busy || !canCheck(current);
+  if ($("#gospel-variant")) $("#gospel-variant").disabled = busy || !current.ready || current.saved.state !== "revisar";
   const count = selected.size;
   const all = $("#all");
   const available = week.days.filter(d => eligible(d) && !d.saved);
@@ -286,12 +287,33 @@ function render(day) {
   const color = field("Color del día", day.color || "Por verificar");
   if (day.color) color.prepend(el("i", null, "color " + day.color));
   const multi = day.options.length > 1;
-  const comparing = multi && !choiceFor(day);
+  const selector = multi && !!day.comparison;
+  const comparing = multi && !selector && !choiceFor(day);
   const gospel = field("Evangelio del día", null, comparing);
   const source = el("p", null, "small");
   source.append(link("Calendario del Ordo", "https://web-ordo-colombiano.cec.org.co/liturgico"),
     " · " + (day.citation || "Sin verificar") + (day.seasonal ? " · Variante del tiempo" : ""));
   gospel.append(source);
+  if (selector) {
+    const label = el("label","Variante del evangelio");
+    const select = el("select");
+    select.id = "gospel-variant";
+    select.disabled = busy || !day.ready || day.saved.state !== "revisar";
+    select.add(new Option("Elige una ficha", ""));
+    for (const item of day.options) {
+      const hint = item.key === day.recommended ? " (recomendada)" : "";
+      select.add(new Option(item.reference + " · " + item.name + hint, item.key));
+    }
+    select.value = choiceFor(day);
+    select.onchange = () => {
+      choices.set(day.date,select.value);
+      selected.delete(day.date);
+      render(day);
+      $("#gospel-variant").focus({preventScroll:true});
+    };
+    label.append(select);
+    gospel.append(label);
+  }
   const options = el("div", null, comparing ? "options" : "");
   for (const item of day.options) {
     if (!comparing && item.key !== choiceFor(day)) continue;
@@ -299,7 +321,7 @@ function render(day) {
   }
   gospel.append(options);
   if (!day.options.length) gospel.append(link("Abrir catálogo de evangelios", panel + "/espiritualidad/evangelios"));
-  if (multi && !comparing && !day.saved?.choice && day.ready) {
+  if (multi && !selector && !comparing && !day.saved?.choice && day.ready) {
     const change = el("button","Cambiar evangelio");
     change.id = "change-gospel";
     change.type = "button";
@@ -355,8 +377,10 @@ async function load(selectedDate) {
     const previous = week;
     week = await response.json();
     for (const d of week.days) {
-      if (previous?.days.find(old => old.date === d.date)?.saved?.version !== d.saved?.version)
+      if (previous?.days.find(old => old.date === d.date)?.saved?.version !== d.saved?.version) {
         selected.delete(d.date);
+        choices.delete(d.date);
+      }
     }
     if (week.run !== run) throw Error();
     if (week.publish) {
@@ -385,7 +409,7 @@ async function load(selectedDate) {
 function changesFor(day) {
   if (!day.original) return [];
   const changes = [];
-  for (const [kind,name,now] of [["gospel","Evangelio",day.options.find(o=>o.key===choiceFor(day))],
+  for (const [kind,name,now] of [["gospel","Evangelio",day.comparison || day.options.find(o=>o.key===choiceFor(day))],
     ["saint",saintLabel(day),day.saint]]) {
     const before = day.original[kind];
     const fields = [];
