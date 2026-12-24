@@ -1,3 +1,4 @@
+import {readReflection, fingerprint, fillReflection, validateReflection} from "./correccion_reflexion.mjs";
 import { coverage } from "./tiempos_panel.mjs";
 import { isDeepStrictEqual } from "node:util";
 import { chromium } from "playwright";
@@ -324,6 +325,15 @@ export async function validateEdit(req,url,day) {
 }
 
 async function editForm(page,task,url,base,state) {
+  if (task.patch.author || task.patch.reflection) {
+    const filled=await fillReflection(page,task,url);
+    state.expected=fingerprint(filled);
+    await submit(page,filled.button,task,base,state,filled.url,async req=>{
+      const data=await editPayload(req,filled.url,64000,["dailyItemId","dailyItemReflectionAuthor","dailyItemReflectionText","reflectionId"]);
+      validateReflection(data,task,filled.delta);
+    });
+    return;
+  }
   check(url===root+"/"+task.record+"/editar");
   await open(page,url);
   const form=page.locator("main form");
@@ -338,6 +348,23 @@ async function editForm(page,task,url,base,state) {
   await submit(page,button,task,base,state,url,req=>validateEdit(req,url,task));
 }
 
+// Compare the assigned cards and the expected ones, even when their citations differ.
+export function correctionRows(task,before,inventory) {
+  const references = new Set([before.gospel,task.expectedGospel].filter(Boolean).map(passage));
+  const names = new Set([before.saint,...(task.expectedSaints || [])].filter(Boolean).map(norm));
+  const candidates = (kind,match,assigned) => {
+    if (!inventory.coverage[kind]?.complete) return [];
+    return inventory[kind].filter(r=>r.detail_path==="/espiritualidad/"+kind+"/"+r.admin_id && match(r))
+      .sort((a,b)=>Number(assigned(b))-Number(assigned(a)));
+  };
+  const gospels=candidates("evangelios",r=>r.reference_literal && references.has(passage(r.reference)),
+    r=>r.reference===before.gospel);
+  const saints=candidates("santos",r=>names.has(norm(r.name)),r=>r.name===before.saint);
+  // Bound the signed result, not just the number of network requests.
+  return {gospels:gospels.slice(0,6),saints:saints.slice(0,6),partial:gospels.length>6 || saints.length>6 ||
+    !inventory.coverage.evangelios?.complete || !inventory.coverage.santos?.complete};
+}
+
 export async function processEdit(page,task,base,read=observedDay,write=editForm) {
   const evidence={};
   const before=await read(page,task,evidence);
@@ -345,15 +372,21 @@ export async function processEdit(page,task,base,read=observedDay,write=editForm
   check(record && !before.absent && before.title && before.color);
   if (task.edit==="preparar" && task.verifyOnly===true) {
     const inventory=await readPanelIndex(page,{maxItems:10000,readAttempts:2});
-    const rows=inventory.coverage.evangelios.complete && before.gospel ?
-      variants({originalReference:before.gospel},inventory).slice(0,6) : [];
-    await readPreviewDetails(page,inventory,rows.map(r=>r.detail_path));
-    const previews=rows.filter(r=>r.preview && r.content_hash && r.title && r.detail_path==="/espiritualidad/evangelios/"+r.admin_id)
-      .map(r=>({name:r.title,reference:r.reference,detail:r.detail_path,image:r.preview,contentHash:r.content_hash}));
-    return {actual:before,record,previews};
+    const {gospels,saints,partial}=correctionRows(task,before,inventory);
+    await readPreviewDetails(page,inventory,[...gospels,...saints].map(r=>r.detail_path));
+    const cards=(rows,gospel)=>rows.filter(r=>r.preview && r.content_hash && (gospel?r.title:r.name))
+      .map(r=>({name:gospel?r.title:r.name,reference:gospel?r.reference:"",detail:r.detail_path,
+        image:r.preview,contentHash:r.content_hash}));
+    const previews=cards(gospels,true), saintPreviews=cards(saints,false);
+    return {actual:before,record,previews,saintPreviews,refHash:evidence.refHash,
+      partial:partial || previews.length!==gospels.length || saintPreviews.length!==saints.length};
   }
+  const reflectionEdit=task.patch && ("author" in task.patch || "reflection" in task.patch);
+  const allowed=reflectionEdit?["author","reflection"]:["title","color"];
+  if (reflectionEdit && (!task.refHash || task.refHash!==evidence.refHash))
+    return {actual:before,record,applied:false};
   check(task.edit==="corregir" && task.verifyOnly===false && task.readExisting && base===today() &&
-    task.patch && Object.keys(task.patch).length && Object.keys(task.patch).every(k=>["title","color"].includes(k)));
+    task.patch && Object.keys(task.patch).length && Object.keys(task.patch).every(k=>allowed.includes(k) && typeof task.patch[k]==="string" && task.patch[k].trim()));
   const matches=(actual,expected)=>["title","color","saint","gospel","author","reflection"].every(k=>
     typeof expected[k]==="string" && actual[k]===expected[k]);
   if (task.record!==record || !matches(before,task.before)) return {actual:before,record,applied:false};
@@ -362,6 +395,7 @@ export async function processEdit(page,task,base,read=observedDay,write=editForm
   const afterEvidence={};
   const after=await read(page,task,afterEvidence);
   return {actual:after,record,applied:state.sent && state.ack && !state.rejection && afterEvidence.edit===evidence.edit &&
+    (!reflectionEdit || (state.expected && afterEvidence.refHash===state.expected)) &&
     matches(after,{...task.before,...task.patch})};
 }
 
@@ -391,6 +425,7 @@ export async function observedDay(page, day, evidence={}) {
     const editor = page.locator("main form .ql-editor:visible");
     actual.reflection = (await editor.innerText()).trim();
     actual.formatted = await hasFormat(editor);
+    if(day.edit) evidence.refHash=fingerprint(await readReflection(page,evidence.edit));
   } catch { /* Missing fields are not evidence of empty fields. */ }
   return actual;
 }

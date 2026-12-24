@@ -265,3 +265,20 @@ test("edición sin conexión: exige identidad, color y contenido exactos",async(
   for(const bad of [{dailyItemId:undefined},{dailyItemId:"otro"},{dailyLiturgicalColorId:"1"},{dailyItemDate:"otra"},{extra:"1"}])
     await assert.rejects(edit(bad));
 });
+
+test("corregir compara la cita esperada aunque la publicada sea otra",async()=>{
+  const {correctionRows}=await import("../scripts/armado_confirmado.mjs");
+  const row=(kind,admin_id)=>({admin_id,detail_path:"/espiritualidad/"+kind+"/"+admin_id});
+  const inventory={coverage:{evangelios:{complete:true},santos:{complete:true}},
+    evangelios:["Juan 1, 1-18 - Navidad","Lucas 1, 57-66","Juan 1,1-18","Mateo 2, 1-3"].map((reference,i)=>
+      ({...row("evangelios",i),reference,reference_literal:true})),
+    santos:["San José","San Juan","San Juan Pablo"].map((name,i)=>({...row("santos",i),name}))};
+  const task={expectedGospel:"Jn 1,1-18",expectedSaints:["San Jose"]};
+  const actual={gospel:"Lucas 1, 57-66",saint:"San Juan"};
+  const result=correctionRows(task,actual,inventory);
+  assert.deepEqual(result.gospels.map(r=>r.admin_id),[1,0,2]);
+  assert.deepEqual(result.saints.map(r=>r.admin_id),[1,0]);
+  inventory.coverage.santos.complete=false;
+  assert.deepEqual(correctionRows(task,actual,inventory).saints,[]);
+  assert.equal(correctionRows(task,actual,inventory).partial,true);
+});
