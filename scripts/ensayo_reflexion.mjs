@@ -31,13 +31,13 @@ export async function rehearse(page,date,readDay=observedDay) {
   requireEvidence(url.startsWith(evidence.edit.replace(/\/editar$/, "/evangelios-y-santo/evangelium/reflexion/")) &&
     /\/[a-f0-9-]{36}\/editar$/i.test(url));
   if(readDay===observedDay) {
-    const tab=await context.newPage();
+    console.log("Etapa: lectura"); const tab=await context.newPage(); tab.setDefaultTimeout(8000);
     const target=evidence.edit.replace(/\/editar$/,"/evangelios-y-santo/evangelium");
-    await tab.goto(target,{waitUntil:"networkidle"});
+    await tab.goto(target,{waitUntil:"domcontentloaded"}); await tab.getByRole("button",{name:actual.gospel,exact:true}).waitFor(); await tab.waitForLoadState("networkidle"); console.log("Etapa: asociación");
     await context.setOffline(true);
     await tab.route("**/*",route=>route.abort());
     requireEvidence(await tab.evaluate(()=>!navigator.onLine));
-    await tab.getByRole("button",{name:actual.gospel,exact:true}).click();
+    tab.on("dialog",d=>d.accept()); await tab.getByRole("button",{name:actual.gospel,exact:true}).click(); console.log("Etapa: selección");
     const capture=tab.waitForRequest(r=>r.method()==="POST" && r.url()===target,{timeout:5000}).catch(()=>null);
     await tab.getByRole("button",{name:"Eliminar Evangelio",exact:true}).click();
     const removal=await capture;
@@ -46,13 +46,13 @@ export async function rehearse(page,date,readDay=observedDay) {
       evidence.removal=data.get("1_dailyItemGospelReflectionId");
       console.log("Estructura",data.get("0")==='[null,"$K1"]',JSON.stringify([...data.keys()]));
     }
-    await tab.close();
+    console.log("Etapa: captura",!!removal); await tab.close();
   }
-  const snap=await readReflection(page,evidence.edit);
+  console.log("Etapa: reflexión"); const snap=await readReflection(page,evidence.edit);
   const author=actual.author+" ensayo";
   const task={record:evidence.edit.split("/").at(-2),before:actual,refHash:fingerprint(snap),
     patch:{author,reflection:actual.reflection+" ensayo"}};
-  await context.setOffline(true);
+  if(readDay!==observedDay) await context.setOffline(true);
   await page.route("**/*",route=>route.abort());
   requireEvidence(await page.evaluate(()=>!navigator.onLine));
   const {button,delta:expected}=await fillReflection(page,task,evidence.edit);
@@ -89,4 +89,4 @@ async function main(date) {
   } finally { await browser.close(); }
 }
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href)
-  main(process.argv[2]).catch(()=>{ console.error("Ensayo incompleto; no se habilitaron escrituras."); process.exitCode=1; });
+  main(process.argv[2]).catch(e=>{ console.error(e.name,e.stack?.match(/ensayo_reflexion.mjs:\d+/)?.[0]); console.error("Ensayo incompleto; no se habilitaron escrituras."); process.exitCode=1; });
