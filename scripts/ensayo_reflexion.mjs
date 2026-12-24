@@ -2,7 +2,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
-import { observedDay } from "./armado_confirmado.mjs";
+import { formatReflection, observedDay } from "./armado_confirmado.mjs";
 import { LOGIN_URL, loginPanelReadonly, installReadonlyGuard } from "./panel_manifest_probe.mjs";
 
 function requireEvidence(ok) {
@@ -113,21 +113,33 @@ async function main(date) {
     const evidence={};
     const actual=await observedDay(page,{date,saint:{name:""}},evidence);
     requireEvidence(evidence.edit && actual.gospel && actual.saint);
-    for(const [section,name,control] of [["sanctus","San Agustin de Hipona","Agregar Santo"],["evangelium","Lucas 1, 57-66","Agregar Evangelio"]]){
+    for(const [section,name,control] of [["sanctus","San Agustin de Hipona","Agregar Santo"],["evangelium","Lucas 1, 57-66","Agregar Evangelio"],["evangelium",actual.gospel,"Eliminar Evangelio"],["sanctus",actual.saint,"Eliminar Santo"]]){
       const tab=await context.newPage();
       try {
         tab.setDefaultTimeout(6000);
         const target=evidence.edit.replace(/\/editar$/,"/evangelios-y-santo/"+section);
         await tab.goto(target,{waitUntil:"domcontentloaded"});
         const choice=tab.getByRole("button",{name,exact:true});
+        const add=control==="Agregar Evangelio";
         await choice.waitFor();
         await tab.waitForLoadState("networkidle");
+        if(add){
+          await choice.click();
+          await tab.getByRole("link",{name:control,exact:true}).click();
+          await tab.locator("main form .ql-editor").waitFor();
+          console.log("alta",await tab.locator("main form input").evaluateAll(xs=>xs.map(x=>[x.name,x.id,x.type])));
+        }
         await context.setOffline(true);
         await tab.route("**/*",route=>route.abort());
-        tab.on("dialog",dialog=>dialog.dismiss());
-        const blocked=tab.waitForRequest(r=>r.method()==="POST",{timeout:5000}).catch(()=>null);
-        await choice.click();
-        await tab.getByText(control,{exact:true}).click();
+        tab.on("dialog",dialog=>dialog.accept());
+        const blocked=tab.waitForRequest(r=>r.method()==="POST",{timeout:10000}).catch(()=>null);
+        if(add) {
+          const form=tab.locator("main form");
+          await form.locator('input[type=text]').first().fill(actual.author);
+          await formatReflection(tab,form,{reflection:"Reflexión del día:"});
+        }else if(control!=="Eliminar Santo")await choice.click();
+        await tab.getByRole("button",{name:control,exact:true}).click();
+        console.log(control,await tab.getByRole("dialog").count());
         const req=await blocked;
         console.log(section,!!req,req?.url()===target,req?.headers()["content-type"]?.split(";")[0]);
         if(req){
@@ -141,7 +153,7 @@ async function main(date) {
             console.log(section,JSON.stringify(shape(JSON.parse(raw))));
           }
         }
-      } catch {console.log(section,"incompleto")} finally {await tab.close();await context.setOffline(false)}
+      } catch {console.log(control,"incompleto")} finally {await tab.close();await context.setOffline(false)}
     }
     console.log("Envío bloqueado. Campos comprobados:",await rehearse(page,date,async(p,d,e)=>{e.edit=evidence.edit;return actual}));
   } finally { await browser.close(); }
