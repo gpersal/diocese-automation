@@ -52,6 +52,19 @@ export class Bandeja extends DurableObject {
     this.sql = ctx.storage.sql;
     this.sql.exec("CREATE TABLE IF NOT EXISTS current_week (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)");
     this.sql.exec("CREATE TABLE IF NOT EXISTS decisions (day TEXT PRIMARY KEY, payload TEXT NOT NULL)");
+    this.sql.exec("CREATE TABLE IF NOT EXISTS approvals (day TEXT, actor TEXT, payload TEXT NOT NULL, PRIMARY KEY(day,actor))");
+  }
+
+  persistApproval(batch, row) {
+    if (!batch?.publish || !row.actor || row.result !== "creado_verificado" || row.readExisting) return;
+    const source = batch.days.find(d=>d.date===row.date);
+    if (!source) return;
+    const day = revisedDay(source,row);
+    const gospel = day.options.find(o=>o.key===row.choice);
+    if (!gospel || !day.saint) return;
+    const approved = {title:row.title ?? day.title,color:day.color,gospel:gospel.reference,
+      saint:day.saint.name,author:day.author,reflection:day.reflection};
+    this.sql.exec("INSERT OR IGNORE INTO approvals VALUES(?,?,?)",row.date,row.actor,JSON.stringify(approved));
   }
 
   // Parse the large, authenticated payload here, not in the 10 ms HTTP Worker.
@@ -86,6 +99,8 @@ export class Bandeja extends DurableObject {
         return [row.day, saved];
       }));
     const rows = Object.values(decisions);
+    // Recover verified orders from a still-active pre-upgrade inbox.
+    for (const row of rows) if (row.result === "creado_verificado") this.persistApproval(batch,row);
     if (path === "/api/semana") {
       // An explicit rehearsal may replace its source only once, never tomorrow's inbox.
       if (input?.replaces && (!enabled(this.env) || !batch?.recipient ||
@@ -149,6 +164,8 @@ export class Bandeja extends DurableObject {
             } else next.choice = next.originalChoice;
           }
         } else next.state = "confirmada";
+        if (input.result === "existente") next.checkedAt = now.toISOString();
+        this.persistApproval(batch,next);
         this.save([next]);
         return { status: 200, body: "{}" };
       }
@@ -183,10 +200,11 @@ export class Bandeja extends DurableObject {
         base: batch.base, run: batch.run, publish, days: batch.days.map(day => {
           const saved = decisions[day.date];
           const latest = revisedDay(day,saved);
-          return { ...latest, title:saved?.title ?? latest.title, readExisting:!!saved?.readExisting, ready: publish ? eligible(latest) : ready(latest),
+          const approval = this.sql.exec("SELECT payload FROM approvals WHERE day=? AND actor=?",day.date,actor).toArray()[0];
+          return { ...latest, approved:approval && JSON.parse(approval.payload), title:saved?.title ?? latest.title, readExisting:!!saved?.readExisting, ready: publish ? eligible(latest) : ready(latest),
             original:saved?.update && {gospel:day.options.find(o=>o.key===(saved.originalChoice || saved.choice)),saint:day.saint},
             saved: saved && {
-            version:saved.version,
+            version:saved.version, checkedAt:saved.checkedAt,
             phase:saved.phase, backup:saved.backup,
             result: active(saved) && now - Date.parse(saved.at) > 20 * 60000 ? "incierto" : saved.result,
             state: saved.state, choice: saved.choice, at: saved.at, observed: saved.observed,

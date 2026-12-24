@@ -232,27 +232,37 @@ function render(day) {
   const pair = el("div", null, "pair");
   pair.append(el("span", "Panel · " + (day.saved?.result ? label(day) : observed)), el("span", day.season || "Tiempo sin verificar", "small"));
   detail.replaceChildren(pair);
-  if (day.saved?.result === "existente") {
-    const actual = day.saved.observed || {};
-    const proposed = day.options.find(o => o.key === day.saved.choice);
-    detail.append(el("h3", "En el panel en la última lectura"), el("p",
-      "El día ya estaba creado. No se sustituyó ninguna ficha ni se editó la reflexión."));
-    const comparison = el("dl", null, "comparison");
-    for (const [key, title, expected] of [
-      ["title","Título",day.title], ["color","Color",day.color],
-      ["gospel","Evangelio",proposed?.reference], ["saint",saintLabel(day),day.saint?.name],
-      ["author","Autor",day.author], ["reflection","Reflexión",day.reflection]
-    ]) {
-      const value = actual[key];
-      const box = el("div", null, key === "reflection" ? "wide" : "");
-      box.append(el("dt", title), el("dd", value === undefined ? "Sin verificar" : value || "Sin contenido"));
-      if (value !== undefined && value !== expected)
-        box.append(el("p", "Propuesta: " + (expected || "Sin dato"), "small"));
+  if (existing(day)) {
+    const actual = day.saved?.result === "existente" ? day.saved.observed : null;
+    const approved = day.approved;
+    detail.append(el("h3", actual ? "Última lectura del panel" : "Día registrado"));
+    if (day.saved?.checkedAt) detail.append(el("p","Verificado el " +
+      new Date(day.saved.checkedAt).toLocaleString("es-CO",{timeZone:"America/Bogota"})+" (Bogotá)","small"));
+    if (!approved) detail.append(el("p","Sin confirmación original para comparar.","small"));
+    const fields = [["title","Título"],["color","Color"],["gospel","Evangelio"],
+      ["saint",saintLabel(day)],["author","Autor"],["reflection","Reflexión"]];
+    const comparison = el("dl",null,"comparison");
+    let changed = 0, missing = 0;
+    const values = actual || approved || {gospel:calendar.gospel.join(" · "),saint:calendar.saint.join(" · ")};
+    if (!actual) detail.append(el("p",approved ? "Datos confirmados al crear" : "Datos del calendario al enviar el correo","small"));
+    for (const [key,title] of fields) {
+      const value = values[key];
+      const box = el("div",null,key==="reflection" ? "wide" : "");
+      const incomplete = value === undefined || (key === "reflection" && value.endsWith("… [extracto]"));
+      if (incomplete) missing++;
+      box.append(el("dt",title),el("dd",value === undefined ? "Sin verificar" : value || "Sin contenido"));
+      if (actual && approved && !incomplete && value.trim() !== approved[key].trim()) {
+        changed++;
+        box.append(el("p","Confirmado al crear: " + approved[key],"warning"));
+      }
       comparison.append(box);
     }
-    detail.append(comparison, el("h3", "Propuesta original"));
+    if (actual && approved && !changed && !missing) detail.append(el("p","Coincide con lo confirmado al crear."));
+    if (actual && missing) detail.append(el("p","Lectura incompleta. Los campos sin verificar no se cuentan como cambios.","small"));
+    detail.append(comparison,el("p","Solo lectura: verificar no crea ni modifica el día.","small"));
+    buttons();
+    return;
   }
-  if (existing(day)) detail.append(el("p","Solo lectura: verificar consulta la fecha sin crear ni modificar el día.","small"));
   if (day.saved?.result === "guardado_no_confirmado")
     detail.append(el("p","La orden pudo llegar al panel. Verificar de nuevo consulta la fecha sin repetir el envío.","warning"));
   else if (!existing(day) && day.saved?.state === "reintentar")

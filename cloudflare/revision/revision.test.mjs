@@ -329,7 +329,8 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   assert.equal(await page.locator("#refresh").isEnabled(),true);
   assert.equal(await page.locator("#confirm").isEnabled(),false);
   // Reopen an already existing date twice, plus a verified creation and an occupied email date.
-  for (const index of [4,4,0,1]) {
+  let repeats=0;
+  for (const index of [4,4,0,0,0,1]) {
     await page.reload();
     await page.locator("nav button").nth(index).click();
     assert.equal(await page.locator("#confirm").isVisible(),false);
@@ -342,11 +343,27 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
     assert.equal(task.readExisting,true);
     assert.equal(task.verifyOnly,true);
     assert.equal(task.gospel,undefined);
-    const result = {ticket,date:task.date,result:"existente",observed:{title:"Consulta "+index}};
+    const same = index===0 && ++repeats===3;
+    const result = {ticket,date:task.date,result:"existente",observed:same ? {
+      title:items[0].title,author:days[0].author,color:days[0].color,reflection:days[0].reflection,
+      gospel:days[0].options[0].reference,saint:days[0].saint.name
+    } : {title:"Consulta "+index}};
     assert.equal((await send("/api/resultado",{...result,result:"creado_verificado",observed:{}})).status,409);
     assert.equal((await send("/api/resultado",result)).status,200);
     const observed = (await view()).days[index].saved;
     assert.equal(observed.observed.title,result.observed.title);
+    await page.reload();
+    await page.locator("nav button").nth(index).click();
+    const detail = page.locator("#detail");
+    assert.equal(await detail.locator("select,.options,.card").count(),0);
+    assert.match(await detail.innerText(),/Verificado el/);
+    if (same) {
+      assert.match(await detail.innerText(),/Coincide con lo confirmado/);
+      assert.equal(await detail.locator(".warning").count(),0);
+    } else if (index===0) {
+      assert.ok((await detail.innerText()).includes("Confirmado al crear: "+items[0].title));
+      assert.equal(await detail.locator(".warning").count(),1);
+    } else assert.match(await detail.innerText(),/Sin confirmación original para comparar/);
     assert.equal((await post("/api/decision",editor,{run,state:"confirmada",publish:true,
       items:[{date:task.date,choice:observed.choice,previous:observed.state,version:observed.version}]})).status,409);
   }
@@ -377,6 +394,15 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   await page.click("#refresh");
   await page.locator("#result").getByText("En cola para verificar").waitFor();
   assert.equal((await (await send("/api/tomar",{ticket:latest(),protocol:2})).json()).days[0].verifyOnly,true);
+  assert.equal((await send("/api/resultado",{ticket:latest(),date:other.date,result:"existente",observed:{}})).status,200);
+  const replacement = sample(new Date(),"102");
+  replacement.days[0].title = "Otro título del correo";
+  replacement.days[0].calendar = {...replacement.days[1].calendar};
+  assert.equal((await post("/api/semana",machine,{...replacement,replaces:run})).status,201);
+  assert.equal((await post("/api/destinatario",machine,recipient("102"))).status,201);
+  const refreshedWeek = await (await get(review("102"),editor)).json();
+  assert.equal(refreshedWeek.days[0].approved.title,items[0].title);
+  assert.equal(refreshedWeek.days[4].approved,undefined);
 });
 
 test("OAuth: identidad, origen, caducidad y retorno solo a la revisión solicitada", async t => {

@@ -333,3 +333,10 @@ otra decisión. Las pruebas del selector acababan antes de esta segunda consulta
 Lección: comprobar la transición siguiente desde estados persistidos, no solo el
 primer resultado. La orden de relectura no contiene propuesta de alta y no puede
 pasar a creación aunque el registro desaparezca. Se probó en local, no sobre el panel.
+
+### No convertir una lectura en aprobación
+
+Comparar con la última lectura ocultaría en la segunda consulta un cambio no
+aprobado. Comparar con el correo ignoraría el título editado o la variante elegida.
+La referencia solo nace al acreditar el alta confirmada. La prueba reemplaza la
+bandeja y mantiene esa referencia. La relectura no ofrece variantes ni edita.

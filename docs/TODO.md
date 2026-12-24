@@ -1108,3 +1108,7 @@ La ausencia del día no equivale a una ficha faltante. Para completar la prueba,
 - [ ] Comprobar en la próxima verificación real de una fecha libre con varias variantes. Una comparación guardada antes del cambio requiere volver a verificar para obtener las alternativas.
 - [x] Reverificar fechas existentes desde la bandeja vigente. Prueba de regresión del jueves 31: doble lectura, ausencia posterior y rechazo de creación. Suite local de 30 pruebas aprobada sin órdenes reales.
 - [ ] Corregir días existentes: permisos, contraste con el estado actual, confirmación explícita y relectura. No incluido en el selector.
+
+## Verificación contra la creación confirmada
+- [x] Guardar por fecha y cuenta la selección aplicada tras «Creado y verificado». No sustituirla por una lectura ni por el correo. Sin selector en días existentes. Pruebas locales: diferencia repetida, lectura parcial, coincidencia posterior, cambio de bandeja y falta de referencia.
+- [ ] Modo Corregir separado: releer estado y catálogo, editar solo campos elegidos, presentar diferencias, cancelar sin envío, exigir confirmación y comprobar persistencia antes de actualizar la referencia. No recrear días ni modificar videos.

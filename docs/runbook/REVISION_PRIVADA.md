@@ -342,3 +342,13 @@ consulta el registro. Esperar el resultado y revisar «En el panel en la última
 lectura». No vuelve a pedir el Ordo ni permite sustituir fichas. Si el registro
 desaparece, la orden sigue siendo de lectura. No confundir con la búsqueda de
 variantes para una fecha libre. Una orden en curso no se duplica.
+
+### Referencia de creación
+
+La bandeja conserva por cuenta y fecha título confirmado, color, cita literal,
+santo, autor y reflexión inicial de las altas verificadas. La tabla de referencia
+es independiente del borrado de la bandeja diaria; no contiene imágenes.
+Se recuperan decisiones anteriores solo si aún acreditan creación verificada.
+«Ya existe» no acredita autoría. Sin referencia no se infiere una desde el correo.
+La consulta muestra hora de respuesta y campos leídos; solo marca diferencias
+comprobadas. No compara imágenes, formato ni video. No permite guardar cambios.
