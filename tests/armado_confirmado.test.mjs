@@ -211,3 +211,17 @@ test("otra ficha de Navidad requiere revisión antes de usar su identificador", 
   data.evangelios.push({...variant,admin_id:"46",detail_path:"/espiritualidad/evangelios/46",reference:d.originalReference+" - Navidad"});
   assert.equal(refreshCards(d,data).recommended,"");
 });
+
+test("jueves existente: dos relecturas y una ausencia posterior nunca habilitan el alta",async()=>{
+  const task = {date:"2026-12-31",readExisting:true,verifyOnly:true};
+  const results = [];
+  for (const status of ["presente","presente","faltante"]) {
+    const free = await filterFreeDates(null,[task],async(_,result)=>results.push(result),async()=>({status}));
+    assert.deepEqual(free,[]);
+  }
+  assert.deepEqual(results,["existente","existente","no_verificado"]);
+  let calls = 0;
+  const trap = ()=>{calls++; throw Error("alta");};
+  assert.equal(await createDay(null,task,"",null,{fill:trap,submit:trap}),"no_verificado");
+  assert.equal(calls,0);
+});

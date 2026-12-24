@@ -324,3 +324,12 @@ Pruebas: ejecutar las de interfaz desde su carpeta, no desde la raíz (el simula
 resuelve allí sus dependencias). 29 pruebas locales aprobadas con Chromium,
 catálogo, bandeja y órdenes simuladas. Sin escrituras reales ni Browser Run.
 No demuestra rendimiento en producción. Ver [guía](../runbook/REVISION_PRIVADA.md).
+
+### Jueves 31: faltaba verificar después de «Ya existe»
+
+La [lectura del 24 a las 11:27 de Bogotá](https://github.com/gpersal/diocese-automation/actions/runs/51624567153)
+encontró el día existente. La interfaz ocultaba toda la barra y el servidor rechazaba
+otra decisión. Las pruebas del selector acababan antes de esta segunda consulta.
+Lección: comprobar la transición siguiente desde estados persistidos, no solo el
+primer resultado. La orden de relectura no contiene propuesta de alta y no puede
+pasar a creación aunque el registro desaparezca. Se probó en local, no sobre el panel.

@@ -50,8 +50,18 @@ export function decision(batch, action, previous, actor, now) {
   const source = batch?.days.find(item => item.date === action?.date);
   const day = source && revisedDay(source,previous);
   if (!day || !actor || batch.base !== bogota(now) || batch.run !== action.run ||
-      (previous?.state ?? "") !== action.previous || previous?.state === "confirmada") return null;
+      (previous?.state ?? "") !== action.previous) return null;
   if (previous?.version && previous.version !== action.version) return null;
+  const existing = source.calendar.day_observed || source.calendar.status === "presente" ||
+    previous?.readExisting || ["existente","creado_verificado"].includes(previous?.result);
+  if (existing) {
+    if (action.state !== "verificar" || action.title !== undefined ||
+        ["procesando","en_cola","relevo"].includes(previous?.result)) return null;
+    return {run:batch.run,date:day.date,state:"verificar",readExisting:true,actor,at:now.toISOString(),
+      choice:previous?.choice || "", originalChoice:previous?.originalChoice,
+      update:previous?.update, title:previous?.title, version:previous?.version};
+  }
+  if (previous?.state === "confirmada") return null;
   if (previous?.state === "verificar" || (previous?.state === "reintentar" && action.state !== "verificar")) return null;
   if (!ready(day) || !["confirmada", "pendiente","verificar"].includes(action.state)) return null;
   if (action.state === "pendiente" && (previous || action.choice)) return null;

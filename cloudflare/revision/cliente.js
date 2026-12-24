@@ -11,8 +11,10 @@ const run = new URLSearchParams(location.search).get("revision");
 const choices = new Map();
 const selected = new Set();
 const choiceFor = day => choices.has(day.date) ? choices.get(day.date) : day.saved?.choice || (day.options.length === 1 ? day.options[0].key : "");
-const canCheck = day => day.ready && !["confirmada","verificar"].includes(day.saved?.state) && !!choiceFor(day);
-const eligible = day => canCheck(day) && day.saved?.state !== "reintentar";
+const existing = day => day.readExisting || day.calendar.day_observed || day.calendar.status === "presente" ||
+  ["existente","creado_verificado"].includes(day.saved?.result);
+const canCheck = day => existing(day) ? !["en_cola","procesando","relevo","incierto"].includes(day.saved?.result) : day.ready && !["confirmada","verificar"].includes(day.saved?.state) && !!choiceFor(day);
+const eligible = day => !existing(day) && canCheck(day) && day.saved?.state !== "reintentar";
 const saintLabel = day => day.date.endsWith("-12-25") ? "Plantilla de Navidad" :
   new Date(day.date).getUTCDay() === 0 ? "Plantilla dominical" : "Santo del día";
 const stages = {
@@ -171,9 +173,10 @@ function buttons() {
   }
   for (const radio of document.querySelectorAll(".options input")) radio.disabled = busy;
   confirm.disabled = busy || !eligible(current);
-  confirm.hidden = count > 0;
+  confirm.hidden = existing(current) || count > 0;
+  defer.hidden = existing(current);
   defer.disabled = busy || !current.ready || !!current.saved;
-  $(".decision .actions").hidden = !current.ready || done;
+  $(".decision .actions").hidden = existing(current) ? !week.publish : !current.ready || done;
   $("#result").textContent = current.saved?.result ? label(current) :
     done ? "Aprobación registrada. El día no se ha creado." :
     current.saved ? "Pendiente. Puedes volver a revisar esta propuesta." :
@@ -232,7 +235,7 @@ function render(day) {
   if (day.saved?.result === "existente") {
     const actual = day.saved.observed || {};
     const proposed = day.options.find(o => o.key === day.saved.choice);
-    detail.append(el("h3", "En el panel al confirmar"), el("p",
+    detail.append(el("h3", "En el panel en la última lectura"), el("p",
       "El día ya estaba creado. No se sustituyó ninguna ficha ni se editó la reflexión."));
     const comparison = el("dl", null, "comparison");
     for (const [key, title, expected] of [
@@ -249,9 +252,10 @@ function render(day) {
     }
     detail.append(comparison, el("h3", "Propuesta original"));
   }
+  if (existing(day)) detail.append(el("p","Solo lectura: verificar consulta la fecha sin crear ni modificar el día.","small"));
   if (day.saved?.result === "guardado_no_confirmado")
     detail.append(el("p","La orden pudo llegar al panel. Verificar de nuevo consulta la fecha sin repetir el envío.","warning"));
-  else if (day.saved?.state === "reintentar")
+  else if (!existing(day) && day.saved?.state === "reintentar")
     detail.append(el("p", "Usa Verificar de nuevo antes de confirmar. La comprobación no crea ni modifica el día.", "warning"));
   if (day.original) {
     const changes = changesFor(day);
@@ -267,7 +271,7 @@ function render(day) {
       detail.append(pair);
     }
     if (!changes.length) detail.append(el("p","Las fichas vuelven a coincidir con el correo."));
-    if (day.saved.state === "revisar") detail.append(el("p","Revisa la versión actual. Solo se creará el día si vuelves a confirmar."));
+    if (!existing(day) && day.saved.state === "revisar") detail.append(el("p","Revisa la versión actual. Solo se creará el día si vuelves a confirmar."));
   }
   if (calendar.day_observed) {
     detail.append(el("p", "Evangelio asignado: " + (calendar.gospel.join(" · ") || "No identificado")),

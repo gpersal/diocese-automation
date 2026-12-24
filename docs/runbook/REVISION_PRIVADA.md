@@ -333,3 +333,12 @@ es del proyecto. Una ejecución integral ordinaria por fecha y una revalidación
 solo si aquella terminó en fallo técnico. No equivale a la cuota de la cuenta. Una futura
 actualización del panel sin consultar otra vez el Ordo necesitaría conservar el insumo
 vigente, separar ese modo del correo y no reutilizar la aprobación de datos anteriores.
+
+### Volver a verificar días registrados
+
+En la revisión vigente, seleccionar la fecha y pulsar «Verificar de nuevo» al pie.
+Para días registrados en el correo, «Ya existe» o «Creado y verificado», solo se
+consulta el registro. Esperar el resultado y revisar «En el panel en la última
+lectura». No vuelve a pedir el Ordo ni permite sustituir fichas. Si el registro
+desaparece, la orden sigue siendo de lectura. No confundir con la búsqueda de
+variantes para una fecha libre. Una orden en curso no se duplica.

@@ -131,7 +131,9 @@ export class Bandeja extends DurableObject {
         if (input.result === "sin_cambios" && row.state !== "verificar") return {status:409};
         if (row.state === "verificar" && ["creado_verificado","guardado_no_confirmado"].includes(input.result))
           return {status:409};
+        if (row.readExisting && !["existente","no_verificado"].includes(input.result)) return {status:409};
         const next = {...row, result:input.result, observed};
+        if (row.readExisting) next.version = crypto.randomUUID();
         if (["no_verificado","guardado_no_confirmado"].includes(input.result) && phases.includes(input.phase)) next.phase = input.phase;
         if (["ficha_no_coincide","sin_cambios","no_verificado"].includes(input.result)) {
           next.state = input.update || input.result === "sin_cambios" ? "revisar" : "reintentar";
@@ -156,6 +158,9 @@ export class Bandeja extends DurableObject {
       const days = group.map(row => {
         const source = batch.days.find(d => d.date === row.date);
         const day = revisedDay(source,row);
+        if (row.readExisting && row.state === "verificar") {
+          return {date:row.date,verifyOnly:true,readExisting:true,saint:{name:day.saint?.name || ""}};
+        }
         const gospel = day?.options.find(o => o.key === row.choice);
         if (!day || !gospel || !eligible(day) || row.saint !== day.saint.key) throw Error("orden");
         return { verifyOnly:row.state === "verificar", date: day.date, title: row.title ?? day.title, originalTitle:day.title, color: day.color, author: day.author,
@@ -178,7 +183,7 @@ export class Bandeja extends DurableObject {
         base: batch.base, run: batch.run, publish, days: batch.days.map(day => {
           const saved = decisions[day.date];
           const latest = revisedDay(day,saved);
-          return { ...latest, title:saved?.title ?? latest.title, ready: publish ? eligible(latest) : ready(latest),
+          return { ...latest, title:saved?.title ?? latest.title, readExisting:!!saved?.readExisting, ready: publish ? eligible(latest) : ready(latest),
             original:saved?.update && {gospel:day.options.find(o=>o.key===(saved.originalChoice || saved.choice)),saint:day.saint},
             saved: saved && {
             version:saved.version,
@@ -197,7 +202,7 @@ export class Bandeja extends DurableObject {
       this.save(records);
       return { status: 200 };
     }
-    if (!records.every(r => eligible(batch.days.find(d => d.date === r.date)))) return { status: 409 };
+    if (!records.every(r => (r.readExisting && r.state === "verificar") || eligible(batch.days.find(d => d.date === r.date)))) return { status: 409 };
     const ticket = crypto.randomUUID();
     const order = records.map(r => ({ ...r, ticket, result: "en_cola" }));
     this.save(order);

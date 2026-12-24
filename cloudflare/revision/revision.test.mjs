@@ -328,6 +328,28 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   assert.match(await page.locator("#detail").innerText(),/segunda máquina.*no se envió el alta/);
   assert.equal(await page.locator("#refresh").isEnabled(),true);
   assert.equal(await page.locator("#confirm").isEnabled(),false);
+  // Reopen an already existing date twice, plus a verified creation and an occupied email date.
+  for (const index of [4,4,0,1]) {
+    await page.reload();
+    await page.locator("nav button").nth(index).click();
+    assert.equal(await page.locator("#confirm").isVisible(),false);
+    assert.equal(await page.locator("#refresh").isEnabled(),true);
+    await page.click("#refresh");
+    await page.locator("#result").getByText("En cola para verificar").waitFor();
+    const ticket = latest();
+    const task = (await (await send("/api/tomar",{ticket,protocol:2})).json()).days[0];
+    assert.equal(task.date,data.days[index].date);
+    assert.equal(task.readExisting,true);
+    assert.equal(task.verifyOnly,true);
+    assert.equal(task.gospel,undefined);
+    const result = {ticket,date:task.date,result:"existente",observed:{title:"Consulta "+index}};
+    assert.equal((await send("/api/resultado",{...result,result:"creado_verificado",observed:{}})).status,409);
+    assert.equal((await send("/api/resultado",result)).status,200);
+    const observed = (await view()).days[index].saved;
+    assert.equal(observed.observed.title,result.observed.title);
+    assert.equal((await post("/api/decision",editor,{run,state:"confirmada",publish:true,
+      items:[{date:task.date,choice:observed.choice,previous:observed.state,version:observed.version}]})).status,409);
+  }
   const single = data.days[3];
   const lookup = {date:single.date,choice:single.options[0].key,previous:""};
   assert.equal((await post("/api/decision",editor,{run,items:[lookup],state:"verificar",publish:false})).status,200);

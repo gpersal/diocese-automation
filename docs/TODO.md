@@ -1106,4 +1106,5 @@ La ausencia del día no equivale a una ficha faltante. Para completar la prueba,
 - [x] Validar con datos simulados: otra elección pese al sufijo, dos sin sufijo sin confirmar por defecto, comparación fija y rechazo de versiones obsoletas. 29 pruebas aprobadas. [Lecciones](casos/ALARMA_EDITORIAL_CLOUDFLARE_GITHUB.md) y [guía](runbook/REVISION_PRIVADA.md).
 - [x] Publicar el lector en GitHub y la bandeja diaria en Cloudflare (versión da763322-26f3-4d50-b41e-94d2acae599c). Sin ejecutar la alarma ni tocar el panel.
 - [ ] Comprobar en la próxima verificación real de una fecha libre con varias variantes. Una comparación guardada antes del cambio requiere volver a verificar para obtener las alternativas.
-- [ ] Separar reverificación y corrección de días existentes: permisos, contraste con el estado actual, confirmación explícita y relectura. No incluido en el selector.
+- [x] Reverificar fechas existentes desde la bandeja vigente. Prueba de regresión del jueves 31: doble lectura, ausencia posterior y rechazo de creación. Suite local de 30 pruebas aprobada sin órdenes reales.
+- [ ] Corregir días existentes: permisos, contraste con el estado actual, confirmación explícita y relectura. No incluido en el selector.

@@ -365,13 +365,14 @@ export async function filterFreeDates(page, days, report, read = readDay) {
   for (const day of days) {
     const status = await read(page, day.date, [], { calendarOnly:true })
       .then(result => result.status).catch(() => "sin_verificar");
-    if (status === "faltante") free.push(day);
+    if (status === "faltante" && !day.readExisting) free.push(day);
     else await report(day, status === "presente" ? "existente" : "no_verificado");
   }
   return free;
 }
 
 export async function createDay(page, day, base, inventory, ops = { readDay, fill, submit, verify }, onFailure = () => {}) {
+  if (day.readExisting) return "no_verificado";
   const state = { sent:false, ack:false };
   let stage = "fecha";
   try {
@@ -418,7 +419,7 @@ export async function run({ api = control, probe = probeLogin, output = process.
   const { base, days } = await api("tomar", { ticket, protocol:2, backup });
   check(base === today() && days.length > 0 && days.length <= 7 &&
     new Set(days.map(d => d.date)).size === days.length && days.every(d =>
-      d.author && d.author === process.env.DIOCESIS_AUTHOR_NAME?.trim() && d.date > base &&
+      (d.readExisting ? d.verifyOnly === true : d.author && d.author === process.env.DIOCESIS_AUTHOR_NAME?.trim()) && d.date > base &&
       /^\d{4}-\d\d-\d\d$/.test(d.date) && Date.parse(d.date) - Date.parse(base) <= 7 * 86400000));
   const results = [];
   const pending = new Set(days);
