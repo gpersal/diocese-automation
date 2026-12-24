@@ -24,3 +24,8 @@ jobs:
           DIOCESIS_USERNAME: ${{ secrets.DIOCESIS_USERNAME }}
           DIOCESIS_PASSWORD: ${{ secrets.DIOCESIS_PASSWORD }}
         run: node scripts/prueba_reversible.mjs
+          ALARMA_REVISION_PRIVADA: '1'
+        run: |
+          Copy-Item scripts/armado_confirmado.mjs scripts/armado_prueba.mjs
+          Add-Content scripts/armado_prueba.mjs "export {editForm,submit,literalButton,open,editPayload};"
+          node scripts/prueba_reversible.mjs
