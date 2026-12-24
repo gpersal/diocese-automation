@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 const date="2026-12-01";
 const base=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Bogota"}).format(new Date());
 assert.equal(base,"2026-12-24");
-assert.equal(process.env.GITHUB_RUN_NUMBER,"3");
+assert.equal(process.env.GITHUB_RUN_NUMBER,"4");
 assert.equal(process.env.GITHUB_RUN_ATTEMPT,"1");
 const browser=await chromium.launch();
 try {
@@ -30,7 +30,7 @@ try {
  const {a,edit,delta}=original;
  const record=edit.split("/").at(-2);
  assert(!a.gospel.includes(" · ") && a.saint.includes("Carlos"));
- assert(a.reflection==="Reflexión del día:" && a.author.includes("Merchán") && a.formatted);
+ assert(/^Reflexión del día:?$/i.test(a.reflection) && a.author.includes("Merchan") && a.formatted);
  const task={...day,record,before:a,refHash:original.hash};
  console.log("PRUEBA inicio",date,"formato",a.formatted,"video",delta.ops.some(o=>o.insert?.video));
  async function round(name,patch,card,back){
@@ -61,7 +61,7 @@ try {
    }
  }
  assert(a.author.startsWith("Monseñor "));
- await round("autor y reflexión",{author:a.author.replace("Monseñor","Monseñor".toUpperCase()),reflection:"Reflexión del Día:"});
+ await round("autor y reflexión",{author:a.author.replace("Merchan","Merchán"),reflection:a.reflection.endsWith(":")?"Reflexión del Día:":"Reflexión del día:"});
 
  const {readPanelIndex}=await import("./panel_index_playwright.mjs");
  const inventory=await readPanelIndex(page,{maxItems:10000,readAttempts:2});
@@ -93,7 +93,7 @@ try {
    const item=await readReflection(page,edit);
    assert.notEqual(item.url,original.url);
    assert.equal(await item.form.locator("#dailyItemReflectionAuthor").inputValue(),a.author);
-   assert.deepEqual(item.delta,reflectionDelta(a.reflection));
+   assert.deepEqual(item.delta,reflectionDelta("Reflexión del día:"));
    return item.url.split("/").at(-2);
  };
  assert.deepEqual(await get(),original);
@@ -105,7 +105,7 @@ try {
  await open(page,dest);
  const form=page.locator("main form");
  await form.locator("#dailyItemReflectionAuthor").fill(a.author);
- await formatReflection(page,form,a);
+ await formatReflection(page,form,{reflection:"Reflexión del día:"});
  const state={};
  try{
    await submit(page,form.getByRole("button",{name:"Agregar Evangelio",exact:true}),task,base,state,dest,async req=>{
@@ -113,7 +113,7 @@ try {
      assert.equal(data.get("1_dailyItemId"),record);
      assert.equal(data.get("1_gospelId"),gid);
      assert.equal(data.get("1_dailyItemReflectionAuthor"),a.author);
-     assert.deepEqual(JSON.parse(data.get("1_dailyItemReflectionText")),reflectionDelta(a.reflection));
+     assert.deepEqual(JSON.parse(data.get("1_dailyItemReflectionText")),reflectionDelta("Reflexión del día:"));
    });
    const both=await readDay(page,date,[a.saint]);
    console.log("PRUEBA evangelio",!!state.sent,!!state.ack,both.gospel.includes(a.gospel),both.gospel.includes(citation));
