@@ -47,7 +47,7 @@ export async function rehearse(page,date,readDay=observedDay) {
     await context.setOffline(true);
     await tab.route("**/*",route=>route.abort());
     requireEvidence(await tab.evaluate(()=>!navigator.onLine));
-    await form.locator("input[type=text]").fill(actual.author);
+    await form.locator("#dailyItemReflectionAuthor").fill(actual.author);
     const text="Reflexión del día:";
     await formatReflection(tab,form,{reflection:text});
     const capture=tab.waitForRequest(r=>r.method()==="POST",{timeout:5000}).catch(()=>null);
