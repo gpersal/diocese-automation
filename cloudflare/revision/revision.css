@@ -146,3 +146,9 @@ dialog p { margin:.9rem 0; }
 .editor-title{display:block;width:100%;box-sizing:border-box;padding:.65rem;margin:.4rem 0 1rem;font:inherit;color:inherit;background:#fff;border:1px solid #697e74;border-radius:.4rem}
 
 #gospel-variant { display:block; width:100%; min-width:0; max-width:100%; font:inherit; color:inherit; background:white; padding:.65rem; border:1px solid #79938a; border-radius:.5rem; margin:.35rem 0 .75rem; }
+
+.correction { margin-top:1rem; padding:1rem; border:1px solid #b7cfc3; border-radius:1rem; background:#f7faf5 }
+.correction label { display:block; font-weight:600; margin:.85rem 0 }
+.correction input,.correction select { display:block; box-sizing:border-box; width:100%; padding:.7rem; margin-top:.3rem; color:inherit; font:inherit; background:white; border:1px solid #79938a; border-radius:.5rem }
+.correction button { margin:.4rem .5rem .4rem 0 }
+.correction .card { max-width:28rem }

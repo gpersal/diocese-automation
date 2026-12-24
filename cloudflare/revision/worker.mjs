@@ -1,6 +1,6 @@
 import { DurableObject } from "cloudflare:workers";
 import { configured, currentEditor, editor, finishLogin, logout, recipientKey, startLogin, validDelivery } from "./auth.mjs";
-import { accept, bogota, decisionsFor, ready, revisedDay, validUpdate } from "./revision.mjs";
+import { correction, validPreviews, accept, bogota, decisionsFor, ready, revisedDay, validUpdate } from "./revision.mjs";
 import html from "./index.html";
 import css from "./revision.css";
 import client from "./cliente.js";
@@ -148,6 +148,23 @@ export class Bandeja extends DurableObject {
           return {status:409};
         if (row.readExisting && !["existente","no_verificado"].includes(input.result)) return {status:409};
         const next = {...row, result:input.result, observed};
+        if (row.edit && input.result==="existente") {
+          if (row.edit==="preparar") {
+            if (typeof input.record!=="string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(input.record) || !validPreviews(input.previews)) return {status:400};
+            next.record=input.record;
+            next.previews=input.previews;
+          } else {
+            const expected = {...row.before,...row.patch};
+            const ok = input.applied===true && input.record===row.record &&
+              Object.keys(expected).every(k=>observed[k]===expected[k]);
+            next.corrected=ok;
+            if (ok) {
+              const prior=this.sql.exec("SELECT payload FROM approvals WHERE day=? AND actor=?",row.date,row.actor).toArray()[0];
+              const approved={...JSON.parse(prior?.payload || "{}"),...row.patch};
+              this.sql.exec("INSERT OR REPLACE INTO approvals VALUES(?,?,?)",row.date,row.actor,JSON.stringify(approved));
+            }
+          }
+        }
         if (row.readExisting) next.version = crypto.randomUUID();
         if (["no_verificado","guardado_no_confirmado"].includes(input.result) && phases.includes(input.phase)) next.phase = input.phase;
         if (["ficha_no_coincide","sin_cambios","no_verificado"].includes(input.result)) {
@@ -176,6 +193,8 @@ export class Bandeja extends DurableObject {
         const source = batch.days.find(d => d.date === row.date);
         const day = revisedDay(source,row);
         if (row.readExisting && row.state === "verificar") {
+          if (row.edit) return {date:row.date,readExisting:true,verifyOnly:row.edit==="preparar",
+            edit:row.edit,record:row.record,before:row.before,patch:row.patch,saint:{name:day.saint?.name || ""}};
           return {date:row.date,verifyOnly:true,readExisting:true,saint:{name:day.saint?.name || ""}};
         }
         const gospel = day?.options.find(o => o.key === row.choice);
@@ -204,7 +223,7 @@ export class Bandeja extends DurableObject {
           return { ...latest, approved:approval && JSON.parse(approval.payload), title:saved?.title ?? latest.title, readExisting:!!saved?.readExisting, ready: publish ? eligible(latest) : ready(latest),
             original:saved?.update && {gospel:day.options.find(o=>o.key===(saved.originalChoice || saved.choice)),saint:day.saint},
             saved: saved && {
-            version:saved.version, checkedAt:saved.checkedAt,
+            edit:saved.edit,previews:saved.previews,corrected:saved.corrected,version:saved.version, checkedAt:saved.checkedAt,
             phase:saved.phase, backup:saved.backup,
             result: active(saved) && now - Date.parse(saved.at) > 20 * 60000 ? "incierto" : saved.result,
             state: saved.state, choice: saved.choice, at: saved.at, observed: saved.observed,
@@ -212,7 +231,10 @@ export class Bandeja extends DurableObject {
         }),
       }) };
     }
-    const records = decisionsFor(batch, input, decisions, actor, now);
+    const editing=["preparar","corregir"].includes(input.state);
+    if (editing && !publish) return {status:409};
+    const records = editing ? correction(batch,input,decisions[input.items?.[0]?.date],actor,now)
+      : decisionsFor(batch, input, decisions, actor, now);
     if (!records) return { status: 409 };
     if (input.state === "confirmada" && (input.publish === true) !== publish) return { status: 409 };
     if (input.state === "verificar" && (!publish || input.publish !== false)) return {status:409};

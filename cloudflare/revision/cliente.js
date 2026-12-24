@@ -48,6 +48,7 @@ const failures = {
 };
 function label(day) {
   const {state,result,backup} = day.saved || {};
+  if (day.saved?.edit==="corregir" && result==="existente") return day.saved.corrected ? "Corrección verificada" : "Corrección no confirmada";
   if (result === "guardado_no_confirmado") {
     const reason = {
       panel_rechazo_tiempo:"el panel rechazó la fecha por el tiempo litúrgico",
@@ -69,10 +70,10 @@ function label(day) {
       title:"título",color:"color",author:"autor",formato_reflexion:"formato de la reflexión",reflection:"reflexión"}[day.saved.phase];
     return reason ? "Guardado sin confirmar · " + reason : stages[result];
   }
-  const task = state === "verificar" ? "verificar" : "crear";
+  const task = day.saved?.edit==="corregir" ? "corregir" : state === "verificar" ? "verificar" : "crear";
   if (result === "en_cola") return "En cola para " + task;
   if (result === "relevo") return "Sin conexión · en cola para " + task + " con el respaldo";
-  if (result === "procesando") return (state === "verificar" ? "Verificación en curso" : "Armado en curso") +
+  if (result === "procesando") return (task === "corregir" ? "Corrección en curso" : state === "verificar" ? "Verificación en curso" : "Armado en curso") +
     (backup ? " · segunda máquina" : "");
   return result === "no_verificado" && failures[day.saved.phase] ?
   failures[day.saved.phase] + " · no se envió el alta" :
@@ -186,6 +187,68 @@ function buttons() {
     week.publish ? "Revisa los datos antes de crear el día." : "Solo se registrará tu decisión para esta fecha.";
 }
 
+function correctionForm(day,detail) {
+  const saved=day.saved;
+  const start=el("button","Corregir");
+  start.id="edit-day";
+  start.onclick=()=>save("preparar",[itemFor(day,"verificar")]);
+  if (!week.publish || !canCheck(day)) return;
+  if (saved?.edit==="corregir") detail.append(el("p",saved.corrected ?
+    "Corrección verificada en el panel." : "No se confirmó la corrección. Verifica el día antes de continuar.","small"));
+  detail.append(start);
+  if (saved?.edit!=="preparar" || saved.result!=="existente") return;
+  const before=saved.observed;
+  if (!["title","color","gospel","saint","author","reflection"].every(k=>before[k]?.trim()) || before.reflection.length>3000) {
+    detail.append(el("p","Lectura incompleta del día. No se puede editar.","warning"));
+    return;
+  }
+  const form=el("section",null,"correction");
+  const title=el("input"), color=el("select");
+  title.value=before.title;
+  title.maxLength=320;
+  form.append(el("h3","Corregir · "+full(day.date)));
+  for (const name of new Set([before.color,"Blanco","Rojo","Morado","Verde","Rosado","Negro","Azul"]))
+    color.add(new Option(name,name));
+  for (const [text,control] of [["Título del día",title],["Color del día",color]]) {
+    const label=el("label",text);
+    label.append(control);
+    form.append(label);
+  }
+  if (saved.previews?.length) {
+    const select=el("select"), preview=el("div");
+    const label=el("label","Comparar evangelios · solo vista previa");
+    for (const g of saved.previews)
+      select.add(new Option(g.reference+" · "+g.name+(g.reference===before.gospel?" (publicado)":""),g.detail));
+    select.value=saved.previews.find(g=>g.reference===before.gospel)?.detail || "";
+    select.onchange=()=>preview.replaceChildren(picture(saved.previews[select.selectedIndex]));
+    if (select.selectedIndex>=0) select.onchange();
+    label.append(select);
+    form.append(label,preview);
+  }
+  form.append(el("p","Solo se guardan título y color. La fecha, las fichas, la reflexión y el video no se modifican.","small"));
+  const summary=el("div"), review=el("button","Revisar cambios"), cancel=el("button","Cancelar");
+  cancel.onclick=()=>{form.remove();start.hidden=false;};
+  form.oninput=()=>summary.replaceChildren();
+  review.onclick=()=>{
+    summary.replaceChildren();
+    const patch={};
+    for (const [key,label,value] of [["title","Título",title.value.trim()],["color","Color",color.value]]) {
+      if (!value || /[<>()]/.test(value)) return summary.replaceChildren(el("p","Revisa el título.","warning"));
+      if (value===before[key]) continue;
+      patch[key]=value;
+      summary.append(el("p",label+": "+before[key]+" → "+value));
+    }
+    if (!Object.keys(patch).length) return summary.append(el("p","No hay cambios."));
+    const apply=el("button","Confirmar corrección");
+    apply.onclick=()=>save("corregir",[{...itemFor(day,"verificar"),patch}]);
+    summary.append(apply);
+  };
+  form.append(review,cancel,summary);
+  detail.append(form);
+  start.hidden=true;
+  start.onclick=()=>render(day);
+}
+
 function render(day) {
   current = day;
   $("#counter").textContent = week.publish
@@ -238,6 +301,7 @@ function render(day) {
     detail.append(el("h3", actual ? "Última lectura del panel" : "Día registrado"));
     if (day.saved?.checkedAt) detail.append(el("p","Verificado el " +
       new Date(day.saved.checkedAt).toLocaleString("es-CO",{timeZone:"America/Bogota"})+" (Bogotá)","small"));
+    if (approved && Object.keys(approved).length<6) detail.append(el("p","Solo se comparan los campos confirmados al corregir.","small"));
     if (!approved) detail.append(el("p","Sin confirmación original para comparar.","small"));
     const fields = [["title","Título"],["color","Color"],["gospel","Evangelio"],
       ["saint",saintLabel(day)],["author","Autor"],["reflection","Reflexión"]];
@@ -251,15 +315,16 @@ function render(day) {
       const incomplete = value === undefined || (key === "reflection" && value.endsWith("… [extracto]"));
       if (incomplete) missing++;
       box.append(el("dt",title),el("dd",value === undefined ? "Sin verificar" : value || "Sin contenido"));
-      if (actual && approved && !incomplete && value.trim() !== approved[key].trim()) {
+      if (actual && typeof approved?.[key] === "string" && !incomplete && value.trim() !== approved[key].trim()) {
         changed++;
         box.append(el("p","Confirmado al crear: " + approved[key],"warning"));
       }
       comparison.append(box);
     }
-    if (actual && approved && !changed && !missing) detail.append(el("p","Coincide con lo confirmado al crear."));
+    if (actual && approved && fields.every(([k])=>typeof approved[k]==="string") && !changed && !missing) detail.append(el("p","Coincide con lo confirmado al crear."));
     if (actual && missing) detail.append(el("p","Lectura incompleta. Los campos sin verificar no se cuentan como cambios.","small"));
     detail.append(comparison,el("p","Solo lectura: verificar no crea ni modifica el día.","small"));
+    correctionForm(day,detail);
     buttons();
     return;
   }
@@ -449,7 +514,7 @@ async function save(state, items) {
   try {
     const response = await fetch("/api/decision", {
       method: "POST", redirect: "error", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ run, state, items, publish: state === "confirmada" && !!week.publish }),
+      body: JSON.stringify({ run, state, items, publish: ["confirmada","corregir"].includes(state) && !!week.publish }),
     });
     if (response.status === 409) return fail("La propuesta cambió o ya tiene una decisión. Recarga antes de continuar.");
     if (response.status === 403) return fail("Sesión no válida. Recarga la página y vuelve a entrar con GitHub.");

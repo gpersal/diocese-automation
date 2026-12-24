@@ -352,3 +352,15 @@ Se recuperan decisiones anteriores solo si aún acreditan creación verificada.
 «Ya existe» no acredita autoría. Sin referencia no se infiere una desde el correo.
 La consulta muestra hora de respuesta y campos leídos; solo marca diferencias
 comprobadas. No compara imágenes, formato ni video. No permite guardar cambios.
+
+## Corregir un día registrado (fase 2)
+
+Verificar de nuevo compara con la aprobación registrada, no con el correo ni con la consulta anterior. No abre el catálogo. Sin referencia original no se presume coincidencia.
+
+Corregir prepara una lectura del registro y permite comparar miniaturas de la misma cita. Elegir una miniatura no reasigna el Evangelio. Solo título y color pasan a Revisar cambios. Cancelar descarta el borrador visual. Confirmar corrección exige la misma cuenta, versión y una preparación de hasta 15 minutos. Ante caducidad, verificar de nuevo y volver a preparar.
+
+Antes del envío se cotejan identificador, fecha, título, color, Evangelio, santo, autor y reflexión. No hay alta ni eliminación. Si la lectura es parcial o cambia un campo, detenerse. Solo un acuse seguido de relectura coincidente actualiza los campos aprobados; si faltaba la referencia original, solo esos campos se pueden comparar. Ante duda verificar, no reenviar automáticamente. Formato observado con tráfico bloqueado; cambio de título y restauración probados con el ejecutor local. Autor, reflexión y reasignación de fichas existentes son pendientes de fase 2. Crear o editar fichas e imágenes corresponde exclusivamente a fase 3.
+
+### Ensayo en formularios reales sin guardar
+
+Mantener bloqueadas las escrituras tras el acceso. Antes de seleccionar archivo o enviar, desconectar el contexto y abortar cada solicitud en la página. Cerrar la pestaña de prueba antes de recuperar la conexión. No conservar cuerpos de solicitudes ni credenciales. El 23 de diciembre se usó como fecha de prueba: los paréntesis activan validación local del título. La edición exige fecha, título, identificador de día y color. El selector no tiene campo oculto. Identificadores comprobados por separado: Verde 1, Morado 2, Rojo 3, Rosado 4, Negro 5, Azul 6, Blanco 7. No inferirlos por posición.

@@ -340,3 +340,25 @@ Comparar con la última lectura ocultaría en la segunda consulta un cambio no
 aprobado. Comparar con el correo ignoraría el título editado o la variante elegida.
 La referencia solo nace al acreditar el alta confirmada. La prueba reemplaza la
 bandeja y mantiene esa referencia. La relectura no ofrece variantes ni edita.
+
+## Lección: consultar, corregir y reasignar son operaciones distintas
+
+El jueves 31 mostró que recibir «Ya existe» no acredita quién creó el día ni autoriza reemplazarlo. El formulario Editar día contiene título, fecha y color; el prototipo deja fija la fecha. El panel administra aparte las asociaciones y la reflexión pertenece al Evangelio asignado. Agregar y eliminar no constituyen un reemplazo seguro. Tampoco equivale a cambiar la imagen compartida en el catálogo.
+
+Pruebas locales: cancelar sin nueva orden, comparar variantes sin enviarlas, rechazar campos ajenos y registros distintos, detenerse por cambios concurrentes y no considerar suficiente el acuse sin relectura. No se ha validado una escritura real. Los avisos 7/5/3 no convierten una lectura fallida en ausencia ni sustituyen el consentimiento.
+
+### Ensayo de edición sin conexión: San Agustín de Hipona y miércoles 23
+
+El simulador asumía un campo oculto para el color y un identificador de día opcional. El formulario real contradijo ambos supuestos. Se comprobaron los siete colores interceptando envíos sin conexión. Un título con paréntesis no generó petición. Se ajustó la validación y se añadieron casos negativos.
+
+En el santo se eligió un PNG local de 1200 × 700. La petición bloqueada contenía el identificador, nombre, biografía Quill y archivo. Coincidieron los bytes, el texto y la alineación justificada. Comparar el Delta, no el HTML del editor. El validador local exige esos datos y no habilita cargas. Ocho envíos bloqueados, sin evidencia de persistencia ni cambios públicos. No extrapolar al formulario de Evangelios.
+
+### Guardado manual autorizado sin cambios
+
+Se pulsó una sola vez Editar día para el miércoles 23 de diciembre de 2026 sin tocar los campos. El botón se deshabilitó y el panel regresó al calendario. Tras recargar y abrir el mismo registro se conservaron fecha, título «Miércoles de la IV semana de Adviento», morado, Lucas 1, 57-66, San Juan Cancio, autor, texto visible de reflexión y enlace del video. Sin reintento ni Browser Run. Esto acredita la conservación de los datos observados, no que el servidor haya escrito en la base ni que una corrección con valores distintos funcione desde la automatización.
+
+### Corrección real reversible del 1 de diciembre de 2026
+
+Con autorización explícita, el ejecutor local cambió solo «Diciembre» a «diciembre» y releyó el valor nuevo en el mismo registro. Restauró la mayúscula con una segunda orden y comprobó el resultado. Una lectura independiente confirmó identificador, título, color, Evangelio, santo, autor, texto e indicador de formato de la reflexión, y la misma URL del video. No se probó reproducción ni se modificaron asociaciones. No se ejecutó la cadena remota de GitHub y Cloudflare.
+
+Los avisos de respuesta no aportaron un indicador explícito de éxito. La evidencia fue el acuse junto a la relectura de un valor realmente distinto y luego su restauración. El texto «alta» en el registro del envío procede del diagnóstico compartido, no de una creación.

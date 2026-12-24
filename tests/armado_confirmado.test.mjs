@@ -225,3 +225,43 @@ test("jueves existente: dos relecturas y una ausencia posterior nunca habilitan 
   assert.equal(await createDay(null,task,"",null,{fill:trap,submit:trap}),"no_verificado");
   assert.equal(calls,0);
 });
+
+test("corregir exige identidad, lectura estable y confirmación posterior",async()=>{
+  const {processEdit}=await import("../scripts/armado_confirmado.mjs");
+  const base=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Bogota"}).format(new Date());
+  const before={title:"Inicial",color:"Blanco",gospel:"Juan 1, 1-18",saint:"San Silvestre",author:"A",reflection:"Texto"};
+  const task={before,patch:{title:"Nuevo"},edit:"corregir",verifyOnly:false,readExisting:true,record:"123"};
+  let actual=before,writes=0;
+  const read=async(p,t,e)=>{e.edit="/123/editar";return actual};
+  const write=async(p,t,u,b,state)=>{writes++;state.sent=state.ack=true};
+  const runEdit=(t=task,fn=write)=>processEdit(null,t,base,read,fn);
+  await assert.rejects(runEdit({...task,patch:{date:base}}));
+  actual={...before,reflection:"Otro"};
+  assert.equal((await runEdit()).applied,false);
+  actual=before;
+  assert.equal((await runEdit({...task,record:"124"})).applied,false);
+  assert.equal(writes,0);
+  assert.equal((await runEdit()).applied,false);
+  assert.equal((await runEdit(task,async(...args)=>{await write(...args);actual={...before,...task.patch}})).applied,true);
+  assert.equal(writes,2);
+});
+
+test("edición sin conexión: exige identidad, color y contenido exactos",async()=>{
+  const {validateEdit}=await import("../scripts/armado_confirmado.mjs");
+  const record="00000000-1234-4567-8000-000000000000";
+  const url=kind=>"https://admin.diocesisdeneiva.org/espiritualidad/"+kind+"/"+record+"/editar";
+  async function request(kind,fields) {
+    const data=new FormData();
+    data.set("0",'[null,"$K1"]');
+    for (const [k,v] of Object.entries(fields)) if(v!==undefined) data.set("1_"+k,v);
+    const response=new Response(data), buffer=Buffer.from(await response.arrayBuffer());
+    return {method:()=>"POST",url:()=>url(kind),postDataBuffer:()=>buffer,
+      headers:()=>({"next-action":"simulada","content-type":response.headers.get("content-type")})};
+  }
+  const task={date:"2026-12-23",record,patch:{title:"Prueba"},before:{color:"Morado"}};
+  const edit=async patch=>validateEdit(await request("dios-hoy",{dailyItemTitle:"Prueba",dailyItemId:record,
+    dailyItemDate:task.date,dailyLiturgicalColorId:"2",...patch}),url("dios-hoy"),task);
+  await edit({});
+  for(const bad of [{dailyItemId:undefined},{dailyItemId:"otro"},{dailyLiturgicalColorId:"1"},{dailyItemDate:"otra"},{extra:"1"}])
+    await assert.rejects(edit(bad));
+});

@@ -395,6 +395,39 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   await page.locator("#result").getByText("En cola para verificar").waitFor();
   assert.equal((await (await send("/api/tomar",{ticket:latest(),protocol:2})).json()).days[0].verifyOnly,true);
   assert.equal((await send("/api/resultado",{ticket:latest(),date:other.date,result:"existente",observed:{}})).status,200);
+
+  await page.reload();
+  await page.locator("nav button").first().click();
+  await page.click("#edit-day",{timeout:3000});
+  await page.locator("#result").getByText("En cola para verificar").waitFor({timeout:3500});
+  const prepTicket=latest();
+  const prep=(await (await send("/api/tomar",{ticket:prepTicket,protocol:2})).json()).days[0];
+  assert.equal(prep.verifyOnly,true);
+  assert.equal(prep.edit,"preparar");
+  const observedEdit={title:items[0].title,author:days[0].author,color:days[0].color,reflection:days[0].reflection,
+    gospel:days[0].options[0].reference,saint:days[0].saint.name};
+  const record="10000000-0000-4000-8000-000000000001";
+  assert.equal((await send("/api/resultado",{ticket:prepTicket,date:prep.date,result:"existente",observed:observedEdit,
+    previews:[{...update.gospel,reference:observedEdit.gospel},alternate],record})).status,200);
+  await page.reload();
+  await page.locator("nav button").first().click();
+  const form=page.locator(".correction");
+  await form.locator("select").last().selectOption(alternate.detail,{timeout:3000});
+  assert.equal(await form.locator("img").getAttribute("src"),alternate.image);
+  await form.getByText("Cancelar").click();
+  assert.equal(latest(),prepTicket);
+  await page.click("#edit-day");
+  await form.locator("select").first().selectOption("Blanco",{timeout:3000});
+  await form.getByText("Revisar cambios").click();
+  await form.getByText("Confirmar corrección").click();
+  await page.locator("#result").getByText("En cola para corregir").waitFor({timeout:3000});
+  const editTicket=latest();
+  const correctionTask=(await (await send("/api/tomar",{ticket:editTicket,protocol:2})).json()).days[0];
+  assert.deepEqual(correctionTask.patch,{color:"Blanco"});
+  assert.equal(correctionTask.verifyOnly,false);
+  assert.equal((await send("/api/resultado",{ticket:editTicket,date:prep.date,result:"existente",
+    observed:{...observedEdit,color:"Blanco"},record,applied:true})).status,200);
+  assert.equal((await view()).days[0].approved.color,"Blanco");
   const replacement = sample(new Date(),"102");
   replacement.days[0].title = "Otro título del correo";
   replacement.days[0].calendar = {...replacement.days[1].calendar};

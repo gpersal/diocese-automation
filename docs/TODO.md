@@ -2,6 +2,21 @@
 
 Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del trabajo.
 
+## Fase 2: correcciones de Dios Hoy
+
+- [x] Simular preparación, comparación de variantes, cancelación, edición de título/color y relectura. 32 pruebas de revisión y armado aprobadas.
+- [x] Formularios reales sin conexión: siete envíos del día y uno de santo bloqueados. Color sin campo oculto, identificador obligatorio y biografía estructurada. 33 pruebas locales aprobadas tras el ajuste.
+- [x] Panel real: un único envío manual sin cambiar valores el miércoles 23 de diciembre de 2026; relectura del mismo registro sin diferencias.
+- [x] Prueba real autorizada del lector local: el 1 de diciembre de 2026 se cambió temporalmente la inicial de Diciembre y se restauró. Ambas relecturas correctas; cotejo final incluyendo el video. No se ejecutó la alarma.
+- [ ] Verificar la integración remota de título y color desde la interfaz privada.
+- [ ] Editar autor y reflexión de la asociación, conservando formato y video.
+- [ ] Resolver sustitución segura de asociaciones sin eliminar reflexión ni video. Las variantes solo se comparan.
+
+## Fase 3: catálogo (sin desplegar)
+
+- [ ] Integrar avisos 7/5/3, propuestas, creación o edición de fichas e imágenes con aprobación. Validar dimensiones y relectura.
+- [ ] Preparar imágenes con plantillas de Canva, escudo oficial, cita y frase; comparar con la actual y solicitar aprobación explícita antes de crear o actualizar fichas.
+
 ## 2026-12-23: órdenes del fin de semana
 
 - [x] Firefox: el calendario del 26 seguía indicando «Día sin registros».

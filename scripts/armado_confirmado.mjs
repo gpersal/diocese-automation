@@ -250,8 +250,7 @@ export function rejectsAction(code) {
 }
 
 // The context always denies mutations. This page may forward exactly one validated create.
-async function submit(page, button, day, base, state) {
-  const url = createUrl(day.date);
+async function submit(page, button, day, base, state, url=createUrl(day.date), validate=req=>validatePost(req,day)) {
   let handled = false;
   const gate = async route => {
     const req = route.request();
@@ -262,7 +261,7 @@ async function submit(page, button, day, base, state) {
     }
     handled = true;
     try {
-      await validatePost(req, day);
+      await validate(req);
       check(page.url() === url && today() === base && req.frame() === page.mainFrame());
     } catch { return route.abort(); }
     state.sent = true;
@@ -277,7 +276,7 @@ async function submit(page, button, day, base, state) {
         const code = body.length > 524288 ? "extensa" :
           actionDiagnostic(response.headers(), body.toString("utf8"));
         if (rejectsAction(code)) { state.ack = false; if (!state.rejection || code === "rechazo_tiempo") state.rejection = code; }
-        console.log(day.date, "respuesta de alta", code);
+        console.log(day.date, day.edit ? "respuesta de edición" : "respuesta de alta", code);
       } catch { console.log(day.date, "respuesta de alta no clasificable"); }
       return await route.fulfill({ response });
     } finally { await response.dispose(); }
@@ -298,14 +297,76 @@ async function submit(page, button, day, base, state) {
       await response.finished().catch(()=>{});
       const code = await formDiagnostic(page).catch(()=>"no_disponible");
       if (rejectsAction(code)) { state.ack = false; if (!state.rejection || code === "rechazo_tiempo") state.rejection = code; }
-      console.log(day.date, "formulario tras alta", code);
+      console.log(day.date, day.edit ? "formulario tras edición" : "formulario tras alta", code);
     }
   } finally { page.off("dialog", dialog); await page.unroute("**/*", gate); }
 }
 
-export async function observedDay(page, day) {
+// Observed with the panel offline. Reject unrecognized colors instead of guessing by position.
+const colorIds = new Map(Object.entries({Verde:"1",Morado:"2",Rojo:"3",Rosado:"4",Negro:"5",Azul:"6",Blanco:"7"}));
+
+async function editPayload(req,url,limit,fields) {
+  check(req.method()==="POST" && req.url()===url && req.headers()["next-action"] &&
+    req.headers()["content-type"]?.startsWith("multipart/form-data;") && req.postDataBuffer()?.length<limit);
+  const data=await new Response(req.postDataBuffer(),{headers:{"Content-Type":req.headers()["content-type"]}}).formData();
+  const keys=["0",...fields.map(name=>"1_"+name)];
+  check([...data.keys()].length===keys.length && keys.every(k=>data.has(k)) && data.get("0")==='[null,"$K1"]');
+  return data;
+}
+
+export async function validateEdit(req,url,day) {
+  const colorId=colorIds.get(day.patch.color ?? day.before.color);
+  const data=await editPayload(req,url,16384,["dailyItemTitle","dailyItemDate","dailyLiturgicalColorId","dailyItemId"]);
+  check(data.get("1_dailyItemId")===day.record && url===root+"/"+day.record+"/editar");
+  check(data.get("1_dailyItemTitle")===(day.patch.title ?? day.before.title) &&
+    data.get("1_dailyItemDate")===day.date && /^[1-9]\d*$/.test(colorId) &&
+    data.get("1_dailyLiturgicalColorId")===colorId);
+}
+
+async function editForm(page,task,url,base,state) {
+  check(url===root+"/"+task.record+"/editar");
+  await open(page,url);
+  const form=page.locator("main form");
+  const title=form.locator("#dailyItemTitle");
+  const color=form.locator('[class*="-singleValue"]');
+  check(await form.count()===1 && await form.locator("#dailyItemDate").inputValue()===task.date &&
+    await title.inputValue()===task.before.title && (await color.textContent()).trim()===task.before.color);
+  if (task.patch.title) await title.fill(task.patch.title);
+  if (task.patch.color) await choose(form,0,"Color del día",task.patch.color);
+  check((await color.textContent()).trim()===(task.patch.color ?? task.before.color));
+  const button=form.getByRole("button",{name:"Editar día",exact:true});
+  await submit(page,button,task,base,state,url,req=>validateEdit(req,url,task));
+}
+
+export async function processEdit(page,task,base,read=observedDay,write=editForm) {
+  const evidence={};
+  const before=await read(page,task,evidence);
+  const record=evidence.edit?.split("/").at(-2);
+  check(record && !before.absent && before.title && before.color);
+  if (task.edit==="preparar" && task.verifyOnly===true) {
+    const inventory=await readPanelIndex(page,{maxItems:10000,readAttempts:2});
+    const rows=inventory.coverage.evangelios.complete && before.gospel ?
+      variants({originalReference:before.gospel},inventory).slice(0,6) : [];
+    await readPreviewDetails(page,inventory,rows.map(r=>r.detail_path));
+    const previews=rows.filter(r=>r.preview && r.content_hash && r.title && r.detail_path==="/espiritualidad/evangelios/"+r.admin_id)
+      .map(r=>({name:r.title,reference:r.reference,detail:r.detail_path,image:r.preview,contentHash:r.content_hash}));
+    return {actual:before,record,previews};
+  }
+  check(task.edit==="corregir" && task.verifyOnly===false && task.readExisting && base===today() &&
+    task.patch && Object.keys(task.patch).length && Object.keys(task.patch).every(k=>["title","color"].includes(k)));
+  const matches=(actual,expected)=>["title","color","saint","gospel","author","reflection"].every(k=>
+    typeof expected[k]==="string" && actual[k]===expected[k]);
+  if (task.record!==record || !matches(before,task.before)) return {actual:before,record,applied:false};
+  const state={sent:false,ack:false};
+  await write(page,task,evidence.edit,base,state);
+  const afterEvidence={};
+  const after=await read(page,task,afterEvidence);
+  return {actual:after,record,applied:state.sent && state.ack && !state.rejection && afterEvidence.edit===evidence.edit &&
+    matches(after,{...task.before,...task.patch})};
+}
+
+export async function observedDay(page, day, evidence={}) {
   const actual = {};
-  const evidence = {};
   const after = await readDay(page, day.date, [day.saint.name], { evidence })
     .catch(error => error.evidence);
   if (after?.status === "faltante") return {absent:true};
@@ -419,16 +480,17 @@ export async function run({ api = control, probe = probeLogin, output = process.
   const { base, days } = await api("tomar", { ticket, protocol:2, backup });
   check(base === today() && days.length > 0 && days.length <= 7 &&
     new Set(days.map(d => d.date)).size === days.length && days.every(d =>
-      (d.readExisting ? d.verifyOnly === true : d.author && d.author === process.env.DIOCESIS_AUTHOR_NAME?.trim()) && d.date > base &&
+      (d.readExisting ? (d.verifyOnly === true || d.edit==="corregir" && d.verifyOnly===false) : d.author && d.author === process.env.DIOCESIS_AUTHOR_NAME?.trim()) && d.date > base &&
       /^\d{4}-\d\d-\d\d$/.test(d.date) && Date.parse(d.date) - Date.parse(base) <= 7 * 86400000));
   const results = [];
   const pending = new Set(days);
   let page, inventory;
-  async function report(day, result) {
+  async function report(day, result, editResult={}) {
+    const {actual:reading,...extra}=editResult;
     pending.delete(day);
     const observed = {};
     if (result === "existente") {
-      const actual = await observedDay(page, day).catch(() => ({}));
+      const actual = reading ?? await observedDay(page, day).catch(() => ({}));
       for (const [key, value] of Object.entries(actual)) {
         if (typeof value !== "string") continue;
         if (value.length <= 320 || (key === "reflection" && value.length <= 3000)) observed[key] = value;
@@ -436,7 +498,7 @@ export async function run({ api = control, probe = probeLogin, output = process.
       }
     }
     const update = result === "ficha_no_coincide" ? refreshCards(day, inventory) : undefined;
-    await api("resultado", { ticket, date:day.date, result, observed, update, backup,
+    await api("resultado", { ticket, date:day.date, result, observed, update, backup, ...extra,
       phase:["no_verificado","guardado_no_confirmado"].includes(result) ? stage : undefined });
     results.push(result);
     console.log(day.date, result);
@@ -475,6 +537,12 @@ export async function run({ api = control, probe = probeLogin, output = process.
     }, 2);
     phase = "read";
     stage = "calendario";
+    if (days.some(d=>d.edit)) {
+      check(days.length===1 && days[0].readExisting===true);
+      const output=await processEdit(page,days[0],base);
+      await report(days[0],"existente",output);
+      return;
+    }
     const free = await filterFreeDates(page, days, report);
     if (!free.length) {
       check(results.every(r => r === "existente"));

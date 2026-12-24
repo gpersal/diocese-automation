@@ -99,13 +99,14 @@ export function validUpdate(value) {
       (recommended === "" || cards.some(g=>g.detail===recommended));
   }
   if (!value || Object.keys(value).sort().join() !== "gospel,saint") return false;
-  return ["gospel","saint"].every(kind => {
-    const item = value[kind];
+  return ["gospel","saint"].every(kind => validCard(value[kind],kind));
+}
+
+function validCard(item,kind) {
     return item && Object.keys(item).filter(k=>k!=="detail").sort().join() === "contentHash,image,name,reference" &&
       detail(item.detail,kind==="gospel"?"evangelios":"santos") &&
       filled(item.name) && key(item.contentHash) && !!item.image && image(item.image) &&
       (kind === "gospel" ? filled(item.reference) : item.reference === "");
-  });
 }
 
 export function decisionsFor(batch, request, saved, actor, now) {
@@ -116,4 +117,38 @@ export function decisionsFor(batch, request, saved, actor, now) {
   const records = items.map(item => decision(batch, { ...item, run, state },
     saved[item?.date], actor, now));
   return records.every(Boolean) ? records : null;
+}
+
+function completeReading(before) {
+  return ["title","color","gospel","saint","author","reflection"].every(k=>before?.[k]?.trim()) &&
+    before.reflection.length<=3000;
+}
+
+export function correction(batch,input,previous,actor,now) {
+  const item = input.items?.[0];
+  const day = batch.days.find(d=>d.date===item?.date);
+  if (!day || batch.base!==bogota(now) || !Array.isArray(input.items) || input.items.length !== 1 || !actor || input.run !== batch.run ||
+      item.previous !== (previous?.state || "") || item.version !== previous?.version ||
+      ["en_cola","procesando","relevo"].includes(previous?.result)) return null;
+  const draft = input.state === "preparar";
+  if (input.publish !== !draft || !(day.calendar.day_observed || day.calendar.status==="presente" ||
+      previous?.readExisting || ["existente","creado_verificado"].includes(previous?.result))) return null;
+  const row = {date:day.date,actor,run:batch.run,at:now.toISOString(),state:"verificar",
+    readExisting:true, edit:input.state, version:crypto.randomUUID()};
+  if (draft) return [row];
+  if (input.state!=="corregir" || previous?.edit!=="preparar" || previous.actor!==actor ||
+      previous.result!=="existente" || !previous.version || !previous.record ||
+      !Number.isFinite(Date.parse(previous.checkedAt)) || now-Date.parse(previous.checkedAt)>15*60000) return null;
+  const before = previous.observed;
+  const patch = item.patch;
+  if (!completeReading(before) || !patch || !Object.keys(patch).length ||
+      !Object.entries(patch).every(([k,v])=>["title","color"].includes(k) &&
+        filled(v) && v===v.trim() && !/[<>()\x00-\x1f]/.test(v) && v!==before[k] &&
+        (k==="title" || ["Verde","Morado","Rojo","Rosado","Negro","Azul","Blanco"].includes(v)))) return null;
+  return [{...row,before,patch,record:previous.record}];
+}
+
+export function validPreviews(cards) {
+  return Array.isArray(cards) && cards.length<=6 && cards.every(g=>g?.detail &&
+    validCard(g,"gospel"));
 }
