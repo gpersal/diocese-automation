@@ -8,14 +8,22 @@ Este archivo se actualiza a medida que avanzamos. Mantiene el estado real del tr
 - [x] Formularios reales sin conexión: siete envíos del día y uno de santo bloqueados. Color sin campo oculto, identificador obligatorio y biografía estructurada. 33 pruebas locales aprobadas tras el ajuste.
 - [x] Panel real: un único envío manual sin cambiar valores el miércoles 23 de diciembre de 2026; relectura del mismo registro sin diferencias.
 - [x] Prueba real autorizada del lector local: el 1 de diciembre de 2026 se cambió temporalmente la inicial de Diciembre y se restauró. Ambas relecturas correctas; cotejo final incluyendo el video. No se ejecutó la alarma.
+- [x] Título y color publicados en GitHub (8e0cbc7) y Cloudflare diaria (456f60c7-3aed-405b-b7ac-5c9493db6d8f); 32 pruebas en el paquete aislado de fase 2.
 - [ ] Verificar la integración remota de título y color desde la interfaz privada.
-- [ ] Editar autor y reflexión de la asociación, conservando formato y video.
-- [ ] Resolver sustitución segura de asociaciones sin eliminar reflexión ni video. Las variantes solo se comparan.
+- [x] En local: comparar Evangelio publicado y esperado, con sus variantes, y santos disponibles. 39 pruebas del armado, revisión y propuestas; además 3 pruebas del ensayo de reflexión, incluido Chromium sin red.
+- [x] Ejecutar el [ensayo desconectado de reflexión](runbook/REVISION_PRIVADA.md#ensayo-desconectado-de-reflexión) con sesión temporal y comprobar los campos reales. Se bloqueó la transmisión.
+- [x] Implementar edición de autor y reflexión de un solo segmento conservando formato y video.
+- [x] Habilitar selección de santo y sustitución condicionada de evangelio para el marcador estándar sin video. Las demás variantes se comparan sin enviarlas.
+- [x] GitHub 41b53b7 y Cloudflare diaria cae59c7c-0ec7-4fbd-a0c8-dab4ae1644c5. 46 pruebas aprobadas (incluidas cuatro aisladas de fase 3). [Alta sin red](https://github.com/gpersal/diocese-automation/actions/runs/51643382624): ruta, ficha, día, estructura y contenido comprobados.
 
 ## Fase 3: catálogo (sin desplegar)
 
+- [x] Modelo local de propuestas y correcciones: cuatro pruebas aprobadas, sin conexión al panel ni despliegue.
 - [ ] Integrar avisos 7/5/3, propuestas, creación o edición de fichas e imágenes con aprobación. Validar dimensiones y relectura.
-- [ ] Preparar imágenes con plantillas de Canva, escudo oficial, cita y frase; comparar con la actual y solicitar aprobación explícita antes de crear o actualizar fichas.
+- [x] Comparar Canva 16 con la ficha Domingo del Tiempo Ordinario del catálogo: coincide visualmente.
+- [ ] Localizar o reconstruir la plantilla de Pascua con borde y espaciado vigentes; no usar 24, 25 ni 28.
+- [ ] Reconstruir plantillas publicadas en capas independientes sin exigir Canva; comparar y aprobar la exportación estática.
+- [ ] Más adelante: evaluar salida APNG adicional y animación sutil, con alternativa estática y prueba de compatibilidad.
 
 ## 2026-12-23: órdenes del fin de semana
 
@@ -1122,8 +1130,15 @@ La ausencia del día no equivale a una ficha faltante. Para completar la prueba,
 - [x] Publicar el lector en GitHub y la bandeja diaria en Cloudflare (versión da763322-26f3-4d50-b41e-94d2acae599c). Sin ejecutar la alarma ni tocar el panel.
 - [ ] Comprobar en la próxima verificación real de una fecha libre con varias variantes. Una comparación guardada antes del cambio requiere volver a verificar para obtener las alternativas.
 - [x] Reverificar fechas existentes desde la bandeja vigente. Prueba de regresión del jueves 31: doble lectura, ausencia posterior y rechazo de creación. Suite local de 30 pruebas aprobada sin órdenes reales.
-- [ ] Corregir días existentes: permisos, contraste con el estado actual, confirmación explícita y relectura. No incluido en el selector.
+- [x] Corregir días existentes: permisos, contraste con el estado actual, confirmación explícita y relectura. No incluido en el selector.
 
 ## Verificación contra la creación confirmada
 - [x] Guardar por fecha y cuenta la selección aplicada tras «Creado y verificado». No sustituirla por una lectura ni por el correo. Sin selector en días existentes. Pruebas locales: diferencia repetida, lectura parcial, coincidencia posterior, cambio de bandeja y falta de referencia.
-- [ ] Modo Corregir separado: releer estado y catálogo, editar solo campos elegidos, presentar diferencias, cancelar sin envío, exigir confirmación y comprobar persistencia antes de actualizar la referencia. No recrear días ni modificar videos.
+- [x] Modo Corregir separado: releer estado y catálogo, editar solo campos elegidos, presentar diferencias, cancelar sin envío, exigir confirmación y comprobar persistencia antes de actualizar la referencia. No recrear días ni modificar videos.
+
+## Correcciones en Dios Hoy: alcance y comprobación
+- [x] Separar título/color, autor/reflexión, santo y evangelio. Confirmar solo una operación y cotejar los campos publicados. Ver [guía](runbook/REVISION_PRIVADA.md#corregir-un-día-registrado-fase-2).
+- [x] Ensayos desconectados del [editor](https://github.com/gpersal/diocese-automation/actions/runs/51642140111) y de la [identidad de la asociación](https://github.com/gpersal/diocese-automation/actions/runs/51642654024). No equivalen a guardados.
+- [ ] Comprobar persistencia en la primera corrección aprobada de autor/reflexión, santo y evangelio. Si el panel no admite reemplazo directo del santo, no borrar el anterior.
+- [ ] Mantener fuera del cambio automático los evangelios con video o reflexión no estándar y los días con varias asociaciones. Resolver el traslado sin pérdida antes de ampliarlo.
+- [ ] Fase 3 separada: validar otra plantilla de Pascua con borde y espaciado correctos; no usar las descartadas.

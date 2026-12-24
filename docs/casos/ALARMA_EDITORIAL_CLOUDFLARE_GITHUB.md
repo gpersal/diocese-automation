@@ -362,3 +362,15 @@ Se pulsó una sola vez Editar día para el miércoles 23 de diciembre de 2026 si
 Con autorización explícita, el ejecutor local cambió solo «Diciembre» a «diciembre» y releyó el valor nuevo en el mismo registro. Restauró la mayúscula con una segunda orden y comprobó el resultado. Una lectura independiente confirmó identificador, título, color, Evangelio, santo, autor, texto e indicador de formato de la reflexión, y la misma URL del video. No se probó reproducción ni se modificaron asociaciones. No se ejecutó la cadena remota de GitHub y Cloudflare.
 
 Los avisos de respuesta no aportaron un indicador explícito de éxito. La evidencia fue el acuse junto a la relectura de un valor realmente distinto y luego su restauración. El texto «alta» en el registro del envío procede del diagnóstico compartido, no de una creación.
+
+### Plantillas: distinguir tema y diseño
+La página 16 coincide visualmente con la ficha de Domingo del Tiempo Ordinario. En cambio, tres composiciones rotuladas como Pascua difieren en borde y espaciado. Una coincidencia de título o escudo no acredita el diseño: mantener la plantilla pendiente antes que sugerir una descartada.
+
+### La cita publicada puede ser el error
+Limitar las variantes al pasaje publicado excluía el pasaje esperado si eran distintos. La prueba local conserva ambas referencias y no confunde los nombres de santos por prefijo. Comparar no autoriza sustituir. En el ensayo de reflexión el texto visible no demuestra que siga el video: se compara el documento estructurado y se bloquea la petición. La prueba pasa en un formulario simulado, no acredita aún el formulario real.
+
+### Fase 2: identidad de las asociaciones
+El primer ensayo combinado se interrumpió sin confirmar el paso; se separó la lectura de la interacción desconectada y se añadieron marcas de etapa. El identificador de la reflexión no es el de la relación día-evangelio. El ensayo desconectado 51642654024 cotejó el de la ruta con el del formulario para retirar la asociación. No inferirlo del título ni del identificador del catálogo.
+El editor envía el documento entero, incluido video. Cotejar el contenido estructurado, no solo el texto visible. Un cambio de ficha no es una edición del catálogo. No retirar una asociación hasta comprobar ambas. Un fallo intermedio requiere revisión, nunca reenvío automático. Pruebas con guardado real de título y restauración no acreditan guardados de otros formularios.
+
+El ensayo 51643145997 falló antes de enviar: hay dos entradas de texto en Agregar Evangelio. Seleccionar por dailyItemReflectionAuthor, no por posición. En 51643382624 coincidieron los cinco controles del envío bloqueado. El ensayo nunca cambia el panel.

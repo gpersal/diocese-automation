@@ -1,6 +1,8 @@
 # Plan Maestro: Automatización “Dios Hoy” (Diócesis de Neiva)
 
-Para las tres fases operativas (video, alarma y creación), prevalece el [alcance vigente](fases/FASE_2_ALARMA_EDITORIAL.md).
+La numeración histórica de este plan está superada: [fase 2](fases/FASE_2_ALARMA_EDITORIAL.md) incluye Dios Hoy y sus asociaciones; [fase 3](fases/FASE_3_PUBLICACION.md) abarca fichas e imágenes.
+Fase 3: reconstruir las plantillas publicadas como originales editables por capas. Exportación estática primero; APNG y animación sutil en evaluación posterior.
+
 Antes de probar la alarma, consultar los [límites de Cloudflare y criterio de parada](PLAN_ALARMA_EDITORIAL.md#límites-de-cloudflare-y-criterio-de-parada).
 
 ## 1) Objetivo

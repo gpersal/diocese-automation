@@ -1,4 +1,37 @@
-# Fase 3 (Plan): Publicación “Dios Hoy” (día + asociaciones)
+# Fase 3: fichas e imágenes
+
+El día y sus asociaciones pertenecen a la fase 2. La fase 3 prepara fichas inexistentes y nuevas imágenes de Evangelios y santos, incluidas sustituciones sobre fichas compartidas. No publica el día ni cambia sus asociaciones.
+
+## Diseño por capas
+
+Usar los diseños publicados como referencia, sin depender de Canva. Para crear o corregir, conservar el original por capas y exportar una copia estática. Prever APNG adicional; la animación sutil se evaluará después. Ver [especificación de capas y aceptación](../specs/revision_anticipada_dios_hoy.spec.md#fase-3-originales-editables-por-capas).
+
+Pascua: sin plantilla aprobada. Las páginas 24, 25 y 28 de Canva quedan excluidas por espaciado y borde, independientemente de su nombre o escudo. Consultar el [mapa de plantillas](../specs/revision_anticipada_dios_hoy.spec.md#mapa-de-canva-verificado-evangelio-y-santo-1200--700).
+
+## Plazos acordados para fichas faltantes
+
+Días calendario desde la fecha de la bandeja en Bogotá. En días libres, distinguir falta comprobada de consulta incompleta. Si el faltante se descubre tarde se aplica directamente el tramo correspondiente.
+
+- 7 o 6 días: notificar el faltante.
+- 5 o 4 días: presentar propuesta para revisión.
+- 3 días o menos dentro de la semana futura: mantener la propuesta y destacar «Decisión obligatoria». La falta de respuesta nunca autoriza publicar.
+
+El modelo local prepara datos para un borrador, todavía sin interfaz conectada. Pendientes el diseño visual, la aprobación específica y el alta o cambio de imagen. Para nuevas fichas mostrar borrador completo; en las existentes comparar la imagen anterior con la propuesta y advertir si se comparte. Conservar plantilla, escudo oficial sin regenerar, cita literal y frase. Los formularios piden menos de 2 MB y el de santos 1200 × 700. No confundir aprobar una ficha con publicar un día.
+
+## Propuestas corregibles desde el inicio
+
+El prototipo aislado en `cloudflare/revision/fase3/propuestas.mjs` no se importa desde el Worker. Se prueba con `node --test cloudflare/revision/fase3/propuestas.test.mjs`.
+
+1. Confirmar la ausencia; distinguir un fallo de lectura. Conservar la cita literal y su sufijo o el nombre de santo. Si cambia la identidad, repetir la búsqueda y preparar otro borrador.
+2. Preparar texto completo, fuente, frase e imagen de una ficha nueva. Para sustituir una imagen, proteger la ficha original y advertir que afecta a otras fechas.
+3. Mostrar la propuesta y permitir corregirla. Toda edición invalida la imagen y la aprobación anteriores; sustituir la vista previa también exige una nueva confirmación.
+4. Releer antes de aprobar. Si aparece la ficha o cambia la versión del catálogo, detenerse. La aprobación no es un envío. Repetir el cotejo justo antes de escribir y releer después.
+
+El modelo valida metadatos simulados; faltan el render con plantilla oficial, la comprobación del archivo real, persistencia con control de versiones en servidor, interfaz, autorización del editor, conexión al catálogo y guardado verificado. Ninguna propuesta activa una escritura.
+
+## Anexo histórico: armado de días (hoy fase 2)
+
+La numeración y ventana de 15 días del plan original de abajo están superadas. Para operación actual consultar la [guía de revisión](../runbook/REVISION_PRIVADA.md).
 
 ## Objetivo
 

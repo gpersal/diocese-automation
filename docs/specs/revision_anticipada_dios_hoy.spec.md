@@ -221,3 +221,35 @@ El aviso identifica la fecha, el tipo de faltante, el nombre de cada santo o la 
 Reutilizar `panel.index.v1` y el orquestador de simulación para el primer corte. El reporte debe mostrar por fecha lo reutilizable, los faltantes confirmados, los casos ambiguos y cuándo vencería cada aviso. Luego incorporar persistencia y entrega de avisos, probar Canva con una pieza de santo y una de evangelio e integrar la generación de respaldo con la escritura validada del panel.
 
 La simulación debe cubrir ambos registros existentes, cada tipo de faltante por separado, ambos faltantes, coincidencia por título con otra cita, ausencia legítima de santo y varios santos, altas manuales durante el plazo, fallos de panel o fuente, envío repetido y día ya existente con video. Antes de habilitarla para producción, comprobar en el panel real el comportamiento de las fechas futuras y de los campos que se completan en una segunda ejecución.
+
+## Fase 3: originales editables por capas
+
+Para altas y actualizaciones, usar como referencia visual piezas publicadas aprobadas con el escudo vigente. No exigir Canva. Las imágenes aplanadas orientan la composición, no permiten recuperar los objetos originales. Conservar por plantilla la referencia, versión, dimensiones y posiciones relativas. No calcar una marca antigua ni usar la miniatura como fondo final.
+
+- Evangelio: tomar como referencia la composición publicada de Juan 1, 1-18 - Navidad. Cabecera y escudo arriba a la derecha, cita debajo del rótulo y frase legible sobre la escena. La abreviatura visual no altera la cita literal del panel.
+- Santo: referencia de San Silvestre, Papa. Cabecera y escudo a la izquierda, nombre y fecha separados del retrato y franja inferior para la frase. Confirmar las variantes de posición antes de fijar coordenadas.
+
+Conservar un original editable fuera del archivo de entrega: fondo, ilustración, degradados o bandas de contraste, rótulo, cita o nombre, fecha si aplica, frase y escudo oficial independiente y protegido. Registrar orden, posición, escala, recorte, estilos tipográficos, fuentes, colores y versión de recursos. El texto se compone aparte, nunca incrustado en la ilustración generada. Corregir la frase no debe regenerar la escena ni alterar el escudo.
+
+Criterios: exportar vista estática, verificar dimensiones y peso del archivo final, comparar a tamaño real y miniatura, comprobar texto, contraste y márgenes. Un cambio de capa invalida la vista previa y la aprobación; conservar el original anterior para revisión. El archivo exportado no sustituye al original editable.
+
+APNG: prever una salida adicional en el diseño del exportador. Dejar para evaluación posterior la animación sutil del fondo, sin mover texto ni escudo. Antes de habilitarla comprobar aceptación del panel, conservación al procesar y servir, peso, primer fotograma autónomo y alternativa estática para movimiento reducido. No bloquear la entrega estática ni publicar animaciones por defecto.
+
+### Mapa de Canva verificado: Evangelio y Santo (1200 × 700)
+
+El escudo vigente es necesario pero no suficiente. Comparar también el borde exterior, las esquinas, la separación entre borde e ilustración y los márgenes de la cabecera y de la frase. No aprobar por el nombre de la página ni por el tema de la escena. No extrapolar medidas de una miniatura.
+
+| Páginas | Uso editorial |
+| --- | --- |
+| 3, 5–10 | Santos: cabecera y escudo juntos a derecha (3, 5, 6) o izquierda (7–10), sin cubrir rostro, texto, fecha o créditos de la ilustración de ACI Prensa. Adaptar color de la banda inferior al fondo, con lema centrado. Si el nombre o fecha ya vienen en la imagen, no duplicarlos. |
+| 4 | Solemnidad: ejemplo de Natividad, no santo ordinario. |
+| 16 | Domingo del Tiempo Ordinario. Coincidencia visual comprobada con la ficha del catálogo: ornamentos verdes, cáliz, cabecera derecha y banda inferior. No prueba asignación a un día concreto. |
+| 17–18 | Tercer y cuarto domingo de Adviento, respectivamente. No reutilizar el ordinal ni la cita en otro domingo. |
+| 20, 21 | Evangelios terminados de Navidad. La 20 no es una plantilla vacía. |
+| 29–32 | Evangelios: Adviento, Tiempo Ordinario, Navidad y Cuaresma, en ese orden. La posición de la frase sigue cada diseño, no una coordenada universal. |
+| 33 | Domingo de Cuaresma, no Evangelio de feria. |
+| 34–35 | Triduo Pascual: ejemplos provisionales, sujetos a revisión. |
+| 24, 25, 28 | **Descartadas como plantilla de Pascua**: espaciado y borde no coinciden con la familia vigente. No usarlas como base ni como alternativa automática. |
+| 38 | Escudo aislado como referencia visual. Conservar el recurso oficial aprobado. |
+
+Pascua sigue sin plantilla validada. No sustituirla por composiciones de la Octava, del Triduo ni de otro tiempo. Solicitar revisión de la composición antes de generar propuestas con ella.

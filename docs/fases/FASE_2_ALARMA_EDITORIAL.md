@@ -10,6 +10,12 @@
 
 Esta numeración es operativa. Los nombres de archivos y scripts legados `fase1_santos`, `fase2_evangelio` y `fase3_publicacion` no se renumeran; documentan componentes que pueden alimentar la fase 3 operativa.
 
+## Corrección de días existentes
+
+Alcance de fase 2: título, color, autor, reflexión y elección de Evangelio y santo o plantilla ya existentes. Una orden por formulario, siempre con confirmación explícita y relectura. Verificar no sustituye lo aprobado. Crear o editar fichas del catálogo, incluidas sus imágenes, pertenece a fase 3.
+
+Corregir compara tanto el pasaje publicado como el esperado. Las alternativas no constituyen una instrucción de escritura. El panel separa los formularios del día y de la reflexión, y no se ha comprobado una sustitución atómica de asociaciones. No eliminar fichas ni trasladar la reflexión a otra asociación de forma implícita. Consultar el [ensayo local](../runbook/REVISION_PRIVADA.md#ensayo-desconectado-de-reflexión).
+
 ## Siete días desde el inicio
 
 Revisar desde mañana hasta D+7, ambos incluidos. D es la fecha de ejecución en Bogotá. Ordenar los resultados por proximidad para que el equipo pueda adelantar el contenido manualmente mientras se construye la fase 3. No asumir que el panel solo llega hasta pasado mañana: medirlo fecha por fecha. La alarma debe informar también si no se detectan pendientes o si una parte de la semana no pudo verificarse. Un fallo no cambia la ventana y no equivale a un faltante.

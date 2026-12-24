@@ -13,7 +13,7 @@
 - `docs/fases/FASE_0_VIDEO.md`: lo que ya está en producción (video desde YouTube).
 - `docs/fases/FASE_1_SANTOS.md`: especificación Fase 1 (santos).
 - `docs/fases/FASE_2_EVANGELIO.md`: especificación Fase 2 (evangelio).
-- `docs/fases/FASE_3_PUBLICACION.md`: especificación Fase 3 (publicación Dios Hoy).
+- `docs/fases/FASE_3_PUBLICACION.md`: fase 3: fichas e imágenes; incluye el plan histórico del armado.
 - `docs/fuentes/ORDO_COLOMBIANO.md`: fuente Ordo Colombiano (campos y estrategia de consumo).
 - `docs/fuentes/ACIPRENSA.md`: fuente ACI Prensa (santoral).
 - `docs/fuentes/LECTURAS_OFICIALES_ALTERNAS.md`: fuentes alternas oficiales/confiables para texto completo de lecturas.
