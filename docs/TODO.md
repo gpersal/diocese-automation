@@ -1091,3 +1091,11 @@ La ausencia del día no equivale a una ficha faltante. Para completar la prueba,
 - [x] Confirmar `node/npm/npx` instalados para habilitar Playwright.
 - [x] Documentar CEC como segunda fuente de verdad y Vatican News como respaldo.
 - [x] Implementar scraper CEC “Evangelio diario” (RSS -> artículo -> extracción de cita + texto): `scripts/cec_evangelio_scraper.py`
+
+## Títulos por rango: corrección editorial posterior a a62916a
+
+- [x] Implementar la sección 2.0 de la guía de títulos y probar las ocho fechas de 2026/27, el domingo variable, la Sagrada Familia el 30 y las memorias. No sobrescribir la corrección manual del 26 ni modificar el buscador. La regla anterior de excluir siempre el nombre del santo queda superada.
+
+- [x] Pruebas locales: 216 casos, 213 aprobados, 3 omitidos. Sagrada Familia en 2021, 2022, 2023, 2025, 2026 y 2030; San Juan en día laborable, San José, San Bartolomé, Semana Santa y memorias. Sin Browser Run ni escrituras en el panel.
+- [x] [Orden del lunes 28/12/2026](https://github.com/gpersal/diocese-automation/actions/runs/51619352862) del 24/12 a las 10:57 (Bogotá): HTTP 200 sin indicador concluyente. Relectura encontró el día; coincidieron Evangelio, santo, título, color y autor. Falló la comparación del texto de la reflexión antes del formato. El usuario confirmó visibilidad pública. No reenviar.
+- [ ] Distinguir en la interfaz día ausente de día encontrado con discrepancia. Diagnosticar diferencias de reflexión sin guardar el texto: no atribuirlas al formato ni asumir que HTTP 200 confirma por sí solo.

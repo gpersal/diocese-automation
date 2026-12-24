@@ -4,7 +4,7 @@ from datetime import date, timedelta
 import re
 from unicodedata import normalize
 
-from alarma_ordo import CHRISTMAS_DAY, advent, saint_observance, valid_heading
+from alarma_ordo import advent, saint_observance, valid_heading
 from panel_catalog_match import saint_key, season_label
 
 
@@ -111,6 +111,17 @@ def _week(day, season, match):
     return number
 
 
+FAMILY = "La Sagrada Familia de Jesús, María y José"
+FAMILY_TITLE = "Fiesta de la Sagrada Familia de Jesús, María y José"
+NATIVITY_TITLE = "Solemnidad de la Natividad del Señor"
+OCTAVE_FEASTS = {26: "San Esteban, protomártir", 27: "San Juan, apóstol y evangelista",
+                 28: "Los Santos Inocentes, mártires"}
+
+
+def _family_day(day):
+    return day.weekday() == 6 or (day.day == 30 and date(day.year, 12, 25).weekday() == 6)
+
+
 def _names(day, season):
     """Nombres admitidos solo si constan en la fuente. No calculan la celebración."""
     weekday = WEEKDAYS[day.weekday()]
@@ -131,15 +142,13 @@ def _names(day, season):
         return [weekday + " de la Octava de Pascua"] + (["Ascensión del Señor"] if weekday == "Jueves" else [])
     if season == CHRISTMAS:
         if day.month == 12 and day.day in (24, 25):
-            return ["Navidad del Señor"]
+            return ["Navidad del Señor", "Natividad del Señor"]
         if day.month == 12 and day.day >= 26:
-            names = [weekday + " de la Octava de Navidad", "Sagrada Familia"]
-            if day.weekday() == 6:
-                names.append("La Sagrada Familia de Jesús, María y José")
-            elif day.day == 26:
-                names.append("San Esteban, protomártir")
-            elif day.day == 28:
-                names.append("Los Santos Inocentes, mártires")
+            if _family_day(day):
+                return ["Sagrada Familia", FAMILY, FAMILY[3:]]
+            names = [weekday + " de la Octava de Navidad"]
+            if day.day in OCTAVE_FEASTS:
+                names.append(OCTAVE_FEASTS[day.day])
             return names
         if (day.month, day.day) == (1, 1):
             return ["Santa María, Madre de Dios"]
@@ -188,7 +197,7 @@ def _describe(day, season, parts):
                     or rank.casefold() != "feria" or day.weekday() == 6 or week is not None):
                 raise _Blocked("liturgia_octava_en_conflicto")
             label = WEEKDAYS[day.weekday()].casefold() + " de la octava de navidad"
-        if (day.isoformat() == CHRISTMAS_DAY and season == CHRISTMAS and rank.casefold() == "solemnidad"
+        if ((day.month, day.day) == (12, 25) and season == CHRISTMAS and rank.casefold() == "solemnidad"
                 and label == "en el día de la solemnidad"):
             label = "navidad del señor"
         for candidate in _names(day, season):
@@ -250,13 +259,47 @@ def _confirm_week(day, row, week, required):
     return anchor_week, "domingo", {"date": sunday.isoformat(), "heading": headings[0]}
 
 
-def _title(day, season, name, week):
-    # El santoral no sustituye el título editorial de la octava.
-    if (season == CHRISTMAS and day.month == 12 and day.day >= 26
-            and day.weekday() != 6 and name != "Sagrada Familia"):
-        return f"{WEEKDAYS[day.weekday()]} de la Octava de Navidad"
+def _ranked_title(name, rank):
+    prefix = rank.capitalize()
+    if name.casefold().startswith(prefix.casefold() + " "):
+        return name
+    first, _, rest = name.partition(" ")
+    if first in ("El", "La", "Los", "Las"):
+        return f"{prefix} del {rest}" if first == "El" else f"{prefix} de {first.lower()} {rest}"
+    if name.startswith(("Sagrado Corazón", "Bautismo del Señor")):
+        return f"{prefix} del {name}"
+    if name.startswith(("Epifanía", "Ascensión", "Bienaventurada Virgen", "Virgen ")):
+        return f"{prefix} de la {name}"
+    return f"{prefix} de {name}"
+
+
+def _title(day, season, name, week, rank):
+    known = name in _names(day, season)
+    if season == CHRISTMAS and ((day.month == 12 and day.day >= 25) or (day.month, day.day) == (1, 1)):
+        if not known or (rank.casefold() in FERIAS and day.day not in (29, 30, 31)):
+            raise _Blocked("liturgia_octava_en_conflicto")
+        if day.month == 1:
+            return "Solemnidad de Santa María, Madre de Dios"
+        if day.day == 25:
+            return NATIVITY_TITLE
+        if _family_day(day):
+            if rank.casefold() in FERIAS:
+                raise _Blocked("liturgia_octava_en_conflicto")
+            return FAMILY_TITLE
+        if day.day in OCTAVE_FEASTS:
+            if name != OCTAVE_FEASTS[day.day]:
+                raise _Blocked("liturgia_octava_en_conflicto")
+            return _ranked_title(name, "fiesta")
+        if rank.casefold() in ("fiesta", "solemnidad"):
+            raise _Blocked("liturgia_octava_en_conflicto")
+        return f"{ROMAN[day.day - 24]} día de la Octava de Navidad"
     if name:
-        if name not in _names(day, season):
+        if known and (season == TRIDUUM or name.startswith("Domingo ") or name.endswith(" de la Octava de Pascua")
+                      or name.endswith(" Santo") or name == "Miércoles de Ceniza"):
+            return name
+        if rank.casefold() in ("fiesta", "solemnidad") and (known or day.weekday() != 6):
+            return _ranked_title(name, rank)
+        if not known:
             raise _Blocked("liturgia_titulo_sin_regla")
         return name
     weekday = WEEKDAYS[day.weekday()]
@@ -269,7 +312,7 @@ def _title(day, season, name, week):
 
 
 def template_source(target):
-    if target == CHRISTMAS_DAY:
+    if target.endswith("-12-25"):
         return "plantilla_navidad"
     if date.fromisoformat(target).weekday() == 6:
         return "plantilla_dominical"
@@ -281,7 +324,7 @@ def template_for(target, info):
     if source == "plantilla_dominical":
         return sunday_template(info)
     if (source == "plantilla_navidad" and info.get("season") == CHRISTMAS
-            and info.get("title") == "Navidad del Señor" and not info.get("reason")):
+            and info.get("title") in ("Navidad del Señor", NATIVITY_TITLE) and not info.get("reason")):
         label = "Navidad del Señor"
         return label, {saint_key(label): saint_key(label)}
     return "", {}
@@ -309,9 +352,9 @@ def sunday_template(info):
             aliases = [label, "Domingo " + season_label(season)]
             if season not in ORDINARY:
                 aliases.extend(["Domingo del tiempo de " + season_label(season), "Domingo " + season])
-    elif season == CHRISTMAS and title in {"Sagrada Familia", "La Sagrada Familia de Jesús, María y José"}:
+    elif season == CHRISTMAS and title in {"Sagrada Familia", FAMILY, FAMILY_TITLE}:
         label = "La Sagrada Familia"
-        aliases = [label, "Sagrada Familia", "Fiesta de la Sagrada Familia", title]
+        aliases = [label, FAMILY, "Sagrada Familia", "Fiesta de la Sagrada Familia", title]
     elif title.startswith("Domingo "):
         label, aliases = title, [title]
     elif season == ADVENT:
@@ -347,11 +390,12 @@ def liturgy(target, row) -> dict:
         result["rank"] = rank
         name = _celebration(day, row, rank, name, week)
         result["celebration"] = name or rank
-        if season in WEEKS and name and name not in _names(day, season) and saint_observance(row) == "verificado":
+        if (season in WEEKS and name and name not in _names(day, season)
+                and rank.casefold() not in ("fiesta", "solemnidad") and saint_observance(row) == "verificado"):
             name = ""  # La memoria sigue en celebration; el título depende de la semana.
         week, source, anchor = _confirm_week(day, row, week, required=not name)
         result.update(week=week, week_source=source, week_anchor=anchor)
-        result["title"] = _title(day, season, name, week)
+        result["title"] = _title(day, season, name, week, rank)
         if not name and day.weekday() == 6:
             result["celebration"] = f"{ROMAN[week]} Domingo {WEEKS[season][0]}"
         elif not result["celebration"]:

@@ -29,7 +29,7 @@ class OnlineProduction(unittest.TestCase):
             self.assertEqual(saint_observance(parsed), "sin_santo_aplicable")
             fields = liturgy(target, parsed)
             self.assertEqual(fields["reason"], "")
-            self.assertEqual(fields["title"], weekday.capitalize() + " de la Octava de Navidad")
+            self.assertEqual(fields["title"], ("V", "VI", "VII")[number - 29] + " día de la Octava de Navidad")
             self.assertEqual(fields["color"], "Blanco")
         wrong = heading.replace("7º", "5°")
         self.assertEqual(liturgy(target, dict(parsed, heading=wrong, celebration=wrong))["reason"],

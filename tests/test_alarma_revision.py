@@ -89,7 +89,7 @@ class PrivateReview(unittest.TestCase):
                 day = report["days"][0]
                 self.assertEqual(day["proposal"]["gospel"], "Juan 1, 1-18")
                 self.assertEqual(day["proposal"]["saint"], name)
-                self.assertEqual(day["proposal"]["title"], "Navidad del Señor")
+                self.assertEqual(day["proposal"]["title"], "Solemnidad de la Natividad del Señor")
                 self.assertEqual(day["proposal"]["color"], "Blanco")
                 self.assertEqual(private[0]["reasons"], [])
                 self.assertIn(day["date"], verified_dates(report, args[3]))

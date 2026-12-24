@@ -1,3 +1,4 @@
+from datetime import date, timedelta
 import sys
 import unittest
 from copy import deepcopy
@@ -5,7 +6,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 from alarma_liturgia import liturgy, template_for
-from alarma_ordo import saint_observance
+from alarma_ordo import advent as advent_start, saint_observance
 from panel_catalog_match import saint_key
 
 
@@ -45,7 +46,8 @@ class AdventTest(unittest.TestCase):
                 self.assertIn("la sagrada familia", template_for(target, info)[1])
             else:
                 self.assertEqual(info["celebration"], celebration)
-                self.assertEqual(info["title"], ("Sábado" if d == 26 else "Lunes") + " de la Octava de Navidad")
+                self.assertEqual(info["title"], ("Fiesta de San Esteban, protomártir" if d == 26 else
+                                                 "Fiesta de los Santos Inocentes, mártires"))
                 self.assertEqual(saint_observance(row), "verificado")
         self.assertEqual(saint_observance(dict(row, celebration="Los Santos Inocentes, mártires / San Juan")), "ambiguo")
         _, aliases = template_for("2026-12-25", {"season":"Tiempo de Navidad", "title":"Navidad del Señor"})
@@ -204,6 +206,34 @@ def fixture(target, season, heading, name="", history=()):
 
 
 class SeasonsTest(unittest.TestCase):
+    def test_family_moves_and_does_not_reuse_last_years_saint(self):
+        for year, number, weekday in [(2021, 26, "domingo"), (2022, 30, "viernes"),
+                                      (2023, 31, "domingo"), (2025, 28, "domingo"),
+                                      (2026, 27, "domingo"), (2030, 29, "domingo")]:
+            with self.subTest(year=year):
+                target = date(year, 12, number).isoformat()
+                heading = f"{number} diciembre, {weekday}. Fiesta, Blanco"
+                row = dict(edition=f"Ordo {year + 1}", valid_from=advent_start(year).isoformat(),
+                           valid_to=(advent_start(year + 1) - timedelta(days=1)).isoformat(),
+                           season="Tiempo de Navidad", heading=heading, celebration="Sagrada Familia")
+                info = liturgy(target, row)
+                self.assertEqual(info["title"], "Fiesta de la Sagrada Familia de Jesús, María y José")
+                self.assertEqual(info["reason"], "")
+                self.assertEqual(bool(template_for(target, info)[0]), weekday == "domingo")
+                self.assertFalse(liturgy(target, dict(row, celebration="San Esteban, protomártir"))["title"])
+
+    def test_john_on_weekday_and_named_feast_outside_christmas(self):
+        for target, season, heading, name in [
+                ("2025-12-27", "Tiempo de Navidad", "27 diciembre, sábado. Fiesta, Blanco",
+                 "San Juan, apóstol y evangelista"),
+                ("2026-08-24", "II Tiempo Ordinario", "24 agosto, lunes. Fiesta, Rojo",
+                 "San Bartolomé, apóstol"),
+                ("2026-03-19", "Tiempo de Cuaresma", "19 marzo, jueves. Solemnidad, Blanco",
+                 "San José, esposo de la Virgen María")]:
+            info = liturgy(target, fixture(target, season, heading, name))
+            self.assertEqual(info["title"], ("Fiesta de " if "Fiesta" in heading else "Solemnidad de ") + name)
+
+
     def test_identity_ignores_complete_roles_not_distinctive_names(self):
         for role in ("Arzobispo y Mártir", "Obispo, Mártir y Doctor de la Iglesia", "Presbítero"):
             self.assertEqual(saint_key("San Ejemplo, " + role), saint_key("San Ejemplo"))
@@ -281,7 +311,13 @@ class SeasonsTest(unittest.TestCase):
             with self.subTest(target=target):
                 info = liturgy(target, fixture(target, season, heading, name))
                 self.assertEqual(info["reason"], "")
-                self.assertEqual(info["title"], name)
+                expected = {
+                    "2026-06-19": "Solemnidad del Sagrado Corazón de Jesús",
+                    "2026-12-25": "Solemnidad de la Natividad del Señor",
+                    "2026-12-29": "V día de la Octava de Navidad",
+                    "2027-01-01": "Solemnidad de Santa María, Madre de Dios",
+                }
+                self.assertEqual(info["title"], expected.get(target, name))
                 self.assertEqual(info["celebration"], name)
                 self.assertEqual(info["rank"], rank)
                 self.assertEqual(info["color"], color)
@@ -336,7 +372,7 @@ class SeasonsTest(unittest.TestCase):
                       "Navidad del Señor")
         info = liturgy(target, row)
         self.assertEqual(info["reason"], "")
-        self.assertEqual(info["title"], "Navidad del Señor")
+        self.assertEqual(info["title"], "Solemnidad de la Natividad del Señor")
         self.assertEqual(info["rank"], "Solemnidad")
         self.assertEqual(info["color"], "Blanco")
 

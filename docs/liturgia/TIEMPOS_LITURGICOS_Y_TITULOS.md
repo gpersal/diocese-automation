@@ -32,7 +32,16 @@ Política (pendiente definir con el equipo editorial):
 
 ## 2) Reglas de “Título del día” (formato)
 
-El título expresa la ubicación en el año litúrgico. El santo va en su propia ficha, nunca como título ni sufijo. Ejemplo: el 26/12/2026 se titula «Sábado de la Octava de Navidad», aunque el santo sea San Esteban y el color rojo. Mantener las celebraciones litúrgicas propias como Navidad y Sagrada Familia.
+### 2.0. Precedencia y estilo editorial de Dios Hoy
+
+Primero determinar qué celebración corresponde realmente a la fecha y jurisdicción, no elegir el primer santo de un listado. Usar el [Ordo colombiano](https://web-ordo-colombiano.cec.org.co/fiestas), el [calendario propio de Colombia](https://cec.org.co/node/13646) y el propio diocesano si procede. Respetar traslados y la tabla de precedencia de las [Normas universales](https://www.liturgiapapal.org/index.php/recursos-lit%C3%BArgicos/libros-lit%C3%BArgicos/241-motu-proprio-mysterii-paschalis.html) (nn. 5, 11-14, 35, 59-60). ACI Prensa y las fichas del panel no determinan el rango.
+
+1. Conservar denominaciones propias como Miércoles de Ceniza, Domingo de Ramos, Jueves Santo y Domingo de Pascua. No aplicar la regla de Navidad a la Octava de Pascua.
+2. Si prevalece una solemnidad o fiesta con nombre confirmado, proponer «Solemnidad de…» o «Fiesta de…», con el artículo adecuado (del, de la, de los), sin duplicar prefijos. Mantener los calificativos del nombre litúrgico.
+3. En memorias obligatorias, libres y ferias, usar el día del tiempo litúrgico. Es una opción editorial, no una reclasificación litúrgica. Conservar celebración, rango, color y santo como datos independientes.
+4. En domingo resolver primero la precedencia: no toda fiesta sustituye a un domingo. Ante datos insuficientes o conflicto no resuelto pedir revisión; no deducir el rango por el color. El título manual confirmado prevalece y no se sobrescribe.
+
+El prefijo y los números romanos son convenciones de presentación. La norma determina la celebración y el rango, no la tipografía del portal.
 
 ### 2.1. Regla base (días de feria)
 Formato recomendado:
@@ -106,7 +115,19 @@ Luego:
 - **Color:** blanco.
 - **Títulos:**
   - `Navidad del Señor` / `Sagrada Familia` / `Santa María, Madre de Dios` / `Epifanía` / `Bautismo del Señor`
-  - En la Octava: `{DíaSemana} de la Octava de Navidad`
+  - Contar desde el 25 como día I. El domingo del 26 al 31 corresponde a la Sagrada Familia; si no lo hay, se celebra el 30. En las otras fechas: 26 San Esteban, 27 San Juan, apóstol y evangelista, 28 Santos Inocentes. Los días libres 29-31 se titulan con el ordinal V, VI o VII, sin día de semana.
+  - Referencia 2026/27, no tabla fija anual. [Contraste para diciembre de 2026](https://www.usccb.org/resources/2026cal.pdf#page=49):
+
+| Fecha | Propuesta |
+|---|---|
+| 2026-12-25 | Solemnidad de la Natividad del Señor |
+| 2026-12-26 | Fiesta de San Esteban, protomártir |
+| 2026-12-27 | Fiesta de la Sagrada Familia de Jesús, María y José |
+| 2026-12-28 | Fiesta de los Santos Inocentes, mártires |
+| 2026-12-29 | V día de la Octava de Navidad |
+| 2026-12-30 | VI día de la Octava de Navidad |
+| 2026-12-31 | VII día de la Octava de Navidad |
+| 2027-01-01 | Solemnidad de Santa María, Madre de Dios |
 
 ### 3.3. Tiempo Ordinario
 - **Inicio (primer bloque):** día siguiente al Bautismo del Señor.
