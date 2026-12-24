@@ -2,7 +2,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
-import { observedDay } from "./armado_confirmado.mjs";
+import { observedDay, formatReflection, reflectionDelta } from "./armado_confirmado.mjs";
 import { LOGIN_URL, loginPanelReadonly, installReadonlyGuard } from "./panel_manifest_probe.mjs";
 
 function requireEvidence(ok) {
@@ -30,25 +30,37 @@ export async function rehearse(page,date,readDay=observedDay) {
   const url=page.url();
   requireEvidence(url.startsWith(evidence.edit.replace(/\/editar$/, "/evangelios-y-santo/evangelium/reflexion/")) &&
     /\/[a-f0-9-]{36}\/editar$/i.test(url));
-  if(readDay===observedDay) {
-    console.log("Etapa: lectura"); const tab=await context.newPage(); tab.setDefaultTimeout(8000);
+  if(readDay===observedDay){
     const target=evidence.edit.replace(/\/editar$/,"/evangelios-y-santo/evangelium");
-    await tab.goto(target,{waitUntil:"domcontentloaded"}); await tab.getByRole("button",{name:actual.gospel,exact:true}).waitFor(); await tab.waitForLoadState("networkidle"); console.log("Etapa: asociación");
+    const tab=await context.newPage();
+    tab.setDefaultTimeout(9000);
+    await tab.goto(target,{waitUntil:"domcontentloaded"});
+    const choice=tab.getByRole("button",{name:"Lucas 1, 57-66",exact:true});
+    await choice.waitFor();
+    await tab.waitForLoadState("networkidle");
+    await choice.click();
+    const link=tab.getByRole("link",{name:"Agregar Evangelio",exact:true});
+    const dest=await link.evaluate(a=>a.href);
+    requireEvidence(dest.startsWith(target+"/") && dest.endsWith("/agregar"));
+    await tab.goto(dest,{waitUntil:"networkidle"});
+    const form=tab.locator("main form");
     await context.setOffline(true);
     await tab.route("**/*",route=>route.abort());
     requireEvidence(await tab.evaluate(()=>!navigator.onLine));
-    tab.on("dialog",d=>d.accept()); await tab.getByRole("button",{name:actual.gospel,exact:true}).click(); console.log("Etapa: selección");
-    const capture=tab.waitForRequest(r=>r.method()==="POST" && r.url()===target,{timeout:5000}).catch(()=>null);
-    await tab.getByRole("button",{name:"Eliminar Evangelio",exact:true}).click();
-    const removal=await capture;
-    if(removal){
-      const data=await new Response(removal.postDataBuffer(),{headers:{"Content-Type":removal.headers()["content-type"]}}).formData();
-      evidence.removal=data.get("1_dailyItemGospelReflectionId");
-      console.log("Estructura",data.get("0")==='[null,"$K1"]',JSON.stringify([...data.keys()]));
-    }
-    console.log("Etapa: captura",!!removal); await tab.close();
+    await form.locator("input[type=text]").fill(actual.author);
+    const text="Reflexión del día:";
+    await formatReflection(tab,form,{reflection:text});
+    const capture=tab.waitForRequest(r=>r.method()==="POST",{timeout:5000}).catch(()=>null);
+    await form.getByRole("button",{name:"Agregar Evangelio",exact:true}).click();
+    const req=await capture;
+    requireEvidence(req);
+    const data=await new Response(req.postDataBuffer(),{headers:{"Content-Type":req.headers()["content-type"]}}).formData();
+    console.log("Asignación bloqueada",req.url()===dest,data.get("1_gospelId")===dest.split("/").at(-2),
+      data.get("1_dailyItemId")===evidence.edit.split("/").at(-2),data.get("0")==='[null,"$K1"]',
+      isDeepStrictEqual(JSON.parse(data.get("1_dailyItemReflectionText")),reflectionDelta(text)));
+    await tab.close();
   }
-  console.log("Etapa: reflexión"); const snap=await readReflection(page,evidence.edit);
+  const snap=await readReflection(page,evidence.edit);
   const author=actual.author+" ensayo";
   const task={record:evidence.edit.split("/").at(-2),before:actual,refHash:fingerprint(snap),
     patch:{author,reflection:actual.reflection+" ensayo"}};
@@ -62,9 +74,6 @@ export async function rehearse(page,date,readDay=observedDay) {
   requireEvidence(req && req.headers()["next-action"] && req.postDataBuffer()?.length<64000);
   const data=await new Response(req.postDataBuffer(),{headers:{"Content-Type":req.headers()["content-type"]}}).formData();
   if(readDay===observedDay) validateReflection(data,task,expected);
-  if(readDay===observedDay){
-    console.log("Identidad comprobada",evidence.removal===data.get("1_reflectionId"),evidence.removal===url.split("/").at(-2));
-  }
   return inspectPayload(data,{author,delta:expected});
 }
 
