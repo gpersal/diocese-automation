@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
 const date="2026-12-01";
 const base=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Bogota"}).format(new Date());
 assert.equal(base,"2026-12-24");
-assert.equal(process.env.GITHUB_RUN_NUMBER,"2");
+assert.equal(process.env.GITHUB_RUN_NUMBER,"3");
 assert.equal(process.env.GITHUB_RUN_ATTEMPT,"1");
 const browser=await chromium.launch();
 try {
