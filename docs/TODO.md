@@ -1142,3 +1142,5 @@ La ausencia del día no equivale a una ficha faltante. Para completar la prueba,
 - [ ] Comprobar persistencia en la primera corrección aprobada de autor/reflexión, santo y evangelio. Si el panel no admite reemplazo directo del santo, no borrar el anterior.
 - [ ] Mantener fuera del cambio automático los evangelios con video o reflexión no estándar y los días con varias asociaciones. Resolver el traslado sin pérdida antes de ampliarlo.
 - [ ] Fase 3 separada: validar otra plantilla de Pascua con borde y espaciado correctos; no usar las descartadas.
+
+- [x] [Preparación real del jueves 31](https://github.com/gpersal/diocese-automation/actions/runs/51643728006): 2 min 26 s, sin relevo. La interfaz desplegada mostró título, color, autor, reflexión, San Silvestre y las dos variantes de Juan. Al elegir la otra se mostró la diferencia. Se volvió a la publicada y se comprobó «No hay cambios», sin confirmar ni escribir.
