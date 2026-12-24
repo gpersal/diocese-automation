@@ -150,9 +150,14 @@ export class Bandeja extends DurableObject {
         const next = {...row, result:input.result, observed};
         if (row.edit && input.result==="existente") {
           if (row.edit==="preparar") {
-            if (typeof input.record!=="string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(input.record) || !validPreviews(input.previews)) return {status:400};
+            if (typeof input.record!=="string" || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(input.record) || !validPreviews(input.previews) ||
+                !validPreviews(input.saintPreviews ?? [],"saint")) return {status:400};
             next.record=input.record;
+            if(typeof input.refHash==="string" && /^[a-f0-9]{64}$/.test(input.refHash)) next.refHash=input.refHash;
+            next.canSwap=input.canSwap===true;
             next.previews=input.previews;
+            next.saintPreviews=input.saintPreviews || [];
+            next.partial=input.partial===true;
           } else {
             const expected = {...row.before,...row.patch};
             const ok = input.applied===true && input.record===row.record &&
@@ -194,7 +199,8 @@ export class Bandeja extends DurableObject {
         const day = revisedDay(source,row);
         if (row.readExisting && row.state === "verificar") {
           if (row.edit) return {date:row.date,readExisting:true,verifyOnly:row.edit==="preparar",
-            edit:row.edit,record:row.record,before:row.before,patch:row.patch,saint:{name:day.saint?.name || ""}};
+            expectedGospel:day.citation,expectedSaints:[day.saint?.name,...day.saints.map(s=>s.name)].filter(Boolean),
+            edit:row.edit,card:row.card,refHash:row.refHash,record:row.record,before:row.before,patch:row.patch,saint:{name:day.saint?.name || ""}};
           return {date:row.date,verifyOnly:true,readExisting:true,saint:{name:day.saint?.name || ""}};
         }
         const gospel = day?.options.find(o => o.key === row.choice);
@@ -223,7 +229,7 @@ export class Bandeja extends DurableObject {
           return { ...latest, approved:approval && JSON.parse(approval.payload), title:saved?.title ?? latest.title, readExisting:!!saved?.readExisting, ready: publish ? eligible(latest) : ready(latest),
             original:saved?.update && {gospel:day.options.find(o=>o.key===(saved.originalChoice || saved.choice)),saint:day.saint},
             saved: saved && {
-            edit:saved.edit,previews:saved.previews,corrected:saved.corrected,version:saved.version, checkedAt:saved.checkedAt,
+            edit:saved.edit,canSwap:saved.canSwap,canEditReflection:!!saved.refHash,previews:saved.previews,saintPreviews:saved.saintPreviews,partial:saved.partial,corrected:saved.corrected,version:saved.version, checkedAt:saved.checkedAt,
             phase:saved.phase, backup:saved.backup,
             result: active(saved) && now - Date.parse(saved.at) > 20 * 60000 ? "incierto" : saved.result,
             state: saved.state, choice: saved.choice, at: saved.at, observed: saved.observed,
@@ -314,7 +320,7 @@ export default {
       if (request.headers.get("Content-Type") !== "application/json") return result(415);
       const length = Number(request.headers.get("Content-Length"));
       if (!length || length > (pathname === "/api/semana" ? 900000 :
-          pathname === "/api/resultado" ? 360000 : 2048)) return result(413);
+          pathname === "/api/resultado" ? 640000 : 2048)) return result(413);
       const body = await request.arrayBuffer();
       if (body.byteLength !== length) return result(400);
       const signer = internal ? { REVISION_ORIGIN: origin, REVISION_DELIVERY_KEY: env.REVISION_WRITE_KEY,

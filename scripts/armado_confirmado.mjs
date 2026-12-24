@@ -324,7 +324,115 @@ export async function validateEdit(req,url,day) {
     data.get("1_dailyLiturgicalColorId")===colorId);
 }
 
+export async function validateLink(req,url,task,removeId) {
+  check(req.method()==="POST" && req.url()===url && req.headers()["next-action"] &&
+    req.headers()["content-type"]?.startsWith("multipart/form-data;") && req.postDataBuffer()?.length<16384);
+  const data=await new Response(req.postDataBuffer(),{headers:{"Content-Type":req.headers()["content-type"]}}).formData();
+  const key=[...data.keys()].find(k=>/^1_\$ACTION_REF_\d+$/.test(k));
+  const prefix="1_$ACTION_"+key?.split("_").at(-1);
+  const field=removeId?"1_dailyItemGospelReflectionId":"1_saintId";
+  const keys=["0",key,prefix+":0",prefix+":1","1_$ACTION_KEY","1_dailyItemId",field];
+  check(key && data.get("0")==='[null,"$K1"]' && [...data.keys()].length===keys.length && keys.every(k=>typeof data.get(k)==="string") &&
+    data.get("1_dailyItemId")===task.record && data.get(field)===(removeId||id(task.card)));
+}
+
+async function literalButton(scope,text) {
+  const options=scope.getByRole("button",{name:text,exact:true});
+  const candidates=await options.evaluateAll(nodes=>nodes.map(n=>n.textContent.trim()));
+  check(candidates.filter(v=>v===text).length===1);
+  return options.nth(candidates.indexOf(text));
+}
+
+async function verifyCard(page,task) {
+  const inventory=await readPanelIndex(page,{maxItems:10000,readAttempts:2});
+  const gospel=!!task.patch.gospel;
+  const {gospels,saints}=correctionRows(task,task.before,inventory);
+  const rows=(gospel?gospels:saints).filter(r=>r.detail_path===task.card.detail);
+  check(rows.length===1);
+  const [row]=rows;
+  await readPreviewDetails(page,inventory,[row.detail_path]);
+  check(row.content_hash && row.content_hash===task.card.contentHash && row.preview===task.card.image &&
+    (gospel?row.title:row.name)===task.card.name && (gospel?row.reference:row.name)===(task.patch.gospel||task.patch.saint));
+}
+
+export function transferable(delta,before) {
+  return before.reflection==="Reflexión del día:" && isDeepStrictEqual(delta,reflectionDelta(before.reflection));
+}
+
+// Never detach the old relation until BOTH distinct relations have been re-read.
+export async function swapSteps(add,inspect,detach) {
+  if (!await add()) return false;
+  if (!await inspect()) return false;
+  return detach();
+}
+
+async function swapGospel(page,task,url,base,state) {
+  const old=await readReflection(page,url);
+  const oldId=old.url.split("/").at(-2);
+  check(transferable(old.delta,task.before) && fingerprint(old)===task.refHash);
+  const target=url.replace(/\/editar$/,"/evangelios-y-santo/evangelium");
+  const current=()=>page.getByText("Evangelios actuales",{exact:true}).locator("..");
+  async function inspectEntry(citation) {
+    await open(page,target);
+    await (await literalButton(current(),citation)).click();
+    await page.getByText("Editar reflexión",{exact:true}).click();
+    await page.locator("#dailyItemReflectionAuthor").waitFor();
+    const snap=await readReflection(page,url);
+    check(await snap.form.locator("#dailyItemReflectionAuthor").inputValue()===task.before.author &&
+      isDeepStrictEqual(old.delta,snap.delta));
+    return snap;
+  }
+  const add=async()=>{
+    await open(page,target);
+    await (await literalButton(page,task.patch.gospel)).click();
+    const link=page.getByRole("link",{name:"Agregar Evangelio",exact:true});
+    const dest=target+"/"+id(task.card)+"/agregar";
+    check(await link.evaluate(a=>a.href)===dest);
+    await open(page,dest);
+    const form=page.locator("main form");
+    await form.locator("#dailyItemReflectionAuthor").fill(task.before.author);
+    await formatReflection(page,form,task.before);
+    const first={};
+    await submit(page,form.getByRole("button",{name:"Agregar Evangelio",exact:true}),task,base,first,dest,async req=>{
+      const data=await editPayload(req,dest,64000,["dailyItemId","dailyItemReflectionAuthor","dailyItemReflectionText","gospelId"]);
+      check(data.get("1_dailyItemId")===task.record && data.get("1_gospelId")===id(task.card) &&
+        data.get("1_dailyItemReflectionAuthor")===task.before.author &&
+        isDeepStrictEqual(JSON.parse(data.get("1_dailyItemReflectionText")),old.delta));
+    });
+    return first.sent && first.ack && !first.rejection;
+  };
+  const inspect=async()=>{
+    const ev={};
+    const both=await readDay(page,task.date,[task.before.saint],{evidence:ev});
+    check(ev.edit===url && both.status==="presente" && isDeepStrictEqual(both.saint,[task.before.saint]) &&
+      isDeepStrictEqual(both.gospel.sort(),[task.before.gospel,task.patch.gospel].sort()));
+    const added=await inspectEntry(task.patch.gospel);
+    state.expected=fingerprint(added);
+    check(added.url!==old.url && fingerprint(await inspectEntry(task.before.gospel))===task.refHash);
+    return true;
+  };
+  const detach=async()=>{
+    await open(page,target);
+    await literalButton(current(),task.patch.gospel);
+    await (await literalButton(current(),task.before.gospel)).click();
+    await submit(page,page.getByRole("button",{name:"Eliminar Evangelio",exact:true}),task,base,state,
+      target,req=>validateLink(req,target,task,oldId));
+    return state.ack;
+  };
+  await swapSteps(add,inspect,detach);
+}
+
 async function editForm(page,task,url,base,state) {
+  check(url===root+"/"+task.record+"/editar");
+  if(task.patch.gospel) return swapGospel(page,task,url,base,state);
+  if(task.patch.saint) {
+    const target=url.replace(/\/editar$/,"/evangelios-y-santo/sanctus");
+    await open(page,target);
+    await (await literalButton(page,task.patch.saint)).click();
+    await submit(page,page.getByRole("button",{name:"Agregar Santo",exact:true}),task,base,state,target,
+      req=>validateLink(req,target,task));
+    return;
+  }
   if (task.patch.author || task.patch.reflection) {
     const filled=await fillReflection(page,task,url);
     state.expected=fingerprint(filled);
@@ -366,6 +474,7 @@ export function correctionRows(task,before,inventory) {
 }
 
 export async function processEdit(page,task,base,read=observedDay,write=editForm) {
+  if(task.edit==="corregir" && task.card) await verifyCard(page,task);
   const evidence={};
   const before=await read(page,task,evidence);
   const record=evidence.edit?.split("/").at(-2);
@@ -378,12 +487,14 @@ export async function processEdit(page,task,base,read=observedDay,write=editForm
       .map(r=>({name:gospel?r.title:r.name,reference:gospel?r.reference:"",detail:r.detail_path,
         image:r.preview,contentHash:r.content_hash}));
     const previews=cards(gospels,true), saintPreviews=cards(saints,false);
-    return {actual:before,record,previews,saintPreviews,refHash:evidence.refHash,
+    return {actual:before,record,previews,saintPreviews,refHash:evidence.refHash,canSwap:evidence.canSwap,
       partial:partial || previews.length!==gospels.length || saintPreviews.length!==saints.length};
   }
   const reflectionEdit=task.patch && ("author" in task.patch || "reflection" in task.patch);
-  const allowed=reflectionEdit?["author","reflection"]:["title","color"];
-  if (reflectionEdit && (!task.refHash || task.refHash!==evidence.refHash))
+  const association=task.patch?.saint?"saint":task.patch?.gospel?"gospel":null;
+  if(association) check(task.card && task.refHash && task.refHash===evidence.refHash);
+  const allowed=association?[association]:reflectionEdit?["author","reflection"]:["title","color"];
+  if ((reflectionEdit || task.refHash) && (!task.refHash || task.refHash!==evidence.refHash))
     return {actual:before,record,applied:false};
   check(task.edit==="corregir" && task.verifyOnly===false && task.readExisting && base===today() &&
     task.patch && Object.keys(task.patch).length && Object.keys(task.patch).every(k=>allowed.includes(k) && typeof task.patch[k]==="string" && task.patch[k].trim()));
@@ -393,9 +504,10 @@ export async function processEdit(page,task,base,read=observedDay,write=editForm
   const state={sent:false,ack:false};
   await write(page,task,evidence.edit,base,state);
   const afterEvidence={};
-  const after=await read(page,task,afterEvidence);
+  const after=await read(page,task.patch.saint?{...task,saint:{name:task.patch.saint}}:task,afterEvidence);
   return {actual:after,record,applied:state.sent && state.ack && !state.rejection && afterEvidence.edit===evidence.edit &&
-    (!reflectionEdit || (state.expected && afterEvidence.refHash===state.expected)) &&
+    (!task.refHash || reflectionEdit || task.patch.gospel || task.refHash===afterEvidence.refHash) &&
+    (!(reflectionEdit || task.patch.gospel) || (!!state.expected && afterEvidence.refHash===state.expected)) &&
     matches(after,{...task.before,...task.patch})};
 }
 
@@ -417,7 +529,7 @@ export async function observedDay(page, day, evidence={}) {
     if (after.gospel.length !== 1) return actual;
     await open(page, evidence.edit.replace(/\/editar$/, "/evangelios-y-santo/evangelium"));
     const section = page.getByText("Evangelios actuales", { exact:true }).locator("..");
-    const entry = section.getByRole("button", { name:actual.gospel, exact:true });
+    const entry = await literalButton(section,actual.gospel);
     check((await entry.textContent()).trim() === actual.gospel);
     await entry.click();
     await page.getByText("Editar reflexión", { exact:true }).click();
@@ -425,7 +537,11 @@ export async function observedDay(page, day, evidence={}) {
     const editor = page.locator("main form .ql-editor:visible");
     actual.reflection = (await editor.innerText()).trim();
     actual.formatted = await hasFormat(editor);
-    if(day.edit) evidence.refHash=fingerprint(await readReflection(page,evidence.edit));
+    if(day.edit) {
+      const snap=await readReflection(page,evidence.edit);
+      evidence.refHash=fingerprint(snap);
+      evidence.canSwap=transferable(snap.delta,actual);
+    }
   } catch { /* Missing fields are not evidence of empty fields. */ }
   return actual;
 }

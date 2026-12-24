@@ -141,14 +141,25 @@ export function correction(batch,input,previous,actor,now) {
       !Number.isFinite(Date.parse(previous.checkedAt)) || now-Date.parse(previous.checkedAt)>15*60000) return null;
   const before = previous.observed;
   const patch = item.patch;
+  const field=patch && Object.keys(patch)[0];
+  if (field==="saint" || field==="gospel") {
+    const gospel=field==="gospel";
+    const cards=gospel?previous.previews:previous.saintPreviews;
+    const selected=cards?.filter(c=>c.detail===item.detail && (gospel?c.reference:c.name)===patch[field]);
+    if(!completeReading(before) || Object.keys(patch).length!==1 || !previous.refHash ||
+      selected?.length!==1 || before[field]===patch[field] || (gospel && !previous.canSwap)) return null;
+    return [{...row,before,patch,record:previous.record,refHash:previous.refHash,card:selected[0]}];
+  }
+  const reflectionEdit=patch && (Object.hasOwn(patch,"reflection") || Object.hasOwn(patch,"author"));
+  if (reflectionEdit && !/^[a-f0-9]{64}$/.test(previous.refHash)) return null;
   if (!completeReading(before) || !patch || !Object.keys(patch).length ||
-      !Object.entries(patch).every(([k,v])=>["title","color"].includes(k) &&
+      !Object.entries(patch).every(([k,v])=>(reflectionEdit?["author","reflection"]:["title","color"]).includes(k) &&
         filled(v) && v===v.trim() && !/[<>()\x00-\x1f]/.test(v) && v!==before[k] &&
-        (k==="title" || ["Verde","Morado","Rojo","Rosado","Negro","Azul","Blanco"].includes(v)))) return null;
-  return [{...row,before,patch,record:previous.record}];
+        (k!=="color" || ["Verde","Morado","Rojo","Rosado","Negro","Azul","Blanco"].includes(v)))) return null;
+  return [{...row,before,patch,refHash:previous.refHash,record:previous.record}];
 }
 
-export function validPreviews(cards) {
+export function validPreviews(cards,kind="gospel") {
   return Array.isArray(cards) && cards.length<=6 && cards.every(g=>g?.detail &&
-    validCard(g,"gospel"));
+    validCard(g,kind));
 }

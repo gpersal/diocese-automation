@@ -282,3 +282,51 @@ test("corregir compara la cita esperada aunque la publicada sea otra",async()=>{
   assert.deepEqual(correctionRows(task,actual,inventory).saints,[]);
   assert.equal(correctionRows(task,actual,inventory).partial,true);
 });
+
+test("cambio de evangelio: nunca retirar sin alta y doble verificación, no copiar video como texto",async()=>{
+  const {swapSteps,transferable,reflectionDelta}=await import("../scripts/armado_confirmado.mjs");
+  const before={reflection:"Reflexión del día:"},delta=reflectionDelta(before.reflection);
+  assert.equal(transferable(delta,before),true);
+  delta.ops.push({insert:{video:"https://example.invalid"}});
+  assert.equal(transferable(delta,before),false);
+  let removed=0;
+  const detach=()=>++removed;
+  await swapSteps(()=>false,()=>assert.fail(),detach);
+  await swapSteps(()=>true,()=>false,detach);
+  await assert.rejects(swapSteps(()=>true,()=>{throw Error("otra ficha")},detach));
+  assert.equal(removed,0);
+  await swapSteps(()=>true,()=>true,detach);
+  assert.equal(removed,1);
+});
+
+test("asociación: bloquear controles de otro registro o de otra ficha",async()=>{
+  const {validateLink}=await import("../scripts/armado_confirmado.mjs");
+  const task={record:"dia",card:{detail:"/espiritualidad/santos/12"}};
+  const request=async fields=>{
+    const f=new FormData();
+    f.set("0",'[null,"$K1"]');
+    for(const [k,v] of Object.entries({$ACTION_REF_1:"","$ACTION_1:0":"abc","$ACTION_1:1":"def",$ACTION_KEY:"key",dailyItemId:"dia",...fields})) f.set("1_"+k,v);
+    const r=new Response(f),body=Buffer.from(await r.arrayBuffer());
+    return {url:()=>"url",method:()=>"POST",headers:()=>({"next-action":"abc","content-type":r.headers.get("content-type")}),postDataBuffer:()=>body};
+  };
+  await validateLink(await request({saintId:"12"}),"url",task);
+  await validateLink(await request({dailyItemGospelReflectionId:"anterior"}),"url",task,"anterior");
+  for(const fields of [{saintId:"13"},{saintId:"12",dailyItemId:"otro"},{saintId:"12",otro:"x"}])
+    await assert.rejects(validateLink(await request(fields),"url",task));
+  await assert.rejects(validateLink(await request({dailyItemGospelReflectionId:"nueva"}),"url",task,"anterior"));
+});
+
+test("la huella del video y formato se compara antes y después incluso al editar título",async()=>{
+  const {processEdit}=await import("../scripts/armado_confirmado.mjs");
+  const base=new Intl.DateTimeFormat("sv-SE",{timeZone:"America/Bogota"}).format(new Date());
+  const before={title:"Inicial",color:"Rojo",gospel:"Juan 1, 1-18",saint:"San Juan",author:"A",reflection:"Texto"};
+  const task={before,patch:{title:"Nuevo"},edit:"corregir",verifyOnly:false,readExisting:true,record:"123",refHash:"a".repeat(64)};
+  let writes=0,hash="b".repeat(64);
+  const read=async(p,t,e)=>{e.edit="/123/editar";e.refHash=hash;return writes?{...before,...task.patch}:before};
+  const write=async(p,t,u,b,state)=>{writes++;hash="b".repeat(64);state.sent=state.ack=true};
+  assert.equal((await processEdit(null,task,base,read,write)).applied,false);
+  assert.equal(writes,0);
+  hash=task.refHash;
+  assert.equal((await processEdit(null,task,base,read,write)).applied,false);
+  assert.equal(writes,1);
+});

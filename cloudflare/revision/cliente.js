@@ -49,6 +49,7 @@ const failures = {
 function label(day) {
   const {state,result,backup} = day.saved || {};
   if (day.saved?.edit==="corregir" && result==="existente") return day.saved.corrected ? "Corrección verificada" : "Corrección no confirmada";
+  if(day.saved?.edit==="corregir" && result==="no_verificado") return "Corrección sin verificar · revisa el panel antes de repetir";
   if (result === "guardado_no_confirmado") {
     const reason = {
       panel_rechazo_tiempo:"el panel rechazó la fecha por el tiempo litúrgico",
@@ -193,7 +194,7 @@ function correctionForm(day,detail) {
   start.id="edit-day";
   start.onclick=()=>save("preparar",[itemFor(day,"verificar")]);
   if (!week.publish || !canCheck(day)) return;
-  if (saved?.edit==="corregir") detail.append(el("p",saved.corrected ?
+  if (saved?.edit==="corregir" && !["en_cola","procesando","relevo"].includes(saved.result)) detail.append(el("p",saved.corrected ?
     "Corrección verificada en el panel." : "No se confirmó la corrección. Verifica el día antes de continuar.","small"));
   detail.append(start);
   if (saved?.edit!=="preparar" || saved.result!=="existente") return;
@@ -214,33 +215,73 @@ function correctionForm(day,detail) {
     label.append(control);
     form.append(label);
   }
-  if (saved.previews?.length) {
+  const fields=[["title","Título",title],["color","Color",color]];
+  if (saved.canEditReflection) {
+    for(const [key,name] of [["author","Autor"],["reflection","Reflexión del día"]]) {
+      const control=el("input"), label=el("label",name);
+      control.value=before[key];
+      control.maxLength=320;
+      if (before[key].length>320 || /[\r\n]/.test(before[key])) control.disabled=true;
+      label.append(control);
+      fields.push([key,name,control]);
+      form.append(label);
+    }
+    form.append(el("p","Edita título y color o autor y reflexión por separado. Solo se admite texto simple en un bloque; se conservan formato y video.","small"));
+  }
+  const choices=[];
+  function compare(cards,assigned,labelText,key,editable) {
+    if (!cards?.length) return;
     const select=el("select"), preview=el("div");
-    const label=el("label","Comparar evangelios · solo vista previa");
-    for (const g of saved.previews)
-      select.add(new Option(g.reference+" · "+g.name+(g.reference===before.gospel?" (publicado)":""),g.detail));
-    select.value=saved.previews.find(g=>g.reference===before.gospel)?.detail || "";
-    select.onchange=()=>preview.replaceChildren(picture(saved.previews[select.selectedIndex]));
-    if (select.selectedIndex>=0) select.onchange();
+    const label=el("label",labelText+(editable?" · elegir ficha":" · solo vista previa"));
+    const identity=item=>item.reference || item.name;
+    select.add(new Option("Selecciona para comparar",""));
+    for (const item of cards)
+      select.add(new Option([item.reference,item.name].filter(Boolean).join(" · ")+
+        (identity(item)===assigned?" (publicado)":""),item.detail));
+    select.value=cards.find(item=>identity(item)===assigned)?.detail || "";
+    if(editable) choices.push({select,cards,identity,key});
+    select.onchange=()=>{
+      const item=cards.find(c=>c.detail===select.value);
+      preview.replaceChildren(...(item?[picture(item)]:[]));
+    };
+    select.onchange();
     label.append(select);
     form.append(label,preview);
   }
-  form.append(el("p","Solo se guardan título y color. La fecha, las fichas, la reflexión y el video no se modifican.","small"));
+  if (!saved.canEditReflection) form.append(el("p","Solo título y color disponibles: no se verificó el editor de reflexión.","small"));
+  compare(saved.previews,before.gospel,"Comparar evangelios","gospel",saved.canSwap);
+  if(!saved.canSwap && saved.previews?.length>1) form.append(el("p","El editor no puede trasladar esta reflexión con garantías. Conserva la ficha actual y revisa en el panel.","warning"));
+  compare(saved.saintPreviews,before.saint,saintLabel(day),"saint",saved.canEditReflection);
+  if (saved.partial) form.append(el("p","Comparación parcial: no se pudieron mostrar todas las fichas.","warning"));
   const summary=el("div"), review=el("button","Revisar cambios"), cancel=el("button","Cancelar");
   cancel.onclick=()=>{form.remove();start.hidden=false;};
   form.oninput=()=>summary.replaceChildren();
   review.onclick=()=>{
     summary.replaceChildren();
     const patch={};
-    for (const [key,label,value] of [["title","Título",title.value.trim()],["color","Color",color.value]]) {
-      if (!value || /[<>()]/.test(value)) return summary.replaceChildren(el("p","Revisa el título.","warning"));
+    for (const [key,label,control] of fields) {
+      if (control.disabled || control.value===before[key]) continue;
+      const value=control.value.trim();
       if (value===before[key]) continue;
+      if (!value || /[<>()]/.test(value)) return summary.replaceChildren(el("p","Revisa el campo: "+label,"warning"));
       patch[key]=value;
       summary.append(el("p",label+": "+before[key]+" → "+value));
     }
+    let detail;
+    for (const {select,cards,identity,key} of choices) {
+      const card=cards.find(c=>c.detail===select.value);
+      if (!card || identity(card)===before[key]) continue;
+      if(Object.keys(patch).length) return summary.replaceChildren(el("p","Cambia una sola asignación por vez, sin editar texto ni color.","warning"));
+      detail=card.detail;
+      patch[key]=identity(card);
+      summary.append(el("p",(key==="gospel"?"Evangelio":"Santo")+": "+before[key]+" → "+identity(card)));
+      if(key==="gospel") summary.append(el("p","Se agregará la ficha nueva y solo tras comprobarla se retirará la asociación anterior. Si el proceso se interrumpe pueden quedar ambas. No se elimina la ficha del catálogo.","warning"));
+    }
     if (!Object.keys(patch).length) return summary.append(el("p","No hay cambios."));
+    if ((patch.title||patch.color) && (patch.author||patch.reflection))
+      return summary.replaceChildren(el("p","Guarda un solo grupo por vez.","warning"));
     const apply=el("button","Confirmar corrección");
-    apply.onclick=()=>save("corregir",[{...itemFor(day,"verificar"),patch}]);
+    apply.onclick=()=>save("corregir",[{...itemFor(day,"verificar"),patch,detail}]);
     summary.append(apply);
   };
   form.append(review,cancel,summary);
@@ -317,7 +358,7 @@ function render(day) {
       box.append(el("dt",title),el("dd",value === undefined ? "Sin verificar" : value || "Sin contenido"));
       if (actual && typeof approved?.[key] === "string" && !incomplete && value.trim() !== approved[key].trim()) {
         changed++;
-        box.append(el("p","Confirmado al crear: " + approved[key],"warning"));
+        box.append(el("p","Último valor aprobado: " + approved[key],"warning"));
       }
       comparison.append(box);
     }
@@ -463,7 +504,7 @@ async function load(selectedDate) {
     }
     if (week.run !== run) throw Error();
     if (week.publish) {
-      $("footer").textContent = "Hora de Bogotá · Solo se crean los días que confirmes. Nunca se reemplaza un registro.";
+      $("footer").textContent = "Hora de Bogotá · Crear y corregir requieren confirmación. Verificar no modifica el panel.";
       $("dialog .label").textContent = "Publicación en Dios Hoy";
       $("dialog p:not(.label)").textContent = "Al confirmar se solicitará la creación en el panel. Se volverá a comprobar cada fecha y sus fichas. El resultado aparecerá aquí.";
     }

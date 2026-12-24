@@ -9,7 +9,7 @@ import { chromium } from "playwright";
 import { Miniflare, Response, convertV4MiniflareOptions } from "miniflare";
 import { SignJWT } from "jose";
 import { configured } from "./auth.mjs";
-import { accept, bogota, decision, ready } from "./revision.mjs";
+import { correction, accept, bogota, decision, ready } from "./revision.mjs";
 import { loadWeek } from "./carga.fixture.mjs";
 import { readListPage } from "../../scripts/panel_index_playwright.mjs";
 
@@ -361,7 +361,7 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
       assert.match(await detail.innerText(),/Coincide con lo confirmado/);
       assert.equal(await detail.locator(".warning").count(),0);
     } else if (index===0) {
-      assert.ok((await detail.innerText()).includes("Confirmado al crear: "+items[0].title));
+      assert.ok((await detail.innerText()).includes("Último valor aprobado: "+items[0].title));
       assert.equal(await detail.locator(".warning").count(),1);
     } else assert.match(await detail.innerText(),/Sin confirmación original para comparar/);
     assert.equal((await post("/api/decision",editor,{run,state:"confirmada",publish:true,
@@ -404,16 +404,27 @@ test("armado: confirmación nueva, una orden por lote y un solo consumo firmado"
   const prep=(await (await send("/api/tomar",{ticket:prepTicket,protocol:2})).json()).days[0];
   assert.equal(prep.verifyOnly,true);
   assert.equal(prep.edit,"preparar");
+  assert.equal(prep.expectedGospel,days[0].citation);
+  assert.ok(prep.expectedSaints.includes(days[0].saint.name));
   const observedEdit={title:items[0].title,author:days[0].author,color:days[0].color,reflection:days[0].reflection,
     gospel:days[0].options[0].reference,saint:days[0].saint.name};
   const record="10000000-0000-4000-8000-000000000001";
   assert.equal((await send("/api/resultado",{ticket:prepTicket,date:prep.date,result:"existente",observed:observedEdit,
+    refHash:"a".repeat(64),canSwap:true,saintPreviews:[{...update.saint,name:observedEdit.saint,detail:"/espiritualidad/santos/20"},
+      {...update.saint,name:"Otro santo",detail:"/espiritualidad/santos/21"}],
     previews:[{...update.gospel,reference:observedEdit.gospel},alternate],record})).status,200);
   await page.reload();
   await page.locator("nav button").first().click();
   const form=page.locator(".correction");
-  await form.locator("select").last().selectOption(alternate.detail,{timeout:3000});
-  assert.equal(await form.locator("img").getAttribute("src"),alternate.image);
+  await form.getByLabel("Autor",{exact:true}).fill("Otro autor",{timeout:3500});
+  await form.getByText("Revisar cambios").click();
+  assert.ok(await form.getByText("Confirmar corrección").isVisible());
+  await form.getByLabel(/Comparar evangelios/).selectOption(alternate.detail,{timeout:3000});
+  assert.equal(await form.locator("img").first().getAttribute("src"),alternate.image);
+  await form.locator("select").last().selectOption("/espiritualidad/santos/21");
+  assert.ok(await form.getByText("Otro santo",{exact:true}).last().isVisible());
+  await form.getByText("Revisar cambios").click();
+  assert.equal(await form.getByText("Confirmar corrección").count(),0);
   await form.getByText("Cancelar").click();
   assert.equal(latest(),prepTicket);
   await page.click("#edit-day");
@@ -963,4 +974,26 @@ test("el catálogo conserva los espacios originales y no inventa una cita litera
   const {rows} = await readListPage(page, "evangelios", true);
   assert.deepEqual(rows.map(r => r.reference), ["Lucas 1,  26-38 - Adviento","Lucas 1,26-38 - Cuaresma","San Lucas 1,26-38"]);
   assert.deepEqual(rows.map(r => r.reference_literal), [true,true,false]);
+});
+
+test("correcciones separadas, solo las fichas acreditadas y el titular de la propuesta",()=>{
+  const now=new Date(), batch=sample(now), day=batch.days[0];
+  day.calendar.day_observed=true;
+  const observed={title:"Día",color:"Rojo",saint:"San José",gospel:"Juan 1, 1-18",author:"Autor",reflection:"Texto"};
+  const previous={state:"verificar",edit:"preparar",actor:"titular",record:"id",result:"existente",observed,
+    version:"abc",checkedAt:now.toISOString(),refHash:"a".repeat(64),canSwap:true,
+    previews:[{detail:"ev",reference:"Juan 1, 1-18 - Navidad"}],saintPreviews:[{detail:"sa",name:"San Pedro"}]};
+  const submit=(patch,detail,extra={})=>correction(batch,{state:"corregir",run:batch.run,publish:true,
+    items:[{date:day.date,previous:"verificar",version:"abc",patch,detail}]},{...previous,...extra},"titular",now);
+  assert.ok(submit({author:"Nuevo",reflection:"Nueva"}));
+  assert.equal(submit({title:"Martes",author:"Nuevo"}),null);
+  assert.equal(submit({reflection:"Nueva"},null,{refHash:null}),null);
+  const gospel={gospel:previous.previews[0].reference};
+  assert.equal(submit(gospel,"ev")[0].card.detail,"ev");
+  assert.equal(submit(gospel,"ev",{canSwap:false}),null);
+  assert.equal(submit(gospel,"otra"),null);
+  assert.equal(submit({saint:"San Pedro"},"sa")[0].card.name,"San Pedro");
+  assert.equal(submit({saint:"San Pablo"},"sa"),null);
+  assert.equal(submit(gospel,"ev",{actor:"visitante"}),null);
+  assert.equal(submit(gospel,"ev",{checkedAt:new Date(now-910000).toISOString()}),null);
 });
