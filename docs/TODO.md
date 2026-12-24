@@ -1139,7 +1139,8 @@ La ausencia del día no equivale a una ficha faltante. Para completar la prueba,
 ## Correcciones en Dios Hoy: alcance y comprobación
 - [x] Separar título/color, autor/reflexión, santo y evangelio. Confirmar solo una operación y cotejar los campos publicados. Ver [guía](runbook/REVISION_PRIVADA.md#corregir-un-día-registrado-fase-2).
 - [x] Ensayos desconectados del [editor](https://github.com/gpersal/diocese-automation/actions/runs/51642140111) y de la [identidad de la asociación](https://github.com/gpersal/diocese-automation/actions/runs/51642654024). No equivalen a guardados.
-- [ ] Comprobar persistencia en la primera corrección aprobada de autor/reflexión, santo y evangelio. Si el panel no admite reemplazo directo del santo, no borrar el anterior.
+- [x] [Ensayo real del 1 de diciembre](https://github.com/gpersal/diocese-automation/actions/runs/51645697065): seis envíos con relectura. Autor y reflexión modificados y restaurados; San Carlos de Foucauld sustituido por San Agustín de Hipona y restaurado directamente. Lucas 1, 57-66 agregado junto a Mateo 8, 5-11 y retirado por identificador. Coincidencia final completa, incluido formato y video. Sin Browser Run. Retirado el flujo temporal.
+- [ ] Validar en una fecha apta el reemplazo completo de evangelio sin video. No confundir con la prueba de segunda asociación.
 - [ ] Mantener fuera del cambio automático los evangelios con video o reflexión no estándar y los días con varias asociaciones. Resolver el traslado sin pérdida antes de ampliarlo.
 - [ ] Fase 3 separada: validar otra plantilla de Pascua con borde y espaciado correctos; no usar las descartadas.
 
