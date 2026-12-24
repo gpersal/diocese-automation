@@ -30,6 +30,24 @@ export async function rehearse(page,date,readDay=observedDay) {
   const url=page.url();
   requireEvidence(url.startsWith(evidence.edit.replace(/\/editar$/, "/evangelios-y-santo/evangelium/reflexion/")) &&
     /\/[a-f0-9-]{36}\/editar$/i.test(url));
+  if(readDay===observedDay) {
+    const tab=await context.newPage();
+    const target=evidence.edit.replace(/\/editar$/,"/evangelios-y-santo/evangelium");
+    await tab.goto(target,{waitUntil:"networkidle"});
+    await context.setOffline(true);
+    await tab.route("**/*",route=>route.abort());
+    requireEvidence(await tab.evaluate(()=>!navigator.onLine));
+    await tab.getByRole("button",{name:actual.gospel,exact:true}).click();
+    const capture=tab.waitForRequest(r=>r.method()==="POST" && r.url()===target,{timeout:5000}).catch(()=>null);
+    await tab.getByRole("button",{name:"Eliminar Evangelio",exact:true}).click();
+    const removal=await capture;
+    if(removal){
+      const data=await new Response(removal.postDataBuffer(),{headers:{"Content-Type":removal.headers()["content-type"]}}).formData();
+      evidence.removal=data.get("1_dailyItemGospelReflectionId");
+      console.log("Estructura",data.get("0")==='[null,"$K1"]',JSON.stringify([...data.keys()]));
+    }
+    await tab.close();
+  }
   const snap=await readReflection(page,evidence.edit);
   const author=actual.author+" ensayo";
   const task={record:evidence.edit.split("/").at(-2),before:actual,refHash:fingerprint(snap),
@@ -44,6 +62,9 @@ export async function rehearse(page,date,readDay=observedDay) {
   requireEvidence(req && req.headers()["next-action"] && req.postDataBuffer()?.length<64000);
   const data=await new Response(req.postDataBuffer(),{headers:{"Content-Type":req.headers()["content-type"]}}).formData();
   if(readDay===observedDay) validateReflection(data,task,expected);
+  if(readDay===observedDay){
+    console.log("Identidad comprobada",evidence.removal===data.get("1_reflectionId"),evidence.removal===url.split("/").at(-2));
+  }
   return inspectPayload(data,{author,delta:expected});
 }
 
